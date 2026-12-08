@@ -162,6 +162,25 @@ html.ed-on .story, html.ed-on .top, html.ed-on .dock, html.ed-on #labels, html.e
 .chip[aria-pressed="true"] { border-color: var(--oak); background: rgba(205, 165, 107, .16); }
 .chip.plain { padding: 9px 14px; }
 .ed .sw { flex: none; }
+/* my materials: the star of a model (long list, composer), my materials marked in the quick row */
+.pickw, .cp-itw { position: relative; min-width: 0; display: grid; }
+.mat-star { position: absolute; top: 6px; inset-inline-end: 6px; width: 32px; height: 32px; border-radius: 50%; border: 0; display: grid; place-items: center; background: rgba(16,14,11,.62); color: #f3e7d3; font: 700 1.05rem/1 var(--sans); cursor: pointer; backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+.mat-star[aria-pressed="true"] { color: var(--oak); background: rgba(16,14,11,.82); }
+.cp-itw .mat-star { top: 3px; inset-inline-end: 3px; width: 26px; height: 26px; font-size: .9rem; }
+.mat-note { grid-column: 1 / -1; color: var(--muted); font-size: .86rem; line-height: 1.5; margin: 6px 0; }
+.sw.mine::after { content: "★"; color: var(--oak); font-size: .72rem; margin-inline-start: -3px; }
+/* floor panel: the kind, the tabs of the choices, one row of choices */
+html.demo .ed-hint { padding-inline-end: 58px; }   /* the DEMO badge sits in the corner */
+#edMats.ed-fl { display: grid; gap: 8px; overflow: visible; margin: 0; padding: 0; }
+.ed-fltabs { display: flex; gap: 16px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--line); }
+.ed-fltabs::-webkit-scrollbar { display: none; }
+.ed-fltabs button { flex: none; background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; padding: 6px 0 7px; color: var(--muted); font: 600 .8rem/1 var(--sans); cursor: pointer; }
+.ed-fltabs button[aria-selected="true"] { color: var(--ink); border-color: var(--oak); }
+.ed-pat { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.ed-fln { margin: 0; color: var(--muted); font-size: .72rem; }
+#edMats.ed-fl .chip.plain { padding: 7px 12px; display: inline-flex; gap: 6px; white-space: nowrap; }
+#edMats.ed-fl .sw { white-space: nowrap; }
+@media (max-width: 760px) { .ed-fln { display: none; } #edMats.ed-fl .sw { padding: 5px 12px 5px 6px; font-size: .84rem; } }
 .ed-sum { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 4px; border-top: 1px solid var(--line); }
 .ed-sum b { display: block; font: 500 1.45rem/1.1 var(--serif); padding-top: 8px; }
 .ed-sum small { display: block; color: var(--muted); font-size: .78rem; }
@@ -498,6 +517,7 @@ html.ed-on .story, html.ed-on .top, html.ed-on .dock, html.ed-on #labels, html.e
     <div class="ed-meas" id="edMeas" hidden>
 <label class="ed-mf"><span>{{edMeasH}}</span><span class="ed-mi"><input type="number" id="edMeasH" min="1.8" max="8" step="0.01" inputmode="decimal" dir="ltr"> m</span></label>
 <label class="ed-mf" id="edMeasWL" hidden><span id="edMeasWT"></span><span class="ed-mi"><input type="number" id="edMeasW" min="0.3" max="40" step="0.01" inputmode="decimal" dir="ltr"> m</span></label>
+<label class="ed-mf" id="edMeasFL" hidden><span>{{flArea}}</span><span class="ed-mi"><input type="number" id="edMeasF" min="1" max="2000" step="0.1" inputmode="decimal" dir="ltr"> m²</span></label>
 <label class="ed-mf"><span>{{edWaste}}</span><select id="edWaste"><option value="0">0 %</option><option value="5">5 %</option><option value="10">10 %</option><option value="15">15 %</option></select></label>
 <p class="ed-mnote" id="edMeasNote"></p>
 </div>

@@ -1,6 +1,11 @@
 {
-  "_help": "home = animation de la page d accueil : scenes = pieces visitees dans l ordre (dossiers src/assets/img/home/scenes/<id> : photo, masque, lumiere, room.json), faces = modele pose sur un mur (par numero de mur dans scenes[].faces), sinon la plaque revele le revetement de la photo, plate = taille des plaques en cm, logo = nom qui arrive lettre par lettre. Studio mur : storyModel = reference du modele pose dans la piece au chargement (colonne reference du Sheet, ex. \"035 20025\" ou juste \"108\"). storyRoom = piece du defilement (dossier src/assets/exp/rooms/<id>). rooms = pieces proposees dans le bouton Pieces, dans l'ordre. features = fonctions visibles sur le site public (true) ; les autres n'apparaissent qu'en mode demo (lien ?demo=1, ?demo=0 pour en sortir). design = theme (dark, light, warm), anim (lift : la lame se souleve puis se pose, drop : elle tombe en place, fade : elle apparait), speed (1 normal, 1.5 plus rapide, 0.7 plus lent) ; floors = sols de demonstration (largeur pw et longueur pl de latte en cm, stag = decalage des rangees : 0.5 quinconce, 0.33 tiers, -1 au hasard ; tex = image dans src/assets/exp/floor/ qui couvre tw x th cm, fil du bois dans la hauteur de l'image ; p = prix au m2 ou null). waste = marge de coupe par defaut du deviseur du studio (%, le visiteur peut la changer). detect = detection des murs sur la photo d un visiteur : seg = modele de segmentation, segFlip = deuxieme passe en miroir, front = retire du mur ce qui est devant lui (profondeur).",
-  "detect": {"seg": "Xenova/segformer-b2-finetuned-ade-512-512", "front": true, "samBox": false, "fillHoles": true},
+  "_help": "home = animation de la page d accueil : scenes = pieces visitees dans l ordre (dossiers src/assets/img/home/scenes/<id> : photo, masque, lumiere, room.json), faces = modele pose sur un mur (par numero de mur dans scenes[].faces), sinon la plaque revele le revetement de la photo, plate = taille des plaques en cm, logo = nom qui arrive lettre par lettre. Studio mur : storyModel = reference du modele pose dans la piece au chargement (colonne reference du Sheet, ex. \"035 20025\" ou juste \"108\"). storyRoom = piece du defilement (dossier src/assets/exp/rooms/<id>). rooms = pieces proposees dans le bouton Pieces, dans l'ordre. features = fonctions visibles sur le site public (true) ; les autres n'apparaissent qu'en mode demo (lien ?demo=1, ?demo=0 pour en sortir). design = theme (dark, light, warm), anim (lift : la lame se souleve puis se pose, drop : elle tombe en place, fade : elle apparait), speed (1 normal, 1.5 plus rapide, 0.7 plus lent) ; floorKit = sols de test du studio (mode demo tant que features.floor = false) : wood = parquet (tex = image du bois dans src/assets/exp/floor/ qui couvre tw x th cm ; pats = motifs straight, herring = baton rompu, chevron = point de Hongrie, double = arete de poisson ; sizes = largeur x longueur de lame en cm, longueur = 6 x largeur pour les motifs en V ; waste = marge de coupe en % ; tints = teintes, c = couleur posee sur le bois, null = bois naturel), tile = carrelage marbre (mt = cm couverts par le marbre dessine, sizes = formats en cm, marbles : base, vein = couleur des veines, bold = force des veines 0..1, turb = tourment des veines ; grouts = couleurs de joint) ; p = prix au m2 ou null. waste = marge de coupe par defaut du deviseur du studio (%, le visiteur peut la changer). detect = detection des murs sur la photo d un visiteur : seg = modele de segmentation, segFlip = deuxieme passe en miroir, front = retire du mur ce qui est devant lui (profondeur).",
+  "detect": {
+    "seg": "Xenova/segformer-b2-finetuned-ade-512-512",
+    "front": true,
+    "samBox": false,
+    "fillHoles": true
+  },
   "waste": 5,
   "design": {
     "theme": "dark",
@@ -59,57 +64,307 @@
   "features": {
     "floor": false
   },
-  "floors": [
-    {
-      "id": "demo-oak",
-      "n": {
-        "he": "אלון טבעי",
-        "fr": "Chêne naturel",
-        "en": "Natural oak"
-      },
-      "r": "DEMO-1",
-      "c": "#c39a6b",
-      "pw": 19,
-      "pl": 150,
-      "stag": -1,
+  "floorKit": {
+    "wood": {
       "tex": "oak.jpg",
       "tw": 60,
       "th": 240,
-      "p": null
+      "p": null,
+      "pats": [
+        {
+          "id": "straight",
+          "n": {
+            "he": "פרקט ישר",
+            "fr": "Classique",
+            "en": "Straight"
+          },
+          "sizes": [
+            [
+              14,
+              120
+            ],
+            [
+              19,
+              150
+            ],
+            [
+              22,
+              220
+            ]
+          ],
+          "stag": -1,
+          "waste": 7
+        },
+        {
+          "id": "herring",
+          "n": {
+            "he": "הרינגבון",
+            "fr": "Bâton rompu",
+            "en": "Herringbone"
+          },
+          "sizes": [
+            [
+              9,
+              54
+            ],
+            [
+              12,
+              72
+            ],
+            [
+              15,
+              90
+            ]
+          ],
+          "waste": 12
+        },
+        {
+          "id": "chevron",
+          "n": {
+            "he": "שברון",
+            "fr": "Point de Hongrie",
+            "en": "Chevron"
+          },
+          "sizes": [
+            [
+              9,
+              54
+            ],
+            [
+              12,
+              72
+            ],
+            [
+              15,
+              90
+            ]
+          ],
+          "waste": 15
+        },
+        {
+          "id": "double",
+          "n": {
+            "he": "הרינגבון כפול",
+            "fr": "Arête de poisson",
+            "en": "Double herringbone"
+          },
+          "sizes": [
+            [
+              7,
+              42
+            ],
+            [
+              9,
+              54
+            ]
+          ],
+          "waste": 12
+        }
+      ],
+      "tints": [
+        {
+          "id": "nat",
+          "n": {
+            "he": "טבעי",
+            "fr": "Naturel",
+            "en": "Natural"
+          },
+          "c": null
+        },
+        {
+          "id": "nordic",
+          "n": {
+            "he": "נורדי",
+            "fr": "Nordique",
+            "en": "Nordic"
+          },
+          "c": "#dcc3a0"
+        },
+        {
+          "id": "white",
+          "n": {
+            "he": "מולבן",
+            "fr": "Blanchi",
+            "en": "Whitewashed"
+          },
+          "c": "#e6dccd"
+        },
+        {
+          "id": "honey",
+          "n": {
+            "he": "דבש",
+            "fr": "Miel",
+            "en": "Honey"
+          },
+          "c": "#c88c4c"
+        },
+        {
+          "id": "grey",
+          "n": {
+            "he": "אפור",
+            "fr": "Gris cérusé",
+            "en": "Grey"
+          },
+          "c": "#a49c92"
+        },
+        {
+          "id": "smoked",
+          "n": {
+            "he": "מעושן",
+            "fr": "Fumé",
+            "en": "Smoked"
+          },
+          "c": "#7a5a40"
+        },
+        {
+          "id": "walnut",
+          "n": {
+            "he": "אגוז",
+            "fr": "Noyer",
+            "en": "Walnut"
+          },
+          "c": "#5d4030"
+        },
+        {
+          "id": "black",
+          "n": {
+            "he": "שחור",
+            "fr": "Noir",
+            "en": "Black"
+          },
+          "c": "#302a26"
+        }
+      ]
     },
-    {
-      "id": "demo-smoked",
-      "n": {
-        "he": "אלון מעושן",
-        "fr": "Chêne fumé",
-        "en": "Smoked oak"
-      },
-      "r": "DEMO-2",
-      "c": "#6e5038",
-      "pw": 22,
-      "pl": 220,
-      "stag": 0.33,
-      "tex": "smoked.jpg",
-      "tw": 60,
-      "th": 240,
-      "p": null
-    },
-    {
-      "id": "demo-white",
-      "n": {
-        "he": "אלון מולבן",
-        "fr": "Chêne blanchi",
-        "en": "Whitewashed oak"
-      },
-      "r": "DEMO-3",
-      "c": "#d6c8b3",
-      "pw": 14,
-      "pl": 90,
-      "stag": 0.5,
-      "tex": "white.jpg",
-      "tw": 60,
-      "th": 240,
-      "p": null
+    "tile": {
+      "mt": 120,
+      "p": null,
+      "waste": 10,
+      "sizes": [
+        [
+          60,
+          60
+        ],
+        [
+          60,
+          120
+        ],
+        [
+          80,
+          80
+        ],
+        [
+          120,
+          120
+        ],
+        [
+          30,
+          60
+        ]
+      ],
+      "marbles": [
+        {
+          "id": "carrara",
+          "n": {
+            "he": "קרארה",
+            "fr": "Carrara",
+            "en": "Carrara"
+          },
+          "base": "#e9e8e4",
+          "vein": "#868a90",
+          "bold": 0.45,
+          "turb": 2.2
+        },
+        {
+          "id": "calacatta",
+          "n": {
+            "he": "קלקטה",
+            "fr": "Calacatta",
+            "en": "Calacatta"
+          },
+          "base": "#f2eee7",
+          "vein": "#9a8364",
+          "bold": 0.85,
+          "turb": 1.6
+        },
+        {
+          "id": "marquina",
+          "n": {
+            "he": "נרו מרקינה",
+            "fr": "Nero Marquina",
+            "en": "Nero Marquina"
+          },
+          "base": "#1e1d1e",
+          "vein": "#e4e1dc",
+          "bold": 0.7,
+          "turb": 2
+        },
+        {
+          "id": "verde",
+          "n": {
+            "he": "ירוק אלפי",
+            "fr": "Verde Alpi",
+            "en": "Verde Alpi"
+          },
+          "base": "#1f3a31",
+          "vein": "#d4ded8",
+          "bold": 0.6,
+          "turb": 2.6
+        },
+        {
+          "id": "crema",
+          "n": {
+            "he": "קרמה מרפיל",
+            "fr": "Crema Marfil",
+            "en": "Crema Marfil"
+          },
+          "base": "#e0d1b6",
+          "vein": "#b39a72",
+          "bold": 0.35,
+          "turb": 2.4
+        },
+        {
+          "id": "pietra",
+          "n": {
+            "he": "אבן אפורה",
+            "fr": "Gris Pietra",
+            "en": "Pietra Grey"
+          },
+          "base": "#6d6c6a",
+          "vein": "#bdbcb8",
+          "bold": 0.5,
+          "turb": 2
+        }
+      ],
+      "grouts": [
+        {
+          "id": "light",
+          "n": {
+            "he": "בהיר",
+            "fr": "Clair",
+            "en": "Light"
+          },
+          "c": "#dad6ce"
+        },
+        {
+          "id": "grey",
+          "n": {
+            "he": "אפור",
+            "fr": "Gris",
+            "en": "Grey"
+          },
+          "c": "#8c8882"
+        },
+        {
+          "id": "dark",
+          "n": {
+            "he": "כהה",
+            "fr": "Foncé",
+            "en": "Dark"
+          },
+          "c": "#2b2927"
+        }
+      ]
     }
-  ]
+  }
 }
