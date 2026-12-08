@@ -164,7 +164,8 @@ html.ed-on .story, html.ed-on .top, html.ed-on .dock, html.ed-on #labels, html.e
 .ed-sum small { display: block; color: var(--muted); font-size: .78rem; }
 .ed-sum .btn { min-height: 46px; padding: 0 18px; font-size: .92rem; flex: none; }
 .ed-panel.fixing .ed-label, .ed-panel.fixing .ed-row, .ed-panel.fixing .ed-sum { display: none; }
-.ed-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.ed-acts { display: flex; flex-wrap: wrap; gap: 6px; } .ed-acts:not(:has(button:not([hidden]))) { display: none; } .ed-main { background: var(--oak); color: #1b1611; border-color: var(--oak); font-weight: 700; }
+.ed-head { display: flex; align-items: center; justify-content: space-between; gap: 8px 10px; flex-wrap: wrap; } .ed-head .ed-hint { flex: 1 1 220px; min-width: 0; }
 .ed-meas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 8px; padding: 8px 10px; border-radius: 14px; background: rgba(255,255,255,.05); border: 1px solid var(--line); }
 .ed-meas[hidden] { display: none; }
 .ed-mf { display: grid; gap: 3px; align-content: end; font: 600 .7rem/1.15 var(--sans); color: var(--muted); min-width: 0; }
@@ -176,7 +177,11 @@ html.ed-on .story, html.ed-on .top, html.ed-on .dock, html.ed-on #labels, html.e
 .cp { position: fixed; inset: 0; z-index: 60; display: grid; grid-template-rows: auto auto auto minmax(0, 1fr) auto auto auto auto; gap: 8px; padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); background: rgb(var(--panel-rgb, 23, 20, 16)); color: var(--ink); }
 .cp[hidden] { display: none; }
 .cp-top { display: flex; align-items: center; gap: 12px; } .cp-top b { font: 500 1.1rem/1.2 var(--serif); }
-.cp-dims { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; } .cp-dims .ed-mf { width: 96px; }
+.cp-dims { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 10px; } .cp-dims .ed-mf { width: 118px; font-size: .78rem; color: var(--ink-2); }
+.cp-dims .ed-mf input { min-height: 44px; font: 600 1.15rem/1 var(--sans); color: var(--ink); background: rgba(255,255,255,.06); border-color: rgba(205,165,107,.45); }
+.cp-tag { font-style: normal; font-weight: 600; font-size: .66rem; padding: 1px 6px; border-radius: 99px; background: rgba(255,255,255,.08); color: var(--muted); } .cp-tag.ok { background: rgba(120,190,120,.18); color: #b8e0b0; }
+.cp-now { display: flex; align-items: center; gap: 10px; min-width: 0; } .cp-tool { flex: none; display: flex; align-items: center; gap: 6px; font-size: .8rem; color: var(--ink-2); } .cp-tool:empty { display: none; }
+.cp-tool img { width: 22px; height: 30px; object-fit: cover; border-radius: 4px; outline: 2px solid var(--oak); } .cp-tool b { color: var(--ink); }
 .cp-tools, .cp-sel { display: flex; flex-wrap: wrap; gap: 6px; } .cp-tools { margin-inline-start: auto; }
 .cp-tools button[disabled] { opacity: .35; }
 .cp-hint { margin: 0; font-size: .8rem; color: var(--ink-2); min-height: 1.2em; }
@@ -197,7 +202,7 @@ html.ed-on .story, html.ed-on .top, html.ed-on .dock, html.ed-on #labels, html.e
 .ed-cutbar .seg { display: flex; gap: 4px; }
 .ed-cutbar [aria-pressed="true"] { background: var(--oak); color: #1b1611; border-color: var(--oak); }
 .ed-cutbar button:disabled { opacity: .4; }
-.rt-size { display: flex; align-items: center; gap: 6px; }
+.rt-size[hidden], .ed-cutbar [hidden] { display: none; } .rt-size { display: flex; align-items: center; gap: 6px; }
 .rt-size input { width: 92px; accent-color: var(--oak); }
 .ed-fix { position: absolute; inset: 0; pointer-events: none; }
 .ed-fix svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
@@ -261,6 +266,10 @@ html.ed-on .story, html.ed-on .top, html.ed-on .dock, html.ed-on #labels, html.e
   .dock [data-ed-photo] svg { margin: 0 !important; }
   .seg button { padding: 8px 9px; }
   .brand span { display: none; }
+}
+@media (max-width: 520px) {
+  .cur span { display: none; }   /* the dock keeps the model's picture: room for Photo, Compose and Wall by wall */
+  .cur { padding: 3px; flex: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .cue i::after { animation: none; }
@@ -344,7 +353,8 @@ html.ed-on .story, html.ed-on .top, html.ed-on .dock, html.ed-on #labels, html.e
       <h2>{{ctaH}}</h2>
       <p>{{ctaP}}</p>
       <div class="actions">
-        <button class="btn btn-main" type="button" data-ed-open>{{edCta}}</button>
+        <button class="btn btn-main" type="button" data-ed-comp>{{edCompCta}}</button>
+        <button class="btn" type="button" data-ed-open>{{edCta}}</button>
         <button class="btn" type="button" data-ed-photo>{{edTry}}</button>
         <a class="btn" id="waCta" href="https://wa.me/{{waNum}}" target="_blank" rel="noopener">{{ctaWa}}</a>
         <a class="btn" id="siteLink" href="{{home}}">{{ctaPage}}</a>
@@ -365,6 +375,7 @@ html.ed-on .story, html.ed-on .top, html.ed-on .dock, html.ed-on #labels, html.e
     <button class="more" type="button" id="moreBtn" aria-haspopup="dialog">{{allModels}}</button>
     <div class="seg" role="group"><button type="button" aria-pressed="false" data-walls="1">{{oneWall}}</button><button type="button" aria-pressed="true" data-walls="3">{{allWalls}}</button></div>
     <button class="more" type="button" data-ed-photo><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true" style="width:15px;height:15px;vertical-align:-3px;margin-inline-end:6px"><path d="M2 5h2.5l1.2-2h4.6l1.2 2H14v8H2z"/><circle cx="8" cy="9" r="2.4"/></svg>{{edTry}}</button>
+    <button class="more" type="button" data-ed-comp>{{edCompShort}}</button>
     <button class="go" type="button" data-ed-open><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M1.5 3.5 6 2v10.5l-4.5 1.5zM6 2l4 1.5V14L6 12.5M10 3.5 14.5 2v10.5L10 14"/></svg>{{edOpen}}</button>
   </div>
 </div>
@@ -388,9 +399,9 @@ html.ed-on .story, html.ed-on .top, html.ed-on .dock, html.ed-on #labels, html.e
   <div class="ed-split" id="edSplit" hidden aria-hidden="true"><i></i><b class="ed-split-a">{{teaserAfter}}</b><b class="ed-split-b">{{teaserBefore}}</b></div>
   <div class="cp" id="cp" hidden role="dialog" aria-modal="true" aria-labelledby="cpTitle">
 <div class="cp-top"><button class="pill" type="button" id="cpBack">{{cpBack}}</button><b id="cpTitle"></b></div>
-<div class="cp-dims"><label class="ed-mf"><span>{{cpW}}</span><span class="ed-mi"><input type="number" id="cpW" min="0.3" max="40" step="0.01" inputmode="decimal" dir="ltr"> m</span></label><label class="ed-mf"><span>{{cpH}}</span><span class="ed-mi"><input type="number" id="cpH" min="1.8" max="8" step="0.01" inputmode="decimal" dir="ltr"> m</span></label>
+<div class="cp-dims"><label class="ed-mf"><span>{{cpW}} <i class="cp-tag" id="cpWT"></i></span><span class="ed-mi"><input type="number" id="cpW" min="0.3" max="40" step="0.01" inputmode="decimal" dir="ltr"> m</span></label><label class="ed-mf"><span>{{cpH}} <i class="cp-tag" id="cpHT"></i></span><span class="ed-mi"><input type="number" id="cpH" min="1.8" max="8" step="0.01" inputmode="decimal" dir="ltr"> m</span></label>
 <div class="cp-tools"><button class="chip plain" type="button" data-cp="undo" id="cpUndo" aria-label="{{cpUndo}}">↶</button><button class="chip plain" type="button" data-cp="redo" id="cpRedo" aria-label="{{cpRedo}}">↷</button><button class="chip plain" type="button" data-cp="fill" id="cpFill">{{cpFill}}</button><button class="chip plain" type="button" data-cp="clear" id="cpClear">{{cpClear}}</button></div></div>
-<p class="cp-hint" id="cpHint" aria-live="polite"></p>
+<div class="cp-now"><span class="cp-tool" id="cpTool"></span><p class="cp-hint" id="cpHint" aria-live="polite"></p></div>
 <div class="cp-stage"><canvas id="cpCv"></canvas></div>
 <div class="cp-sel" id="cpSel" hidden><button class="chip plain" type="button" data-cp="left" aria-label="−1 cm">◀</button><button class="chip plain" type="button" data-cp="right" aria-label="+1 cm">▶</button><button class="chip plain" type="button" data-cp="dup">{{cpDup}}</button><button class="chip plain" type="button" data-cp="x4">{{cpX4}}</button><button class="chip plain" type="button" data-cp="rot">{{cpRot}}</button><button class="chip plain" type="button" data-cp="del">{{cpDel}}</button></div>
 <div class="cp-sum" id="cpSum" aria-live="polite"></div>
@@ -399,8 +410,8 @@ html.ed-on .story, html.ed-on .top, html.ed-on .dock, html.ed-on #labels, html.e
 </div>
 <div class="toast" id="edToast" role="status"></div>
   <div class="ed-panel" id="edPanel">
-    <div class="ed-head"><p class="ed-hint" id="edHint"></p><button class="chip plain" type="button" id="edFixBtn" hidden>{{edFix}}</button><button class="chip plain" type="button" id="edCutBtn" hidden>{{edCut}}</button><button class="chip" type="button" id="edCompBtn" hidden>{{edCompose}}</button></div>
-    <div class="ed-fixbar ed-cutbar" id="edCutBar" hidden><div class="seg"><button class="chip plain" type="button" data-rt-mode="obj" aria-pressed="true">{{edCutObj}}</button><button class="chip plain" type="button" data-rt-mode="wall" aria-pressed="false">{{edCutWall}}</button></div><label class="rt-size"><span>{{edCutSize}}</span><input type="range" id="rtSize" min="6" max="70" value="26"></label><button class="chip plain" type="button" id="rtSmart" aria-pressed="true">{{edCutSmart}}</button><button class="chip plain" type="button" data-rt-zoom="-1" aria-label="{{edZoomOut}}">−</button><button class="chip plain" type="button" data-rt-zoom="1" aria-label="{{edZoomIn}}">+</button><button class="chip plain" type="button" id="rtUndo" disabled>{{edCutUndo}}</button><button class="chip plain" type="button" id="rtReset">{{edCutAll}}</button><button class="go" type="button" id="rtDone">{{edDone}}</button></div>
+    <div class="ed-head"><p class="ed-hint" id="edHint"></p><span class="ed-acts"><button class="chip ed-main" type="button" id="edCompBtn" hidden>{{edCompose}}</button><button class="chip plain" type="button" id="edCutBtn" hidden>{{edCut}}</button><button class="chip plain" type="button" id="edFixBtn" hidden>{{edFix}}</button></span></div>
+    <div class="ed-fixbar ed-cutbar" id="edCutBar" hidden><div class="seg"><button class="chip plain" type="button" data-rt-mode="tap" aria-pressed="true">{{edCutTap}}</button><button class="chip plain" type="button" data-rt-mode="obj" aria-pressed="false">{{edCutObj}}</button><button class="chip plain" type="button" data-rt-mode="wall" aria-pressed="false">{{edCutWall}}</button></div><label class="rt-size" id="rtSizeL"><span>{{edCutSize}}</span><input type="range" id="rtSize" min="6" max="70" value="26"></label><button class="chip plain" type="button" id="rtSmart" aria-pressed="true">{{edCutSmart}}</button><button class="chip plain" type="button" data-rt-zoom="-1" aria-label="{{edZoomOut}}">−</button><button class="chip plain" type="button" data-rt-zoom="1" aria-label="{{edZoomIn}}">+</button><button class="chip plain" type="button" id="rtUndo" disabled>{{edCutUndo}}</button><button class="chip plain" type="button" id="rtReset">{{edCutAll}}</button><button class="go" type="button" id="rtDone">{{edDone}}</button></div>
     <div class="ed-fixbar" id="edFixBar" hidden><span>{{edHeight}}</span><button class="chip plain" type="button" data-h="-1" aria-label="−">−</button><b id="edH"></b><button class="chip plain" type="button" data-h="1" aria-label="+">+</button><button class="go" type="button" id="edDone">{{edDone}}</button></div>
     <div class="ed-meas" id="edMeas" hidden>
 <label class="ed-mf"><span>{{edMeasH}}</span><span class="ed-mi"><input type="number" id="edMeasH" min="1.8" max="8" step="0.01" inputmode="decimal" dir="ltr"> m</span></label>

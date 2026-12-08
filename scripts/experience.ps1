@@ -45,7 +45,7 @@ function ExpItems($L) {
       $seen[$it.img] = 1
       $fd = P $FaceDims $it.img; $fm = $FamOf[$it.slug]
       $u = (Href $L ('p/' + $fm.slug + '/')) + $(if ($fm.n -gt 1) { '?v=' + $it.slug } else { '' })
-      [void]$out.Add([ordered]@{ id = $it.img; n = (NameOf $L $it); r = [string]$it.ref; p = $it.p; w = [double]$fd.wcm; h = [double]$fd.hcm; k = [string]$fd.kind; c = $c; u = $u; th = (ImgUrl $it.img) })
+      [void]$out.Add([ordered]@{ id = $it.img; s = [string]$it.slug; n = (NameOf $L $it); r = [string]$it.ref; p = $it.p; w = [double]$fd.wcm; h = [double]$fd.hcm; k = [string]$fd.kind; c = $c; u = $u; th = (ImgUrl $it.img) })
     }
   }
   , $out

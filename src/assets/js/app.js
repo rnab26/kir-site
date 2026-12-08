@@ -3,6 +3,12 @@
   'use strict';
   var K = window.KIR || { t: {}, base: '', prefix: '' };
   var T = K.t || {};
+  // the wall studio's photo AI runs on several cores once its page is cross-origin isolated (coi-sw.js adds the headers to the
+  // studio pages only). Not on Safari / iOS, which lack the 'credentialless' mode those headers rely on.
+  try {
+    var ua = navigator.userAgent, webkit = /iPhone|iPad|iPod/.test(ua) || (/Safari\//.test(ua) && !/Chrome|Chromium|Edg|Firefox/.test(ua));
+    if ('serviceWorker' in navigator && window.isSecureContext && !webkit) navigator.serviceWorker.register((K.base || '') + '/coi-sw.js', { scope: (K.base || '') + '/' }).catch(function () {});
+  } catch (e) { /* fine: one core */ }
   var doc = document.documentElement;
   doc.classList.add('js');
   var $ = function (s, r) { return (r || document).querySelector(s); };
@@ -305,7 +311,7 @@
     var h = '<h2>' + esc(T.cart) + '</h2><dl class="sum"><div><dt>' + esc(T.items) + '</dt><dd>' + nf.format(S.n) + '</dd></div>' +
       '<div class="sum-total"><dt>' + esc(T.total) + '</dt><dd>' + money(S.total) + '</dd></div></dl>';
     if (S.quote) h += '<p class="note">+ ' + S.quote + ' ' + esc(T.quoteItems) + '</p>';
-    if (withBtn) h += '<a class="btn btn-dark btn-big" href="' + pageUrl('checkout/') + '">' + esc(T.toCheckout) + '</a><a class="link" href="' + pageUrl('catalog/') + '">' + esc(T.continueShopping) + '</a>';
+    if (withBtn) h += '<a class="btn btn-dark btn-big" href="' + pageUrl('checkout/') + '">' + esc(T.toCheckout) + '</a>' + (T.simSel ? '<a class="btn btn-ghost-dark" href="' + pageUrl('experience/?sel=1#walls') + '">' + esc(T.simSel) + '</a>' : '') + '<a class="link" href="' + pageUrl('catalog/') + '">' + esc(T.continueShopping) + '</a>';
     h += '<p class="note">' + esc(T.payText) + '</p>';
     return h;
   }
