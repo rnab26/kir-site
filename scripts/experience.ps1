@@ -65,17 +65,27 @@ function ExperiencePage($L) {
   $head += '<meta name="twitter:card" content="summary_large_image"><meta name="theme-color" content="#100e0b"><link rel="icon" href="' + $BasePath + '/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="' + (AssetUrl 'img/logo.png') + '">'
   $t = [ordered]@{}
   foreach ($k in @('soundOn', 'soundOff', 'units', 'unitsSlat', 'priceSlat', 'priceUnit', 'onRequest', 'msg', 'error', 'c290', 'c20', 'c4', 'cHollow', 'cRound', 'allModels')) { $t[$k] = [string](P $x $k) }
-  foreach ($pp in $x.PSObject.Properties) { if ($pp.Name -match '^(ed|wall|cp)[A-Z]') { $t[$pp.Name] = [string]$pp.Value } }   # wall-by-wall editor strings
+  foreach ($pp in $x.PSObject.Properties) { if ($pp.Name -match '^(ed|wall|cp|fl|mat)[A-Z]') { $t[$pp.Name] = [string]$pp.Value } }   # wall-by-wall editor strings
   $quick = @(); $alb = [ordered]@{}
   foreach ($q in $ExpQuick) { $quick += [ordered]@{ id = $q[0]; c = $q[1]; n = [string](P $x $q[2]) }; $alb[$q[0]] = $(if ($q[3]) { $q[3] } else { $null }) }
   $cats = @(); foreach ($c in $ExpCats) { if (@($items | Where-Object { $_.c -eq $c }).Count) { $cats += [ordered]@{ c = $c; n = [string](P (CatOf $L $c) 'name') } } }
   $rooms = $ExpRooms
   # features shown on the public site (data/experience.json > features); the others only in demo mode (?demo=1).
-  # Demo floors: same shape as a future Sheet floor product (plank width/length in cm, texture covering tw x th cm)
   $feat = [ordered]@{}; if ($ExpCfg.features) { foreach ($pp in $ExpCfg.features.PSObject.Properties) { $feat[$pp.Name] = [bool]$pp.Value } }
-  $floors = @(); foreach ($f in @($ExpCfg.floors)) { if ($f) { $floors += [ordered]@{ id = [string]$f.id; n = [string](P $f.n $L.lang); r = [string]$f.r; c = [string]$f.c; pw = [double]$f.pw; pl = [double]$f.pl; stag = [double]$f.stag; tex = [string]$f.tex; tw = [double]$f.tw; th = [double]$f.th; p = $f.p } } }
+  # Test floors (data/experience.json > floorKit): every n = { he, fr, en } becomes the page language, the rest goes as is
+  function Loc-Kit($o) {
+    if ($null -eq $o) { return $null }
+    if ($o -is [System.Array]) { return ,@($o | ForEach-Object { Loc-Kit $_ }) }
+    if ($o -is [System.Management.Automation.PSCustomObject]) {
+      $h = [ordered]@{}
+      foreach ($pp in $o.PSObject.Properties) { if ($pp.Name -eq 'n' -and $pp.Value -is [System.Management.Automation.PSCustomObject]) { $h['n'] = [string](P $pp.Value $L.lang) } else { $h[$pp.Name] = Loc-Kit $pp.Value } }
+      return $h
+    }
+    return $o
+  }
+  $floors = Loc-Kit $ExpCfg.floorKit
   $dz = $ExpCfg.design; $theme = $(if ($dz -and $dz.theme) { [string]$dz.theme } else { 'dark' }); $anim = $(if ($dz -and $dz.anim) { [string]$dz.anim } else { 'lift' }); $speed = $(if ($dz -and $dz.speed) { [double]$dz.speed } else { 1 })
-  $cfg = [ordered]@{ design = [ordered]@{ theme = $theme; anim = $anim; speed = $speed }; waste = $(if ($null -ne $ExpCfg.waste) { [double]$ExpCfg.waste } else { 5 }); detectOpt = $ExpCfg.detect; rooms = $rooms; features = $feat; floors = $floors; storyRoom = $ExpRoom; start = $ExpStart.img; detect = (AssetUrl ('js/experience-detect.js?v=' + $Ver)); lang = $L.lang; rtl = ($L.dir -eq 'rtl'); assets = (AssetUrl 'exp/'); img = (AssetUrl 'img/'); wa = $Wa; story = $ExpStory; quick = $quick; alb = $alb; plain = $ExpPlain; cats = $cats; items = $items; t = $t }
+  $cfg = [ordered]@{ design = [ordered]@{ theme = $theme; anim = $anim; speed = $speed }; waste = $(if ($null -ne $ExpCfg.waste) { [double]$ExpCfg.waste } else { 5 }); detectOpt = $ExpCfg.detect; rooms = $rooms; features = $feat; floorKit = $floors; storyRoom = $ExpRoom; start = $ExpStart.img; detect = (AssetUrl ('js/experience-detect.js?v=' + $Ver)); lang = $L.lang; rtl = ($L.dir -eq 'rtl'); assets = (AssetUrl 'exp/'); img = (AssetUrl 'img/'); wa = $Wa; story = $ExpStory; quick = $quick; alb = $alb; plain = $ExpPlain; cats = $cats; items = $items; t = $t }
   $html = $ExpTpl
   $vars = @{ waze = (WazeUrl); theme = $theme; speed = ([string]$speed).Replace(',', '.'); roomPhoto = (AssetUrl ('exp/rooms/' + $ExpRoom + '/photo.jpg')); lang = $L.lang; dir = $L.dir; head = $head; assets = (AssetUrl 'exp/'); home = (Href $L ''); brand = (Enc (BrandOf $L)); logoMark = $LogoMark; waNum = $Wa; phone = (Enc ([string]$Site.phoneDisplay)); js = (AssetUrl ('js/experience.js?v=' + $Ver)); p035 = $(if ($story -and $null -ne $story.p) { [string]$story.p } else { '44' }); config = ((To-Json $cfg) -replace '</', '<\/') }
   foreach ($k in $vars.Keys) { $html = $html.Replace('{{' + $k + '}}', [string]$vars[$k]) }

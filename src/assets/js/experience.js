@@ -37,6 +37,13 @@ const fill = (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => (v[k] != null ? v[k] : 
 const ITEMS = E.items, BYID = {}; for (const it of ITEMS) BYID[it.id] = it;
 // the visitor's selection (the shop list, kept in this browser): those models come first in the studio and the composer
 const MYSEL = (() => { try { const c = JSON.parse(localStorage.getItem('kir-list-v1')) || {}; return ITEMS.filter((it) => it.s && c[it.s]); } catch (er) { return []; } })();
+// my materials (Raphael 8/12/2026: "choisir les matériaux et ça les garde à part de toute la longue liste"): a short list kept in
+// this browser (localStorage 'kir-mats-v1': w = wall model ids, f = floors set up in the studio), filled with the ☆ of a model
+// in the long list or in the composer, and offered first everywhere in the studio: wall picker, composer palette, floor panel.
+const MATS = (() => { try { const o = JSON.parse(localStorage.getItem('kir-mats-v1')) || {}; return { w: (Array.isArray(o.w) ? o.w : []).filter((id) => BYID[id]), f: Array.isArray(o.f) ? o.f : [] }; } catch (er) { return { w: [], f: [] }; } })();
+const isMat = (id) => MATS.w.includes(id);
+const matItems = () => MATS.w.map((id) => BYID[id]).filter(Boolean);
+const starBtn = (id) => `<button type="button" class="mat-star" data-mat="${id}" aria-pressed="${isMat(id)}" aria-label="${T.matKeep}">${isMat(id) ? '★' : '☆'}</button>`;
 
 // ---------------------------------------------------------------- renderer + post chain (scene, MSAA HDR, bloom, ACES, room composite, grain)
 const canvas = $('#gl');
@@ -500,8 +507,12 @@ const sheet = $('#sheet');
 let tab = cur.c;
 function renderTabs() {
   const pid = ED.open ? edPressedId() : cur.id;
-  $('#tabs').innerHTML = E.cats.map((c) => `<button type="button" data-tab="${c.c}" aria-pressed="${c.c === tab}">${c.n}</button>`).join('');
-  $('#grid').innerHTML = ITEMS.filter((it) => it.c === tab).map((it) => `<button type="button" class="pick" data-id="${it.id}" aria-pressed="${it.id === pid}"><img src="${it.th}" alt="" loading="lazy" width="130" height="163"><b>${it.n}</b><small>${priceText(it)}</small></button>`).join('');
+  // first tab: my materials (★), with the count; every model has its ☆ to keep it there
+  const mine = matItems();
+  $('#tabs').innerHTML = `<button type="button" data-tab="mine" aria-pressed="${tab === 'mine'}">★ ${T.matMine} ${mine.length ? '(' + fmt(mine.length) + ')' : ''}</button>` + E.cats.map((c) => `<button type="button" data-tab="${c.c}" aria-pressed="${c.c === tab}">${c.n}</button>`).join('');
+  const list = tab === 'mine' ? mine : ITEMS.filter((it) => it.c === tab);
+  $('#grid').innerHTML = list.map((it) => `<div class="pickw"><button type="button" class="pick" data-id="${it.id}" aria-pressed="${it.id === pid}"><img src="${it.th}" alt="" loading="lazy" width="130" height="163"><b>${it.n}</b><small>${priceText(it)}</small></button>${starBtn(it.id)}</div>`).join('') +
+    (tab !== 'mine' ? '' : mine.length ? `<p class="mat-note"><button type="button" class="chip plain" data-mat-clear>${T.matClear}</button></p>` : `<p class="mat-note">${T.matEmpty}</p>`);
 }
 $('#tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) { tab = b.dataset.tab; renderTabs(); } });
 let lastFocus = null;
@@ -580,7 +591,25 @@ const DEMO = (() => {
 const feat = (k) => DEMO || !!(E.features && E.features[k]);
 for (const el of document.querySelectorAll('[data-feature]')) el.hidden = !feat(el.dataset.feature);
 if (DEMO) document.documentElement.classList.add('demo');
-const FLOORS = feat('floor') ? E.floors || [] : [], FBYID = {}; for (const f of FLOORS) FBYID[f.id] = f;
+// test floors (data/experience.json > floorKit, Raphael 8/12/2026): parquet in four patterns with a tint laid over the wood,
+// marble tiles with a grout colour. A floor set up in the studio is { fk: 'wood', pat, size, tint, dir } or
+// { fk: 'tile', m, size, grout, stag, dir } (size = index in the sizes of the pattern / of the tiles, dir = turned 90 degrees).
+const FK = feat('floor') && E.floorKit && E.floorKit.wood && E.floorKit.tile ? E.floorKit : null;
+const FPAT = {}, FTINT = {}, FMARB = {}, FGROUT = {}, PMODE = { straight: 0, herring: 1, chevron: 2, double: 3 };
+if (FK) { for (const x of FK.wood.pats) FPAT[x.id] = x; for (const x of FK.wood.tints) FTINT[x.id] = x; for (const x of FK.tile.marbles) FMARB[x.id] = x; for (const x of FK.tile.grouts) FGROUT[x.id] = x; }
+const flDef = (k) => (k === 'tile' ? { fk: 'tile', m: FK.tile.marbles[0].id, size: 1, grout: FK.tile.grouts[0].id, stag: 0, dir: 0 } : { fk: 'wood', pat: 'straight', size: 1, tint: FK.wood.tints[0].id, dir: 0 });
+const flOk = (c) => !!(FK && c && (c.fk === 'tile' ? FMARB[c.m] && FGROUT[c.grout] : c.fk === 'wood' && FPAT[c.pat] && FTINT[c.tint]));
+const flSizes = (c) => (c.fk === 'tile' ? FK.tile.sizes : FPAT[c.pat].sizes);
+const flSize = (c) => { const l = flSizes(c); return l[Math.max(0, Math.min(l.length - 1, c.size | 0))]; };
+const flWaste = (c) => (c.fk === 'tile' ? FK.tile.waste : FPAT[c.pat].waste) || 0;
+const flKey = (c) => (!c ? '' : (c.fk === 'tile' ? ['t', c.m, c.size, c.grout, c.stag ? 1 : 0, c.dir ? 1 : 0] : ['w', c.pat, c.size, c.tint, c.dir ? 1 : 0]).join(':'));
+const flColor = (c) => (c.fk === 'tile' ? FMARB[c.m].base : FTINT[c.tint].c || '#c39a6b');
+const flSwatch = (c) => (c.fk === 'tile' ? `background:linear-gradient(135deg,${FMARB[c.m].base} 0 40%,${FMARB[c.m].vein} 47%,${FMARB[c.m].base} 55%)` : '--c:' + flColor(c));
+function flName(c) {
+  const z = flSize(c), sz = fmt(z[0], 0) + '×' + fmt(z[1], 0) + ' ' + T.cpCm;
+  return c.fk === 'tile' ? [FMARB[c.m].n, sz, T.flGrout + ' ' + FGROUT[c.grout].n].join(' · ') : [FPAT[c.pat].n, FTINT[c.tint].n, sz].join(' · ');
+}
+const lin3 = (hex) => { const c = new THREE.Color(hex); return new THREE.Vector3(c.r, c.g, c.b); };   // sRGB colour -> linear
 const FL = 9;   // selection index of the floor (walls are 0..3)
 const wallNames = (n) => (n === 1 ? [T.wallBack] : n === 2 ? [T.wallLeft, T.wallRight] : n === 3 ? [T.wallLeft, T.wallBack, T.wallRight] : [...Array(n)].map((_, i) => fill(T.wallN, { n: i + 1 })));
 // real rooms prepared offline with the same detector (assets/exp/rooms/<id>/): photo.jpg, mask.png (walls in R, G, B), light.png, room.json
@@ -632,42 +661,84 @@ const EditShader = {
     uFOn: { value: 0 }, uFHas: { value: 0 }, uFSel: { value: 0 }, uFM: { value: blank }, uFL: { value: blank }, uFT: { value: blank },
     uFH: { value: new THREE.Matrix3() }, uFSz: { value: new THREE.Vector2(1, 1) }, uFRef: { value: new THREE.Vector3(1, 1, 1) },
     uFP: { value: new THREE.Vector4(0.19, 1.5, -1, 0) }, uFTs: { value: new THREE.Vector2(0.6, 2.4) },
+    uFK: { value: new THREE.Vector4() }, uFTint: { value: new THREE.Vector3(1, 1, 1) }, uFAvg: { value: new THREE.Vector3(1, 1, 1) }, uFGr: { value: new THREE.Vector3(0.7, 0.7, 0.7) },
     // presentation: per-wall reveal (slats appear one by one), before/after split (screen x, 2 = off), light mood (0 day, 1 evening, 2 bright)
     uRev: { value: new THREE.Vector4(1, 1, 1, 1) }, uSplit: { value: 2 }, uMood: { value: 0 }, uBg: { value: BGC.clone() }
   },
   vertexShader: VS,
   fragmentShader: `
     uniform sampler2D uPhoto, uMask, uClean, uAmb, uF0, uF1, uF2, uF3, uFM, uFL, uFT;
-    uniform vec4 uWin, uHas, uComp, uSel, uFP; uniform vec3 uRef, uGold, uFRef; uniform vec2 uImg, uPx, uFSz, uFTs;
+    uniform vec4 uWin, uHas, uComp, uSel, uFP, uFK; uniform vec3 uRef, uGold, uFRef, uFTint, uFAvg, uFGr; uniform vec2 uImg, uPx, uFSz, uFTs;
     uniform mat3 uH[4], uFH; uniform vec2 uSz[4]; uniform vec4 uPc[4];
     uniform float uN, uTime, uScan, uFocus, uFOn, uFHas, uFSel, uSplit, uMood;
     uniform vec4 uRev; uniform vec3 uBg;
     varying vec2 vUv;
     float hash(float n){ return fract(sin(n * 12.9898 + 4.1) * 43758.5453); }
     float fmAt(vec2 p){ return texture2D(uFM, p).r * uFOn; }
-    // planks in perspective: rows across, staggered ends, one random window of the wood texture and one tint per plank, joints
-    vec3 planks(vec2 P){
+    // floor in perspective, metres on the floor plane. uFK.x = pattern: 0 straight planks, 1 herringbone, 2 chevron, 3 double
+    // herringbone, 4 tiles. Wood: one random window of the wood texture per plank, a tint laid over the wood (uFK.y), joints.
+    // Tiles: one random window of the marble per tile, turned half the time, grout lines of width uFK.z in the grout colour.
+    vec3 woodAt(vec2 tl, vec2 gx, vec2 gy, float id){
+      vec2 off = vec2(hash(id * 3.7 + 1.0), hash(id * 9.3 + 2.0)) * uFTs;
+      vec3 tex = textureGrad(uFT, (tl + off) / uFTs, gx / uFTs, gy / uFTs).rgb;
+      float v = hash(id * 2.3 + 7.0) - 0.5;
+      tex *= (1.0 + v * 0.18) * vec3(1.0 + v * 0.05, 1.0, 1.0 - v * 0.06);
+      if (uFK.y > 0.5) tex = uFTint * mix(vec3(1.0), tex / max(uFAvg, vec3(0.01)), 0.85);
+      return tex;
+    }
+    // a thin dark line on each side of a plank, faded with distance instead of shimmering (dx across, dy along, f = pixel size)
+    vec3 joints(vec3 c, float dx, float dy, float f){
+      float jx = (1.0 - smoothstep(0.0009, 0.0009 + f, dx)) * clamp(0.003 / f, 0.0, 1.0);
+      float jy = (1.0 - smoothstep(0.0007, 0.0007 + f, dy)) * clamp(0.0025 / f, 0.0, 1.0);
+      float bev = (1.0 - smoothstep(0.0, 0.004 + f, min(dx, dy))) * 0.08;
+      return c * (1.0 - bev) * (1.0 - 0.55 * max(jx, jy));
+    }
+    vec3 floorCol(vec2 P){
       vec3 q = uFH * vec3(P, 1.0); vec2 uv = q.xy / q.z * uFSz;
-      vec2 a = uFP.w > 0.5 ? uv.yx : uv;   // a.x across the planks, a.y along them (default: away from the camera)
-      float pw = uFP.x, pl = uFP.y;
+      vec2 a = uFP.w > 0.5 ? uv.yx : uv;   // a.x across, a.y along (default: away from the camera)
+      vec2 dx = dFdx(a), dy = dFdy(a); float f = max(max(abs(dx.x), abs(dx.y)), max(abs(dy.x), abs(dy.y))) + 1e-5;
+      float pw = uFP.x, pl = uFP.y, mode = uFK.x;
+      if (mode > 3.5) {   // tiles: rows of uFP.x x uFP.y, every other row shifted by uFP.z of a tile
+        float row = floor(a.y / pl), xs = a.x + fract(row * uFP.z) * pw, col = floor(xs / pw), id = hash(row * 91.3 + col * 17.7 + 0.3);
+        vec2 loc = vec2(xs - col * pw, a.y - row * pl);
+        vec2 tl = hash(id * 4.1 + 0.7) > 0.5 ? vec2(pw, pl) - loc : loc;
+        vec2 off = vec2(hash(id * 3.7 + 1.0), hash(id * 9.3 + 2.0)) * uFTs;
+        vec3 tex = textureGrad(uFT, (tl + off) / uFTs, dx / uFTs, dy / uFTs).rgb * (1.0 + (hash(id * 2.3 + 7.0) - 0.5) * 0.05);
+        float d = min(min(loc.x, pw - loc.x), min(loc.y, pl - loc.y)), g = uFK.z * 0.5;
+        float gm = (1.0 - smoothstep(g, g + f, d)) * clamp(uFK.z * 2.5 / f, 0.35, 1.0);
+        float lip = (1.0 - smoothstep(g, g + 0.003 + f, d)) * 0.1;
+        return mix(tex * (1.0 - lip), uFGr, gm);
+      }
+      if (mode > 2.5 || (mode > 0.5 && mode < 1.5)) {   // herringbone (n:1 planks, n = length / width), double: two planks side by side
+        float dbl = mode > 2.5 ? 2.0 : 1.0, uw = pw * dbl, n = max(2.0, floor(pl / uw + 0.5));
+        const float R = 0.70710678;
+        vec2 p = vec2(a.x + a.y, a.y - a.x) * R / uw, rx = vec2(dx.x + dx.y, dx.y - dx.x) * R, ry = vec2(dy.x + dy.y, dy.y - dy.x) * R;
+        vec2 c = floor(p); float m = floor((c.x - c.y + n) / (2.0 * n));
+        vec2 qq = p - vec2(m * n, -m * n), cq = c - vec2(m * n, -m * n);
+        bool hz = cq.x - cq.y >= 0.0; float k = hz ? cq.y : cq.x;
+        float al = hz ? qq.x - k : qq.y - k - 1.0, ac = hz ? qq.y - k : qq.x - k;
+        float sub = floor(ac * dbl); ac = ac * dbl - sub;
+        float id = hash(m * 57.31 + k * 13.17 + (hz ? 0.0 : 0.5) + sub * 0.25);
+        vec2 tl = vec2(ac * pw, al * uw), gx = hz ? rx.yx : rx, gy = hz ? ry.yx : ry;
+        float L = n * uw;
+        return joints(woodAt(tl, gx, gy, id), min(tl.x, pw - tl.x), min(tl.y, L - tl.y), f);
+      }
+      if (mode > 1.5) {   // chevron (point de Hongrie): columns of planks at 45 degrees, ends cut along the column line
+        const float R = 0.70710678;
+        float cw = pl * R, col = floor(a.x / cw), lx = a.x - col * cw, odd = mod(col, 2.0), sg = odd < 0.5 ? 1.0 : -1.0;
+        float t = odd < 0.5 ? lx : cw - lx, v = (a.y + t) * R, sI = floor(v / pw), ac = v - sI * pw, al = (t - a.y) * R;
+        float id = hash(col * 31.7 + sI * 7.13 + 0.9);
+        vec2 gx = vec2(dx.y + sg * dx.x, sg * dx.x - dx.y) * R, gy = vec2(dy.y + sg * dy.x, sg * dy.x - dy.y) * R;
+        return joints(woodAt(vec2(ac, al), gx, gy, id), min(ac, pw - ac), min(lx, cw - lx), f);
+      }
+      // straight planks: rows across, staggered ends (uFP.z: share of a plank, < 0 random), half of them turned
       float row = floor(a.x / pw);
       float sh = uFP.z < 0.0 ? hash(row * 7.31 + 2.0) * pl : fract(row * uFP.z) * pl;
       float al = a.y + sh, k = floor(al / pl), id = hash(row * 131.7 + k * 17.31 + 0.5);
       vec2 loc = vec2(a.x - row * pw, al - k * pl);
       float fl = step(0.5, hash(id * 5.1 + 0.3));
       vec2 tl = vec2(loc.x, mix(loc.y, pl - loc.y, fl));
-      vec2 off = vec2(hash(id * 3.7 + 1.0), hash(id * 9.3 + 2.0)) * uFTs;
-      vec2 tuv = (tl + off) / uFTs, cg = vec2(a.x, a.y) / uFTs;
-      vec3 tex = textureGrad(uFT, tuv, dFdx(cg), dFdy(cg)).rgb;
-      float v = hash(id * 2.3 + 7.0) - 0.5;
-      tex *= (1.0 + v * 0.18) * vec3(1.0 + v * 0.05, 1.0, 1.0 - v * 0.06);
-      // joints: a thin dark line on each side, faded with distance instead of shimmering
-      vec2 fw = fwidth(a) + 1e-5;
-      float dx = min(loc.x, pw - loc.x), dy = min(loc.y, pl - loc.y);
-      float jx = (1.0 - smoothstep(0.0009, 0.0009 + fw.x, dx)) * clamp(0.003 / fw.x, 0.0, 1.0);
-      float jy = (1.0 - smoothstep(0.0007, 0.0007 + fw.y, dy)) * clamp(0.0025 / fw.y, 0.0, 1.0);
-      float bev = (1.0 - smoothstep(0.0, 0.004 + fw.x, dx)) * 0.08;
-      return tex * (1.0 - bev) * (1.0 - 0.55 * max(jx, jy));
+      return joints(woodAt(tl, dx, dy, id), min(loc.x, pw - loc.x), min(loc.y, pl - loc.y), f);
     }
     vec3 toSRGB(vec3 c){ c = max(c, 0.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
     vec4 maskAt(vec2 p){ return texture2D(uMask, p) * vec4(1.0, step(1.5, uN), step(2.5, uN), step(3.5, uN)); }
@@ -714,7 +785,7 @@ const EditShader = {
         col = mix(photo, tex * texture2D(uClean, puv).rgb / uRef, cov * al);
       }
       float fm = fmAt(puv);
-      if (fm > 0.002 && uFHas > 0.5 && !before) col = mix(col, planks(P) * texture2D(uFL, puv).rgb / uFRef, fm);
+      if (fm > 0.002 && uFHas > 0.5 && !before) col = mix(col, floorCol(P) * texture2D(uFL, puv).rgb / uFRef, fm);
       // focus: what is not selected steps back, the selected walls breathe and get a gold edge traced from the mask
       vec4 ax = maskAt(puv + vec2(uPx.x, 0.0)) - maskAt(puv - vec2(uPx.x, 0.0)), ay = maskAt(puv + vec2(0.0, uPx.y)) - maskAt(puv - vec2(0.0, uPx.y));
       float fx = fmAt(puv + vec2(uPx.x, 0.0)) - fmAt(puv - vec2(uPx.x, 0.0)), fy = fmAt(puv + vec2(0.0, uPx.y)) - fmAt(puv - vec2(0.0, uPx.y));
@@ -746,7 +817,7 @@ const editPass = new ShaderPass(EditShader); editPass.enabled = false;
 composer.insertPass(editPass, composer.passes.indexOf(grainPass));
 const EU = editPass.uniforms;
 
-const ED = { rev: [1, 1, 1, 1], split: 2, mood: 0, open: false, room: null, def: null, fix: -1, cut: -1, zoom: 1, zoomGoal: 1, rooms: {}, sel: new Set(), applied: false, dirty: false, c: [0, 0], sc: 1, win: new THREE.Vector4(), goal: new THREE.Vector4(), scan: 2, recent: MYSEL.slice(0, 4), dragging: false, boot: false };
+const ED = { rev: [1, 1, 1, 1], split: 2, mood: 0, open: false, room: null, def: null, fix: -1, cut: -1, zoom: 1, zoomGoal: 1, rooms: {}, sel: new Set(), applied: false, dirty: false, c: [0, 0], sc: 1, win: new THREE.Vector4(), goal: new THREE.Vector4(), scan: 2, recent: MYSEL.slice(0, 4), dragging: false, boot: false, fk: 'wood', fc: {}, flTab: '' };
 const edEl = $('#ed'), edStage = $('#edStage'), edPinsEl = $('#edPins'), edPanel = $('#edPanel');
 // quantities: the wall's real width when the visitor typed it (wl.mw), else the width seen on the photo; the height is the
 // room's height (typed or estimated, it also sets the drawing scale). Slats and panels stand up: one column per piece
@@ -755,14 +826,51 @@ const dimsOf = (wl) => ({ w: wl.mw || wl.w, h: wl.h, exact: !!(wl.mw && ED.room 
 const wasteOf = () => (ED.room && ED.room.waste != null ? ED.room.waste : (E.waste != null ? +E.waste : 5));
 const piecesOf = (wl, it) => { const d = dimsOf(wl); return Math.ceil(Math.ceil(d.w / (it.w / 100) - 1e-6) * Math.max(1, Math.ceil(d.h / (it.h / 100) - 1e-6)) * (1 + wasteOf() / 100) - 1e-6); };
 const tOf = (r, i) => (i === FL ? r.floor : r.walls[i]);   // a selection index -> wall or floor
-const hasFloor = (r) => !!(r && r.floor && FLOORS.length);
+const hasFloor = (r) => !!(r && r.floor && FK);
 const wallSel = () => [...ED.sel].filter((i) => i !== FL);
 if (DEMO) { const b = document.createElement('span'); b.textContent = T.edDemo; b.style.cssText = 'position:absolute;top:8px;inset-inline-end:10px;font:700 .62rem/1 system-ui;letter-spacing:.12em;text-transform:uppercase;padding:4px 7px;border-radius:99px;background:#cda56b;color:#100e0b;pointer-events:none;z-index:2'; edPanel.appendChild(b); }
 // floor textures: tex is a file in assets/exp/floor/ (or a full URL later, for floors from the Sheet), repeated, with mipmaps
 const floorTexCache = {}, floorTex = {};
-function floorTexOf(f) {
-  if (!floorTexCache[f.id]) floorTexCache[f.id] = load(/^(https?:)?\//.test(f.tex) ? f.tex : E.assets + 'floor/' + f.tex).then((t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = Math.min(16, maxAniso); t.needsUpdate = true; return (floorTex[f.id] = t); });
-  return floorTexCache[f.id];
+const flTexKey = (c) => (c.fk === 'tile' ? 'm:' + c.m : 'wood');
+function flTexOf(c) {   // wood: the wood picture and its mean colour (the tint replaces it); tiles: the marble drawn here
+  const key = flTexKey(c);
+  if (!floorTexCache[key]) floorTexCache[key] = (c.fk === 'tile' ? new Promise((res) => setTimeout(() => res(marbleTex(FMARB[c.m])), 40)) : load(/^(https?:)?\//.test(FK.wood.tex) ? FK.wood.tex : E.assets + 'floor/' + FK.wood.tex).then((t) => {
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = Math.min(16, maxAniso); t.needsUpdate = true;
+    const cv = document.createElement('canvas'); cv.width = cv.height = 8; const x = cv.getContext('2d'); x.drawImage(t.image, 0, 0, 8, 8);
+    const d = x.getImageData(0, 0, 8, 8).data, m = [0, 0, 0]; for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) m[k] += d[i + k] / 255 / 64;
+    const avg = new THREE.Color().setRGB(m[0], m[1], m[2], THREE.SRGBColorSpace);
+    return { t, avg: new THREE.Vector3(avg.r, avg.g, avg.b) };
+  })).then((o) => (floorTex[key] = o));
+  return floorTexCache[key];
+}
+// marble drawn in the browser (no picture to download): periodic value noise, so the slab repeats without a seam; long veins
+// bent by the noise, thin secondary veins, a soft mottling. One canvas per marble, kept.
+function marbleTex(m) {
+  const N = 512, cv = document.createElement('canvas'); cv.width = cv.height = N;
+  const x = cv.getContext('2d'), img = x.createImageData(N, N), d = img.data;
+  let seed = 7; for (const ch of m.id) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
+  const rnd = () => { seed = (seed + 0x6D2B79F5) >>> 0; let t = seed; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const oct = (P) => { const v = new Float32Array(P * P); for (let i = 0; i < v.length; i++) v[i] = rnd(); return { P, v }; };
+  const L1 = [2, 4, 8, 16, 32].map(oct), L2 = [3, 6, 12, 24, 48].map(oct);
+  const noise = (o, u, v) => { const P = o.P, fx = u * P, fy = v * P, i = Math.floor(fx), j = Math.floor(fy), tx = fx - i, ty = fy - j, sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
+    const i0 = ((i % P) + P) % P, j0 = ((j % P) + P) % P, i1 = (i0 + 1) % P, j1 = (j0 + 1) % P, a = o.v[j0 * P + i0], b = o.v[j0 * P + i1], c = o.v[j1 * P + i0], e = o.v[j1 * P + i1];
+    return a + (b - a) * sx + (c - a) * sy + (a - b - c + e) * sx * sy; };
+  const fbm = (L, u, v) => { let s = 0, w = 0.5; for (const o of L) { s += w * noise(o, u, v); w *= 0.5; } return s / 0.97; };
+  const base = new THREE.Color(m.base), vein = new THREE.Color(m.vein), bold = m.bold != null ? m.bold : 0.5, turb = m.turb != null ? m.turb : 2;
+  const B = [base.r, base.g, base.b].map((c) => Math.pow(c, 1 / 2.2)), V = [vein.r, vein.g, vein.b].map((c) => Math.pow(c, 1 / 2.2));
+  const TAU = Math.PI * 2;
+  for (let y = 0; y < N; y++) for (let xx = 0; xx < N; xx++) {
+    const u = xx / N, v = y / N, n1 = fbm(L1, u, v), n2 = fbm(L2, u, v);
+    const ph = 1 - Math.abs(Math.sin(TAU * (u + v) + turb * 3 * (n1 - 0.5))), ph2 = 1 - Math.abs(Math.sin(TAU * (2 * u - v) + 5 * (n2 - 0.5)));
+    const core = Math.pow(ph, 22 + 40 * (1 - bold)), halo = Math.pow(ph, 5) * 0.22 * bold, thin = Math.pow(ph2, 120) * (0.2 + 0.35 * bold);
+    const t = Math.min(1, core * (0.55 + 0.45 * bold) + halo + thin), mot = 1 + (n2 - 0.5) * 0.16 + (n1 - 0.5) * 0.08;
+    const o = (y * N + xx) * 4;
+    for (let k = 0; k < 3; k++) d[o + k] = Math.max(0, Math.min(255, (B[k] * mot * (1 - t) + V[k] * t) * 255));
+    d[o + 3] = 255;
+  }
+  x.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = Math.min(16, maxAniso); t.needsUpdate = true;
+  return { t, avg: new THREE.Vector3(1, 1, 1) };
 }
 function edPressedItem() {
   const r = ED.room; if (!r || !ED.sel.size || ED.sel.has(FL)) return null;
@@ -770,7 +878,7 @@ function edPressedItem() {
   return ids.every((x) => x && x === ids[0]) ? BYID[ids[0]] : null;
 }
 function edPressedId() {
-  if (ED.room && ED.sel.has(FL)) return ED.room.floor && ED.room.floor.item ? ED.room.floor.item.id : '';
+  if (ED.room && ED.sel.has(FL)) return ED.room.floor ? flKey(ED.room.floor.item) : '';
   const it = edPressedItem(); return it ? it.id : '';
 }
 function edUniforms() {
@@ -787,14 +895,22 @@ function edUniforms() {
     if (wl.compOn && wl.compTex) { EU['uF' + i].value = wl.compTex; comp[i] = 1; has[i] = 0; }
   });
   EU.uComp.value.set(...comp); EU.uHas.value.set(...has); EU.uSel.value.set(...sel); EU.uN.value = r.walls.length;
-  const fl = hasFloor(r) ? r.floor : null, f = fl && fl.item, ftx = f && floorTex[f.id];
+  const fl = hasFloor(r) ? r.floor : null, f = fl && flOk(fl.item) ? fl.item : null, ftx = f && floorTex[flTexKey(f)];
   EU.uFOn.value = fl ? 1 : 0; EU.uFHas.value = ftx ? 1 : 0; EU.uFSel.value = fl && ED.sel.has(FL) ? 1 : 0;
   if (fl) { EU.uFM.value = fl.mask; EU.uFL.value = fl.clean; EU.uFRef.value.copy(fl.ref); EU.uFH.value.copy(fl.Hinv); EU.uFSz.value.set(fl.w, fl.d); }
-  if (ftx) { EU.uFT.value = ftx; EU.uFP.value.set(f.pw / 100, f.pl / 100, f.stag, f.dir ? 1 : 0); EU.uFTs.value.set(f.tw / 100, f.th / 100); }
+  if (ftx) {
+    const z = flSize(f); EU.uFT.value = ftx.t;
+    if (f.fk === 'tile') { EU.uFP.value.set(z[0] / 100, z[1] / 100, f.stag ? 0.5 : 0, f.dir ? 1 : 0); EU.uFTs.value.set(FK.tile.mt / 100, FK.tile.mt / 100); EU.uFK.value.set(4, 0, 0.0025, 0); EU.uFGr.value.copy(lin3(FGROUT[f.grout].c)); }
+    else {
+      const pt = FPAT[f.pat], tc = FTINT[f.tint].c;
+      EU.uFP.value.set(z[0] / 100, z[1] / 100, pt.stag != null ? pt.stag : 0.5, f.dir ? 1 : 0); EU.uFTs.value.set(FK.wood.tw / 100, FK.wood.th / 100);
+      EU.uFK.value.set(PMODE[f.pat] || 0, tc ? 1 : 0, 0, 0); if (tc) { EU.uFTint.value.copy(lin3(tc)); EU.uFAvg.value.copy(ftx.avg); }
+    }
+  }
   if (!r.amb && r.photo.image) r.amb = ambOf(r.photo.image, r.W, r.H);
   EU.uAmb.value = r.amb || r.photo; EU.uPhoto.value = r.photo; EU.uMask.value = r.mask; EU.uClean.value = r.clean; EU.uRef.value.copy(r.ref); EU.uImg.value.set(r.W, r.H);
 }
-const thumb = (it) => (it ? (it.th ? ` style="--c:url('${it.th}')"` : ` style="--c:${it.c}"`) : '');   // a wall product shows its photo, a floor its colour
+const thumb = (it) => (it ? (it.fk ? ` style="${flSwatch(it)}"` : it.th ? ` style="--c:url('${it.th}')"` : ` style="--c:${it.c}"`) : '');   // a wall product shows its photo, a floor its colour
 // a tiny, blurred copy of the photo: the glow beside it (downscaled in steps so it averages instead of aliasing)
 function ambOf(img, W, H) {
   let src = img;
@@ -808,14 +924,13 @@ function edUI() {
   edPinsEl.innerHTML = r.walls.map(pin).join('') + (fl ? pin(fl, FL) : '');
   $('#edWalls').innerHTML = `<button type="button" class="chip plain" data-wall="all" aria-pressed="${all}">${T.edAll}</button>` + r.walls.map(chip).join('') + (fl ? chip(fl, FL) : '');
   const pid = edPressedId();
-  if (onFloor) {   // the floor gets floors: the demo floors now, floor products of the Sheet later
-    $('#edMats').innerHTML = FLOORS.map((f) => `<button type="button" class="sw" data-floor="${f.id}" aria-pressed="${f.id === pid}"><i style="--c:${f.c}"></i>${f.n}</button>`).join('') +
-      `<button type="button" class="chip plain" data-ed-none aria-pressed="${!fl.item}">${T.edFloorNone}</button>`;
-  } else {
-    const quick = E.quick.map((q) => BYID[q.id]).filter(Boolean), list = [...quick, ...ED.recent.filter((it) => !quick.includes(it))];
+  $('#edMats').classList.toggle('ed-fl', onFloor);
+  if (onFloor) $('#edMats').innerHTML = flPanel(fl);   // the floor: parquet (pattern, tint, size) or marble tiles (marble, size, laying, grout)
+  else {   // my materials first (★), then the quick models and the last ones used
+    const mine = matItems(), quick = E.quick.map((q) => BYID[q.id]).filter(Boolean), list = [...mine, ...[...quick, ...ED.recent].filter((it, k, a) => !mine.includes(it) && a.indexOf(it) === k)];
     $('#edMats').innerHTML = list.map((it) => {
       const q = E.quick.find((x) => x.id === it.id);
-      return `<button type="button" class="sw" data-id="${it.id}" aria-pressed="${it.id === pid}"><i style="${q ? '--c:' + q.c : `background:url('${it.th}') center/cover`}"></i>${q ? q.n : it.n.split(',')[0]}</button>`;
+      return `<button type="button" class="sw${isMat(it.id) ? ' mine' : ''}" data-id="${it.id}" aria-pressed="${it.id === pid}"><i style="${q ? '--c:' + q.c : `background:url('${it.th}') center/cover`}"></i>${q ? q.n : it.n.split(',')[0]}</button>`;
     }).join('') + `<button type="button" class="chip plain" data-ed-more>${T.allModels}</button><button type="button" class="chip plain" data-ed-none aria-pressed="${ws.length > 0 && ws.every((i) => !r.walls[i].item)}">${T.edNone}</button>`;
   }
   const hint = $('#edHint');
@@ -853,10 +968,11 @@ function edUI() {
     lines.push(fill(T.edLine, { w: wl.name, n: it.n, r: it.r, q: fmt(n), u }) + ' · ' + fill(T.edDims, { w: fmt(d.w, 2), h: fmt(d.h, 2) }) + ' (' + (d.exact ? T.edExactS : T.edEstS) + ')');
   }
   edMeasUI(exact);
-  if (fl && fl.item) {   // floor area: the visible floor's extent, an estimate to confirm on site
-    const f = fl.item, a = fl.w * fl.d;
-    area += a; if (f.p != null) total += a * f.p; else req = true;
-    lines.push(fill(T.edLine, { w: T.edFloor, n: f.n, r: f.r, q: fmt(a, 1), u: T.edFloorUnit }));
+  if (fl && flOk(fl.item)) {   // floor: the area typed by the visitor, else the visible floor's extent (an estimate); + the pattern's cutting margin
+    const f = fl.item, a = fl.ma || fl.w * fl.d, wst = flWaste(f), buy = a * (1 + wst / 100), z = flSize(f), n = Math.ceil(buy / (z[0] * z[1] / 10000) - 1e-6);
+    const pm = (f.fk === 'tile' ? FK.tile.p : FK.wood.p);
+    area += a; if (!fl.ma) exact = false; if (pm != null) total += buy * pm; else req = true;
+    lines.push(fill(T.edLine, { w: T.edFloor, n: flName(f), r: T.flTestR, q: fmt(buy, 1), u: T.edFloorUnit }) + ' · ' + fmt(n) + ' ' + (f.fk === 'tile' ? T.flTiles : T.flPlanks) + ' · ' + fill(T.flMargin, { p: wst }) + ' · ' + fmt(a, 1) + ' ' + T.edFloorUnit + ' (' + (fl.ma ? T.edExactS : T.edEstS) + ')');
   }
   $('#edTotal').textContent = lines.length ? (total ? fmt(total) + ' ₪' : T.onRequest) : '–';
   $('#edMeta').textContent = lines.length ? (pieces ? fill(T.edMeta, { q: fmt(pieces), u: slatsOnly ? T.unitsSlat : T.units, a: fmt(area, 1) }) : fmt(area, 1) + ' ' + T.edFloorUnit) + (req && total ? ' ' + T.edReq : '') : '';
@@ -875,7 +991,7 @@ function edUI() {
 // ---------------------------------------------------------------- composer: one wall seen from the front at real scale, pieces of any
 // model laid freely (tap to lay, drag to move, edges snap together), mixed models, exact count per model. The composition is drawn
 // into a canvas (metres -> pixels) that the edit shader lays on the wall in perspective; empty parts show the photo.
-const CP = { open: false, wall: -1, tool: null, sel: -1, ms: new Set(), selMode: false, zoom: 1, pan: [0, 0], undo: [], redo: [], drag: null, q: '', cat: 'all', wf: 0, tab: 'models', alpha: 1, min: false };
+const CP = { open: false, wall: -1, tool: null, sel: -1, ms: new Set(), selMode: false, zoom: 1, pan: [0, 0], undo: [], redo: [], drag: null, q: '', cat: MATS.w.length ? 'mine' : 'all', wf: 0, tab: 'models', alpha: 1, min: false };
 // selection (Raphael 8/12/2026: "faire une selection des plaques pour les supprimer [...] ou alors je les deplace"): CP.ms holds
 // every selected piece, CP.sel the last one touched (its size is shown)
 const selIdx = () => (CP.ms.size ? [...CP.ms].filter((i) => cpWall() && cpWall().comp[i]) : []);
@@ -1319,6 +1435,8 @@ function cpPalette() {
   const used = [...new Set(wl.comp.map((p) => p.id))].map((id) => BYID[id]).filter(Boolean);
   const quick = E.quick.map((x) => BYID[x.id]).filter(Boolean);
   const groups = [['all', T.cpCatAll, [...new Set([...quick, ...ITEMS])]]];
+  groups.unshift(['mine', T.matMine, matItems()]);
+  if (!CP.catSet) CP.cat = MATS.w.length ? 'mine' : 'all';   // my materials open first until the visitor picks a group
   if (MYSEL.length) groups.push(['sel', T.cpCatSel, MYSEL]);
   if (used.length) groups.push(['used', T.cpCatUsed, used]);
   for (const c of E.cats) { const l = ITEMS.filter((it) => it.c === c.c); if (l.length) groups.push([c.c, c.n, l]); }
@@ -1327,9 +1445,9 @@ function cpPalette() {
   const widths = [...new Set(list.map((it) => it.w))].sort((a, b) => a - b);
   if (CP.wf && !widths.includes(CP.wf)) CP.wf = 0;
   if (CP.wf) list = list.filter((it) => it.w === CP.wf);
-  $('#cpCats').innerHTML = `<button type="button" class="cp-chip cp-qchip" data-cp="q" aria-label="${T.cpSearch}">⌕</button>` + (q ? '' : groups.map(([k, n, l]) => `<button type="button" class="cp-chip" data-cp-cat="${k}" aria-pressed="${k === CP.cat}">${k === 'sel' ? '★ ' : ''}${n}<i>${fmt(l.length)}</i></button>`).join(''));
+  $('#cpCats').innerHTML = `<button type="button" class="cp-chip cp-qchip" data-cp="q" aria-label="${T.cpSearch}">⌕</button>` + (q ? '' : groups.map(([k, n, l]) => `<button type="button" class="cp-chip" data-cp-cat="${k}" aria-pressed="${k === CP.cat}">${k === 'mine' ? '★ ' : k === 'sel' ? '🛒 ' : ''}${n}<i>${fmt(l.length)}</i></button>`).join(''));
   $('#cpWidths').innerHTML = widths.length > 1 ? `<button type="button" class="cp-chip" data-cp-wf="0" aria-pressed="${!CP.wf}">${T.cpWidthAll}</button>` + widths.map((w) => `<button type="button" class="cp-chip" data-cp-wf="${w}" aria-pressed="${w === CP.wf}">${fmt(w, 0)} ${T.cpCm}</button>`).join('') : '';
-  $('#cpPal').innerHTML = list.length ? list.map((it) => `<button type="button" class="cp-it" data-cp-tool="${it.id}" aria-pressed="${CP.tool === it.id}" title="${it.n.replace(/"/g, '&quot;')}"><img src="${it.th}" alt="" loading="lazy"><b>${it.r}</b><small>${fmt(it.w, 0)} × ${fmt(it.h, 0)} ${T.cpCm}</small><small class="cp-pr">${it.p != null ? fmt(it.p) + ' ₪' : T.cpOnReq}</small></button>`).join('') : `<p class="cp-none">${T.cpNone}</p>`;
+  $('#cpPal').innerHTML = list.length ? list.map((it) => `<div class="cp-itw"><button type="button" class="cp-it" data-cp-tool="${it.id}" aria-pressed="${CP.tool === it.id}" title="${it.n.replace(/"/g, '&quot;')}"><img src="${it.th}" alt="" loading="lazy"><b>${it.r}</b><small>${fmt(it.w, 0)} × ${fmt(it.h, 0)} ${T.cpCm}</small><small class="cp-pr">${it.p != null ? fmt(it.p) + ' ₪' : T.cpOnReq}</small></button>${starBtn(it.id)}</div>`).join('') : `<p class="cp-none">${!q && CP.cat === 'mine' ? T.matEmpty : T.cpNone}</p>`;
 }
 // layers list, top layer first like in drawing apps: pick (where new pieces go), name, count, show, lock, up, down, delete
 const icoEye = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
@@ -1461,7 +1579,7 @@ $('#cpPrev').addEventListener('click', () => { CP.preview = !CP.preview; cpViewS
 cpViewUI();
 addEventListener('resize', () => { if (CP.open) cpDraw(); });
 cpEl.addEventListener('click', (e) => {
-  const cat = e.target.closest('[data-cp-cat]'); if (cat) { CP.cat = cat.dataset.cpCat; CP.wf = 0; cpPalette(); $('#cpPal').scrollTop = 0; return; }
+  const cat = e.target.closest('[data-cp-cat]'); if (cat) { CP.cat = cat.dataset.cpCat; CP.catSet = true; CP.wf = 0; cpPalette(); $('#cpPal').scrollTop = 0; return; }
   const wf = e.target.closest('[data-cp-wf]'); if (wf) { CP.wf = +wf.dataset.cpWf; cpPalette(); return; }
   const gp = e.target.closest('[data-cp-gap]');
   if (gp) { const wl = cpWall(), v = +gp.dataset.cpGap / 100; if (v === gapOf(wl)) return; cpPush(); wl.gap = v; const out = cpRespace(wl); cpCommit(); toast(fill(T.cpGapDone, { c: fmt(v * 100) }) + (out ? ' · ' + fill(T.cpOut, { n: fmt(out) }) : '')); return; }
@@ -1544,7 +1662,7 @@ addEventListener('keydown', (e) => {
   else if (k === 'escape') { if (selIdx().length || CP.selMode) { selSet([]); CP.selMode = false; cpDraw(); cpUI(); } else cpClose(); }
 });
 // measures: room height (all walls, also the drawing scale), real width of the selected wall, cutting margin
-const measEls = () => ({ el: $('#edMeas'), h: $('#edMeasH'), w: $('#edMeasW'), wl: $('#edMeasWL'), wt: $('#edMeasWT'), waste: $('#edWaste'), note: $('#edMeasNote') });
+const measEls = () => ({ el: $('#edMeas'), h: $('#edMeasH'), w: $('#edMeasW'), wl: $('#edMeasWL'), wt: $('#edMeasWT'), waste: $('#edWaste'), note: $('#edMeasNote'), fa: $('#edMeasF'), fal: $('#edMeasFL') });
 function edMeasUI(exact) {
   const { el: measEl, h: measH, w: measW, wl: measWL, wt: measWT, waste: measWaste, note: measNote } = measEls();
   if (!measEl) return;
@@ -1552,8 +1670,9 @@ function edMeasUI(exact) {
   if (measEl.hidden) return;
   if (document.activeElement !== measH) measH.value = r.mh ? r.mh : '';
   measH.placeholder = fmt(r.walls[0].h, 2);
-  const ws = wallSel(), one = ws.length === 1 ? r.walls[ws[0]] : null;
+  const ws = wallSel(), one = ws.length === 1 && !ED.sel.has(FL) ? r.walls[ws[0]] : null, fls = measEls(), onF = ED.sel.has(FL) && hasFloor(r);
   measWL.hidden = !one;
+  if (fls.fal) { fls.fal.hidden = !onF; if (onF) { if (document.activeElement !== fls.fa) fls.fa.value = r.floor.ma || ''; fls.fa.placeholder = fmt(r.floor.w * r.floor.d, 1); } }
   if (one) {
     measWT.textContent = fill(T.edMeasW, { w: one.name });
     if (document.activeElement !== measW) measW.value = one.mw ? one.mw : '';
@@ -1583,6 +1702,14 @@ const num = (v) => { const x = parseFloat(String(v).replace(',', '.')); return i
     wl.mw = Math.round(v * 100) / 100; edUI(); toast(T.edSaved);
   });
   measWaste.addEventListener('change', () => { if (ED.room) { ED.room.waste = +measWaste.value; edUI(); } });
+  const fa = $('#edMeasF');
+  if (fa) fa.addEventListener('change', () => {   // the floor's real area (m²): exact quantities instead of the visible extent
+    const r = ED.room; if (!hasFloor(r)) return;
+    const v = num(fa.value);
+    if (fa.value.trim() === '') { r.floor.ma = null; edUI(); return; }
+    if (!(v >= 1 && v <= 2000)) { toast(T.edMeasBad); fa.value = r.floor.ma || ''; return; }
+    r.floor.ma = Math.round(v * 10) / 10; edUI(); toast(T.edSaved);
+  });
   }
 }
 // the room as a cart (Raphael 8/12/2026: "remplir directement un panier avec tout ca"): every model laid, with the quantity the
@@ -1687,10 +1814,85 @@ async function edApply(it) {
 }
 async function edApplyFloor(f) {
   const r = ED.room; if (!hasFloor(r)) return;
+  if (f) { ED.fc[f.fk] = f; ED.fk = f.fk; }
   r.floor.item = f; ED.sel = new Set([FL]); ED.applied = true; ED.dirty = true; ED.touched = true; tap(0.45);
   edUniforms(); edUI();
-  if (f && !floorTex[f.id]) { try { await floorTexOf(f); } catch (e) { /* keep the photo */ } if (ED.open) edUniforms(); }
+  if (f && !floorTex[flTexKey(f)]) {
+    if (f.fk === 'tile') busy(T.flDrawing);
+    try { await flTexOf(f); } catch (e) { toast(T.error); }
+    busy(null); if (ED.open) edUniforms();
+  }
 }
+// the floor panel, one step at a time (small screens too): the kind (parquet / tiles), then one group of choices shown under its
+// tab (my floors, pattern, tint, size / marble, size, laying and grout). The kind shown is the floor laid, else the last one looked at.
+function flPanel(fl) {
+  const c = flOk(fl.item) ? fl.item : null, k = c ? c.fk : ED.fk, cur = c && c.fk === k ? c : null, v = cur || ED.fc[k] || flDef(k);
+  const b = (key, val, on, inner, cls = 'chip plain') => `<button type="button" class="${cls}" data-fl="${key}" data-v="${val}" aria-pressed="${!!on}">${inner}</button>`;
+  const saved = MATS.f.filter(flOk), key = flKey(c), kept = !!c && saved.some((x) => flKey(x) === key);
+  const tabs = [...(saved.length ? [['mine', '★ ' + T.flMine + ' (' + fmt(saved.length) + ')']] : []), ...(k === 'wood' ? [['pat', T.flPat], ['tint', T.flTint], ['size', T.flSize]] : [['m', T.flMarble], ['size', T.flSize], ['lay', T.flLay]])];
+  if (!tabs.some((t) => t[0] === ED.flTab)) ED.flTab = tabs[saved.length && !c ? 0 : saved.length ? 1 : 0][0];
+  const on = (f, x) => cur && cur[f] === x;
+  let row = '';
+  if (ED.flTab === 'mine') row = saved.map((x) => b('saved', MATS.f.indexOf(x), flKey(x) === key, `<i style="${flSwatch(x)}"></i>${flName(x)}`, 'sw')).join('') + b('unkeep', '', false, T.matClear);
+  else if (ED.flTab === 'pat') row = FK.wood.pats.map((x) => b('pat', x.id, on('pat', x.id), `<svg class="ed-pat" viewBox="0 0 24 24" aria-hidden="true">${PATICO[x.id] || ''}</svg>${x.n}`)).join('');
+  else if (ED.flTab === 'tint') row = FK.wood.tints.map((x) => b('tint', x.id, on('tint', x.id), `<i style="--c:${x.c || '#c39a6b'}"></i>${x.n}`, 'sw')).join('');
+  else if (ED.flTab === 'm') row = FK.tile.marbles.map((x) => b('m', x.id, on('m', x.id), `<i style="${flSwatch({ fk: 'tile', m: x.id })}"></i>${x.n}`, 'sw')).join('');
+  else if (ED.flTab === 'size') row = flSizes(v).map((z, i) => b('size', i, cur && (cur.size | 0) === i, fmt(z[0], 0) + '×' + fmt(z[1], 0))).join('') + b('dir', '', cur && cur.dir, '⟳ ' + T.flTurn);
+  else row = `<span class="ed-seg">${b('stag', 0, cur && !cur.stag, T.flStraight, '')}${b('stag', 1, cur && cur.stag, T.flOffset, '')}</span>` + FK.tile.grouts.map((x) => b('grout', x.id, on('grout', x.id), `<i style="--c:${x.c}"></i>${T.flGrout} ${x.n}`, 'sw')).join('');
+  return `<div class="ed-row"><span class="ed-seg">${b('k', 'wood', cur && k === 'wood', T.flWood, '')}${b('k', 'tile', cur && k === 'tile', T.flTile, '')}</span>` +
+    `<button type="button" class="chip plain" data-ed-none aria-pressed="${!c}">${T.edFloorNone}</button>` +
+    (c ? b('keep', '', kept, kept ? '★ ' + T.flKept : '☆ ' + T.flKeep) : '') + '</div>' +
+    `<div class="ed-fltabs" role="tablist">${tabs.map(([id, n]) => `<button type="button" role="tab" data-fl="tab" data-v="${id}" aria-selected="${id === ED.flTab}">${n}</button>`).join('')}</div>` +
+    `<div class="ed-row ed-flrow">${row}</div><p class="ed-fln">${T.flTest}</p>`;
+}
+// tiny pictures of the four patterns
+const PATICO = {
+  straight: '<path d="M2 5h12M16 5h6M2 10h5M9 10h13M2 15h14M18 15h4M2 20h8M12 20h10"/>',
+  herring: '<path d="M2 14l5-5 5 5 5-5 5 5M2 19l5-5 5 5 5-5 5 5M2 9l5-5 5 5 5-5 5 5"/>',
+  chevron: '<path d="M2 8l10 6 10-6M2 13l10 6 10-6M2 3l10 6 10-6"/>',
+  double: '<path d="M2 12l5-5 5 5 5-5 5 5M2 15l5-5 5 5 5-5 5 5M2 20l5-5 5 5 5-5 5 5"/>'
+};
+// one choice of the floor panel: the floor laid changes at once (a first tap lays the floor with the last settings of that kind)
+function flSet(key, v) {
+  const r = ED.room; if (!hasFloor(r)) return;
+  if (key === 'tab') { ED.flTab = v; tap(0.2); edUI(); return; }
+  if (key === 'saved') { const x = MATS.f[+v]; if (flOk(x)) edApplyFloor({ ...x }); return; }
+  if (key === 'unkeep') { if (!MATS.f.length || !confirm(T.matClearQ)) return; MATS.f = []; if (matsSave()) toast(T.matRemoved); ED.flTab = ''; edUI(); return; }
+  if (key === 'keep') {
+    const c = r.floor.item; if (!flOk(c)) return;
+    const k = flKey(c), had = MATS.f.some((x) => flKey(x) === k);
+    MATS.f = had ? MATS.f.filter((x) => flKey(x) !== k) : [...MATS.f, { ...c }];
+    if (matsSave()) toast(had ? T.matRemoved : T.matAdded); edUI(); return;
+  }
+  const kind = key === 'k' ? v : key === 'pat' || key === 'tint' ? 'wood' : key === 'm' || key === 'grout' || key === 'stag' ? 'tile' : ED.fk;
+  const now = r.floor.item && r.floor.item.fk === kind ? r.floor.item : null;
+  const c = { ...(now || ED.fc[kind] || flDef(kind)) };
+  if (key === 'dir') c.dir = now && now.dir ? 0 : now ? 1 : c.dir;
+  else if (key === 'size' || key === 'stag') c[key] = +v;
+  else if (key !== 'k') c[key] = v;
+  if (key === 'pat') c.size = Math.min(c.size | 0, FPAT[v].sizes.length - 1);
+  edApplyFloor(c);
+}
+function matsSave() { try { localStorage.setItem('kir-mats-v1', JSON.stringify(MATS)); return true; } catch (e) { toast(T.error); return false; } }
+// ☆ on a wall model: keep it in my materials / take it out; every open list follows
+function matToggle(id) {
+  if (!BYID[id]) return;
+  const on = !isMat(id); MATS.w = on ? [...MATS.w, id] : MATS.w.filter((x) => x !== id);
+  if (!matsSave()) return;
+  toast(on ? T.matAdded : T.matRemoved); tap(0.3);
+  if (!sheet.hidden) renderTabs();
+  if (CP.open) cpPalette();
+  if (ED.open) edUI();
+}
+function matClear() {
+  if (!MATS.w.length || !confirm(T.matClearQ)) return;
+  MATS.w = []; if (!matsSave()) return; toast(T.matRemoved);
+  if (!sheet.hidden) renderTabs(); if (CP.open) cpPalette(); if (ED.open) edUI();
+}
+document.addEventListener('click', (e) => {   // capture: a star never also picks the model under it
+  const st = e.target.closest('[data-mat]'); if (st) { e.preventDefault(); e.stopImmediatePropagation(); matToggle(st.dataset.mat); return; }
+  if (e.target.closest('[data-mat-clear]')) { e.preventDefault(); e.stopImmediatePropagation(); matClear(); }
+}, true);
 function edOpen(push = true) {
   if (ED.open || !ED.def) return;
   if (!ED.room) ED.room = ED.def;
@@ -1725,8 +1927,8 @@ document.addEventListener('click', (e) => {
   if (!ED.open) return;
   const w = e.target.closest('[data-wall]');
   if (w) { edSelect(w.dataset.wall === 'all' ? 'all' : +w.dataset.wall); return; }
-  const fb = e.target.closest('[data-floor]');
-  if (fb) { edApplyFloor(FBYID[fb.dataset.floor] || null); return; }
+  const fb = e.target.closest('[data-fl]');
+  if (fb) { flSet(fb.dataset.fl, fb.dataset.v); return; }
   if (e.target.closest('[data-ed-none]')) { if (ED.sel.has(FL)) edApplyFloor(null); else edApply(null); return; }
   if (e.target.closest('[data-ed-more]')) openSheet();
   if (e.target.closest('[data-ed-meas]')) { ED.meas = !ED.meas; tap(0.3); edUI(); return; }
