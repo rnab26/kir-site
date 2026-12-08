@@ -239,7 +239,11 @@
     "cpSelModeHint": "געו בלוחות כדי לבחור, או גררו כדי לסמן מסגרת סביבם.",
     "cpGrpHint": "גררו לוח שנבחר: כל הקבוצה זזה איתו. או ◀ ▶, שכפול, מחיקה.",
     "cpPreview": "תצוגת התוצאה",
-    "cpPhoto": "שכבת תמונה"
+    "cpPhoto": "שכבת תמונה",
+    "edCart": "לעגלה",
+    "edCartSee": "לעגלה ←",
+    "edCartNone": "קודם בחרו חיפוי",
+    "edCartDone": "{n} דגמים בעגלה, עם הכמויות של ההצעה"
   },
   "fr": {
     "path": "experience/",
@@ -481,7 +485,11 @@
     "cpSelModeHint": "Touchez les plaques à choisir, ou glissez pour tracer un cadre autour.",
     "cpGrpHint": "Glissez une plaque choisie : tout le groupe suit. Ou ◀ ▶, Dupliquer, Supprimer.",
     "cpPreview": "Aperçu du rendu",
-    "cpPhoto": "Calque photo"
+    "cpPhoto": "Calque photo",
+    "edCart": "Au panier",
+    "edCartSee": "Voir le panier →",
+    "edCartNone": "Posez d’abord un revêtement",
+    "edCartDone": "{n} modèle(s) au panier, avec les quantités du devis"
   },
   "en": {
     "path": "experience/",
@@ -723,6 +731,10 @@
     "cpSelModeHint": "Tap the panels to select, or slide to draw a frame around them.",
     "cpGrpHint": "Drag a selected panel: the whole group follows. Or ◀ ▶, Duplicate, Delete.",
     "cpPreview": "Render preview",
-    "cpPhoto": "Photo layer"
+    "cpPhoto": "Photo layer",
+    "edCart": "Add to cart",
+    "edCartSee": "See the cart →",
+    "edCartNone": "Lay a finish first",
+    "edCartDone": "{n} model(s) in the cart, with the quote quantities"
   }
 }

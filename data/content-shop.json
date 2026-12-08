@@ -2,7 +2,7 @@
   "_lisezmoi": "Textes de la boutique (panier, commande, pages légales, accessibilité) dans les 3 langues. Les pages légales sont des modèles à faire relire.",
   "he": {
     "ui": {
-      "cart": "עגלת קניות", "checkout": "בקשת הצעת מחיר", "orders": "הצעות המחיר שלי", "continueShopping": "המשך קנייה", "simSel": "לנסות את הבחירה שלי על הקיר", "toCheckout": "לקבלת הצעת מחיר", "subtotal": "סכום ביניים", "total": "סה״כ לתשלום (כולל מע״מ)",
+      "cart": "עגלת קניות", "checkout": "בקשת הצעת מחיר", "orders": "הצעות המחיר שלי", "continueShopping": "המשך קנייה", "simPhoto": "לנסות על תמונה שלי", "simSel": "לנסות את הבחירה שלי על הקיר", "toCheckout": "לקבלת הצעת מחיר", "subtotal": "סכום ביניים", "total": "סה״כ לתשלום (כולל מע״מ)",
       "quoteItems": "פריטים שמחירם יימסר בהצעת המחיר", "unit": "ליח׳", "lineTotal": "סה״כ", "items": "פריטים", "addToCartQty": "הוספה לעגלה", "addedToCart": "נוסף לעגלה", "viewCart": "לעגלה",
       "fName": "שם מלא", "fPhone": "טלפון", "fEmail": "אימייל (לא חובה)", "fCity": "עיר", "fAddress": "כתובת למשלוח", "fNotes": "הערות להזמנה", "fDelivery": "אופן קבלה",
       "pickup": "איסוף עצמי מהאולם בנתניה", "delivery": "משלוח עד הבית (עלות לפי הצעת מחיר)", "fContact": "איך נוח לחזור אליכם?", "byWa": "וואטסאפ", "byPhone": "שיחת טלפון",
@@ -30,7 +30,7 @@
   },
   "fr": {
     "ui": {
-      "cart": "Panier", "checkout": "Demande de devis", "orders": "Mes devis", "continueShopping": "Continuer mes achats", "simSel": "Essayer ma sélection sur mon mur", "toCheckout": "Demander un devis", "subtotal": "Sous-total", "total": "Total (TTC)",
+      "cart": "Panier", "checkout": "Demande de devis", "orders": "Mes devis", "continueShopping": "Continuer mes achats", "simPhoto": "Essayer sur ma photo", "simSel": "Essayer ma sélection sur mon mur", "toCheckout": "Demander un devis", "subtotal": "Sous-total", "total": "Total (TTC)",
       "quoteItems": "Articles dont le prix sera donné dans le devis", "unit": "l'unité", "lineTotal": "Total", "items": "articles", "addToCartQty": "Ajouter au panier", "addedToCart": "Ajouté au panier", "viewCart": "Voir le panier",
       "fName": "Nom complet", "fPhone": "Téléphone", "fEmail": "E-mail (facultatif)", "fCity": "Ville", "fAddress": "Adresse de livraison", "fNotes": "Remarques", "fDelivery": "Réception",
       "pickup": "Retrait au showroom à Netanya", "delivery": "Livraison à domicile (coût sur devis)", "fContact": "Comment vous recontacter ?", "byWa": "WhatsApp", "byPhone": "Appel",
@@ -58,7 +58,7 @@
   },
   "en": {
     "ui": {
-      "cart": "Cart", "checkout": "Quote request", "orders": "My quotes", "continueShopping": "Continue shopping", "simSel": "Try my selection on my wall", "toCheckout": "Request a quote", "subtotal": "Subtotal", "total": "Total (incl. VAT)",
+      "cart": "Cart", "checkout": "Quote request", "orders": "My quotes", "continueShopping": "Continue shopping", "simPhoto": "Try it on my photo", "simSel": "Try my selection on my wall", "toCheckout": "Request a quote", "subtotal": "Subtotal", "total": "Total (incl. VAT)",
       "quoteItems": "Items priced in your quote", "unit": "each", "lineTotal": "Total", "items": "items", "addToCartQty": "Add to cart", "addedToCart": "Added to cart", "viewCart": "View cart",
       "fName": "Full name", "fPhone": "Phone", "fEmail": "Email (optional)", "fCity": "City", "fAddress": "Delivery address", "fNotes": "Order notes", "fDelivery": "Delivery method",
       "pickup": "Pickup from the Netanya showroom", "delivery": "Home delivery (cost quoted)", "fContact": "How should we contact you?", "byWa": "WhatsApp", "byPhone": "Phone call",

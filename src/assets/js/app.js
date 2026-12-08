@@ -311,7 +311,7 @@
     var h = '<h2>' + esc(T.cart) + '</h2><dl class="sum"><div><dt>' + esc(T.items) + '</dt><dd>' + nf.format(S.n) + '</dd></div>' +
       '<div class="sum-total"><dt>' + esc(T.total) + '</dt><dd>' + money(S.total) + '</dd></div></dl>';
     if (S.quote) h += '<p class="note">+ ' + S.quote + ' ' + esc(T.quoteItems) + '</p>';
-    if (withBtn) h += '<a class="btn btn-dark btn-big" href="' + pageUrl('checkout/') + '">' + esc(T.toCheckout) + '</a>' + (T.simSel ? '<a class="btn btn-ghost-dark" href="' + pageUrl('experience/?sel=1#walls') + '">' + esc(T.simSel) + '</a>' : '') + '<a class="link" href="' + pageUrl('catalog/') + '">' + esc(T.continueShopping) + '</a>';
+    if (withBtn) h += '<a class="btn btn-dark btn-big" href="' + pageUrl('checkout/') + '">' + esc(T.toCheckout) + '</a>' + (T.simSel ? '<a class="btn btn-ghost-dark" href="' + pageUrl('experience/?sel=1#walls') + '">' + esc(T.simSel) + '</a>' : '') + (T.simPhoto ? '<a class="btn btn-ghost-dark" href="' + pageUrl('experience/?sel=1#photo') + '">' + esc(T.simPhoto) + '</a>' : '') + '<a class="link" href="' + pageUrl('catalog/') + '">' + esc(T.continueShopping) + '</a>';
     h += '<p class="note">' + esc(T.payText) + '</p>';
     return h;
   }
