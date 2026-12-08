@@ -499,7 +499,7 @@ function closeSheet() { sheet.hidden = true; if (lastFocus) lastFocus.focus(); }
 $('#cur').addEventListener('click', openSheet); $('#moreBtn').addEventListener('click', openSheet);
 $('#sheetClose').addEventListener('click', closeSheet);
 sheet.addEventListener('click', (e) => { if (e.target === sheet) closeSheet(); });
-addEventListener('keydown', (e) => { if (e.key !== 'Escape') return; if (!sheet.hidden) closeSheet(); else if (ED.open) edClose(); });
+addEventListener('keydown', (e) => { if (e.key !== 'Escape' || CP.open) return; if (ED.cut >= 0) { cutEnd(); return; } if (!sheet.hidden) closeSheet(); else if (ED.open) edClose(); });
 
 // ---------------------------------------------------------------- wall by wall: each wall of the photo is a tap target with its own product
 // A room = photo + wall mask (one channel per wall, RGBA) + clean wall light + per wall a quad (floor start, floor end, top end, top start)
@@ -615,7 +615,7 @@ const EditShader = {
     uF0: { value: blank }, uF1: { value: blank }, uF2: { value: blank }, uF3: { value: blank },
     uWin: { value: new THREE.Vector4(0, 0, 1, 1) }, uRef: { value: new THREE.Vector3(1, 1, 1) }, uImg: { value: new THREE.Vector2(1, 1) }, uPx: { value: new THREE.Vector2(0.001, 0.001) },
     uH: { value: [0, 1, 2, 3].map(() => new THREE.Matrix3()) }, uSz: { value: [0, 1, 2, 3].map(() => new THREE.Vector2(1, 1)) }, uPc: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0.2, 2.9, 1, 0)) },
-    uHas: { value: new THREE.Vector4() }, uSel: { value: new THREE.Vector4() }, uN: { value: 3 }, uTime: { value: 0 }, uScan: { value: -1 }, uFocus: { value: 0 },
+    uHas: { value: new THREE.Vector4() }, uComp: { value: new THREE.Vector4() }, uSel: { value: new THREE.Vector4() }, uN: { value: 3 }, uTime: { value: 0 }, uScan: { value: -1 }, uFocus: { value: 0 },
     uGold: { value: new THREE.Vector3(gold.r, gold.g, gold.b) },
     // floor: mask (R), its own light, homography photo px -> (s, t), size in metres, plank texture, planks (width, length, stagger, direction)
     uFOn: { value: 0 }, uFHas: { value: 0 }, uFSel: { value: 0 }, uFM: { value: blank }, uFL: { value: blank }, uFT: { value: blank },
@@ -627,7 +627,7 @@ const EditShader = {
   vertexShader: VS,
   fragmentShader: `
     uniform sampler2D uPhoto, uMask, uClean, uAmb, uF0, uF1, uF2, uF3, uFM, uFL, uFT;
-    uniform vec4 uWin, uHas, uSel, uFP; uniform vec3 uRef, uGold, uFRef; uniform vec2 uImg, uPx, uFSz, uFTs;
+    uniform vec4 uWin, uHas, uComp, uSel, uFP; uniform vec3 uRef, uGold, uFRef; uniform vec2 uImg, uPx, uFSz, uFTs;
     uniform mat3 uH[4], uFH; uniform vec2 uSz[4]; uniform vec4 uPc[4];
     uniform float uN, uTime, uScan, uFocus, uFOn, uFHas, uFSel, uSplit, uMood;
     uniform vec4 uRev; uniform vec3 uBg;
@@ -681,7 +681,13 @@ const EditShader = {
       else if (w == 2) { H = uH[2]; sz = uSz[2]; pc = uPc[2]; has = uHas.z; rev = uRev.z; }
       else if (w == 3) { H = uH[3]; sz = uSz[3]; pc = uPc[3]; has = uHas.w; rev = uRev.w; }
       bool before = vUv.x > uSplit;   // right of the compare line: the room as it is
-      if (cov > 0.002 && has > 0.5 && !before) {
+      float cmp = uComp.x; if (w == 1) cmp = uComp.y; else if (w == 2) cmp = uComp.z; else if (w == 3) cmp = uComp.w;
+      if (cov > 0.002 && cmp > 0.5 && !before) {   // free composition: the wall's own picture at real scale (metres), empty = the photo
+        vec3 q = H * vec3(P, 1.0); vec2 st = (q.xy / q.z * sz) / max(sz, vec2(0.01));
+        vec4 tx; if (w == 0) tx = texture2D(uF0, st); else if (w == 1) tx = texture2D(uF1, st); else if (w == 2) tx = texture2D(uF2, st); else tx = texture2D(uF3, st);
+        float ins = step(0.0, st.x) * step(st.x, 1.0) * step(0.0, st.y) * step(st.y, 1.0);
+        col = mix(photo, tx.rgb * texture2D(uClean, puv).rgb / uRef, cov * tx.a * ins);
+      } else if (cov > 0.002 && has > 0.5 && !before) {
         vec3 q = H * vec3(P, 1.0); vec2 uv = q.xy / q.z * sz;
         float k = floor(uv.x / pc.x), s = fract(uv.x / pc.x);
         float row = clamp(floor(uv.y / pc.y), 0.0, pc.z - 1.0);
@@ -729,7 +735,7 @@ const editPass = new ShaderPass(EditShader); editPass.enabled = false;
 composer.insertPass(editPass, composer.passes.indexOf(grainPass));
 const EU = editPass.uniforms;
 
-const ED = { rev: [1, 1, 1, 1], split: 2, mood: 0, open: false, room: null, def: null, fix: -1, zoom: 1, zoomGoal: 1, rooms: {}, sel: new Set(), applied: false, dirty: false, c: [0, 0], sc: 1, win: new THREE.Vector4(), goal: new THREE.Vector4(), scan: 2, recent: [], dragging: false, boot: false };
+const ED = { rev: [1, 1, 1, 1], split: 2, mood: 0, open: false, room: null, def: null, fix: -1, cut: -1, zoom: 1, zoomGoal: 1, rooms: {}, sel: new Set(), applied: false, dirty: false, c: [0, 0], sc: 1, win: new THREE.Vector4(), goal: new THREE.Vector4(), scan: 2, recent: [], dragging: false, boot: false };
 const edEl = $('#ed'), edStage = $('#edStage'), edPinsEl = $('#edPins'), edPanel = $('#edPanel');
 // quantities: the wall's real width when the visitor typed it (wl.mw), else the width seen on the photo; the height is the
 // room's height (typed or estimated, it also sets the drawing scale). Slats and panels stand up: one column per piece
@@ -760,15 +766,16 @@ function edUniforms() {
   const r = ED.room, order = r.walls.map((_, i) => i).sort((a, b) => r.walls[a].ord - r.walls[b].ord), offs = [];
   let off = 0;
   for (const i of order) { offs[i] = off; const it = r.walls[i].item; if (it) off += Math.ceil(r.walls[i].w / (it.w / 100) - 1e-6); }
-  const has = [0, 0, 0, 0], sel = [0, 0, 0, 0];
+  const has = [0, 0, 0, 0], sel = [0, 0, 0, 0], comp = [0, 0, 0, 0];
   r.walls.forEach((wl, i) => {
     const it = wl.item, SW = it ? it.w / 100 : 1, SLn = it ? it.h / 100 : 1;
     EU.uH.value[i].copy(wl.Hinv); EU.uSz.value[i].set(wl.w, wl.h);
     EU.uPc.value[i].set(SW, SLn, Math.max(1, Math.ceil(wl.h / SLn - 1e-6)), offs[i]);
     const tx = it && faceTex[it.id];
     EU['uF' + i].value = tx || blank; has[i] = tx ? 1 : 0; sel[i] = ED.sel.has(i) ? 1 : 0;
+    if (wl.compOn && wl.compTex) { EU['uF' + i].value = wl.compTex; comp[i] = 1; has[i] = 0; }
   });
-  EU.uHas.value.set(...has); EU.uSel.value.set(...sel); EU.uN.value = r.walls.length;
+  EU.uComp.value.set(...comp); EU.uHas.value.set(...has); EU.uSel.value.set(...sel); EU.uN.value = r.walls.length;
   const fl = hasFloor(r) ? r.floor : null, f = fl && fl.item, ftx = f && floorTex[f.id];
   EU.uFOn.value = fl ? 1 : 0; EU.uFHas.value = ftx ? 1 : 0; EU.uFSel.value = fl && ED.sel.has(FL) ? 1 : 0;
   if (fl) { EU.uFM.value = fl.mask; EU.uFL.value = fl.clean; EU.uFRef.value.copy(fl.ref); EU.uFH.value.copy(fl.Hinv); EU.uFSz.value.set(fl.w, fl.d); }
@@ -804,16 +811,30 @@ function edUI() {
   const one = ED.sel.size === 1 && !onFloor ? r.walls[[...ED.sel][0]] : null;
   const od = one ? dimsOf(one) : null;
   const dims = one ? ' · ' + fill(T.edDims, { w: fmt(od.w, od.exact || one.mw ? 2 : 1), h: fmt(od.h, 2) }) : onFloor ? ' · ' + fill(T.edFloorDims, { w: fmt(fl.w, 1), d: fmt(fl.d, 1) }) : '';
-  hint.textContent = ED.fix >= 0 ? T.edFixHint + dims : onFloor ? fill(T.edFloorPick, { w: T.edFloor }) + dims : ED.sel.size ? fill(T.edPick, { w: [...ED.sel].sort().map((i) => r.walls[i].name).join(', ') }) + dims : T.edHint;
-  $('#edFixBtn').hidden = !one || ED.fix >= 0;
+  hint.textContent = ED.cut >= 0 ? T.edCutHint : ED.fix >= 0 ? T.edFixHint + dims : onFloor ? fill(T.edFloorPick, { w: T.edFloor }) + dims : ED.sel.size ? fill(T.edPick, { w: [...ED.sel].sort().map((i) => r.walls[i].name).join(', ') }) + dims : T.edHint;
+  const busyMode = ED.fix >= 0 || ED.cut >= 0;
+  $('#edFixBtn').hidden = !one || busyMode;
+  $('#edCompBtn').hidden = !one || busyMode;
+  $('#edCutBtn').hidden = !one || busyMode;
   $('#edFixBar').hidden = ED.fix < 0;
-  edPanel.classList.toggle('fixing', ED.fix >= 0);
+  $('#edCutBar').hidden = ED.cut < 0;
+  edPanel.classList.toggle('fixing', busyMode);
   $('#edH').textContent = fmt(r.walls[0].h, 2) + ' ' + (T.edDims.split('{h}')[1] || 'm').trim();
   hint.classList.toggle('wait', ED.sel.size > 0 && !ED.applied);
   // total, size and the WhatsApp message with one line per wall (and one for the floor)
   let total = 0, pieces = 0, area = 0, req = false, slatsOnly = true, exact = true;
   const lines = [];
   for (const wl of r.walls) {
+    if (wl.compOn && wl.comp && wl.comp.length) {   // composed wall: exact count of the pieces laid, per model
+      const d = dimsOf(wl); area += d.w * d.h; if (!d.exact) exact = false;
+      for (const c of compCount(wl)) {
+        const u = c.it.k === 'slats' ? T.unitsSlat : T.units;
+        pieces += c.n; if (c.it.k !== 'slats') slatsOnly = false;
+        if (c.it.p != null) total += c.n * c.it.p; else req = true;
+        lines.push(fill(T.edLine, { w: wl.name, n: c.it.n, r: c.it.r, q: fmt(c.n), u }) + (c.cut ? ' · ' + fill(T.cpCut, { c: fmt(c.cut) }) : '') + ' · ' + fill(T.edDims, { w: fmt(d.w, 2), h: fmt(d.h, 2) }) + ' (' + (d.exact ? T.edExactS : T.edEstS) + ')');
+      }
+      continue;
+    }
     const it = wl.item; if (!it) continue;
     const n = piecesOf(wl, it), u = it.k === 'slats' ? T.unitsSlat : T.units, d = dimsOf(wl);
     pieces += n; area += d.w * d.h; if (it.k !== 'slats') slatsOnly = false; if (!d.exact) exact = false;
@@ -838,6 +859,226 @@ function edUI() {
     [T.edDay, T.edEve, T.edBright].map((n, i) => `<button type="button" class="chip plain" data-ed-mood="${i}" aria-pressed="${ED.mood === i}">${n}</button>`).join('') +
     `<button type="button" class="chip plain" data-ed-share>${T.edShare}</button>`;
 }
+// ---------------------------------------------------------------- composer: one wall seen from the front at real scale, pieces of any
+// model laid freely (tap to lay, drag to move, edges snap together), mixed models, exact count per model. The composition is drawn
+// into a canvas (metres -> pixels) that the edit shader lays on the wall in perspective; empty parts show the photo.
+const CP = { open: false, wall: -1, tool: null, sel: -1, undo: [], redo: [], drag: null, q: '' };
+const cpEl = $('#cp'), cpCv = $('#cpCv'), cpG = cpCv.getContext('2d');
+const SNAP = 0.03;   // metres: edges closer than 3 cm stick together
+const pieceSize = (p) => { const it = BYID[p.id]; const w = it.w / 100, h = it.h / 100; return p.rot ? [h, w] : [w, h]; };
+function compCount(wl) {
+  const d = dimsOf(wl), out = {};
+  for (const p of wl.comp) {
+    const it = BYID[p.id]; if (!it) continue;
+    const [w, h] = pieceSize(p);
+    if (p.x >= d.w || p.x + w <= 0 || p.y >= d.h) continue;   // entirely off the wall: not ordered
+    const cut = p.x < -1e-3 || p.x + w > d.w + 1e-3 || p.y + h > d.h + 1e-3;
+    const o = out[p.id] || (out[p.id] = { it, n: 0, cut: 0 }); o.n++; if (cut) o.cut++;
+  }
+  return Object.values(out);
+}
+function compTexOf(wl) {   // repaint the wall's composition picture (transparent where nothing is laid)
+  const d = dimsOf(wl), sc = Math.max(40, Math.min(400, 3072 / Math.max(d.w, d.h)));
+  const c = wl.compCv || (wl.compCv = document.createElement('canvas'));
+  c.width = Math.max(2, Math.round(d.w * sc)); c.height = Math.max(2, Math.round(d.h * sc));
+  const g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height);
+  g.save(); g.beginPath(); g.rect(0, 0, c.width, c.height); g.clip();
+  for (const p of wl.comp) {
+    const tx = faceTex[p.id], img = tx && tx.image; if (!img) continue;
+    const [w, h] = pieceSize(p), X = p.x * sc, Y = c.height - (p.y + h) * sc;
+    if (!p.rot) g.drawImage(img, X, Y, w * sc, h * sc);
+    else { g.save(); g.translate(X + w * sc / 2, Y + h * sc / 2); g.rotate(Math.PI / 2); g.drawImage(img, -h * sc / 2, -w * sc / 2, h * sc, w * sc); g.restore(); }
+    g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(X, Y, 1, h * sc); g.fillRect(X, Y, w * sc, 1);   // a hairline joint between pieces
+  }
+  g.restore();
+  if (!wl.compTex) { wl.compTex = new THREE.CanvasTexture(c); wl.compTex.colorSpace = THREE.SRGBColorSpace; wl.compTex.anisotropy = Math.min(8, maxAniso); }
+  else { wl.compTex.image = c; }
+  wl.compTex.needsUpdate = true;
+}
+const cpWall = () => (ED.room && CP.wall >= 0 ? ED.room.walls[CP.wall] : null);
+function cpPush() { const wl = cpWall(); CP.undo.push(JSON.stringify(wl.comp)); if (CP.undo.length > 80) CP.undo.shift(); CP.redo = []; }
+function cpCommit() { const wl = cpWall(); wl.compOn = wl.comp.length > 0; compTexOf(wl); edUniforms(); edUI(); cpDraw(); cpUI(); }
+async function cpLoadFaces(ids) { await Promise.all([...new Set(ids)].map((id) => faceOf(id).catch(() => null))); }
+// geometry of the drawing: wall rectangle fitted in the stage with a margin, y up
+function cpView() {
+  const wl = cpWall(), d = dimsOf(wl), r = cpCv.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
+  cpCv.width = Math.round(r.width * dpr); cpCv.height = Math.round(r.height * dpr);
+  const m = 34 * dpr, s = Math.min((cpCv.width - 2 * m) / d.w, (cpCv.height - 2 * m) / d.h);
+  return { d, s, ox: (cpCv.width - d.w * s) / 2, oy: (cpCv.height + d.h * s) / 2, dpr };
+}
+let CV = null;
+const toWall = (cx, cy) => { const r = cpCv.getBoundingClientRect(); const X = (cx - r.left) * CV.dpr, Y = (cy - r.top) * CV.dpr; return [(X - CV.ox) / CV.s, (CV.oy - Y) / CV.s]; };
+function cpDraw() {
+  const wl = cpWall(); if (!wl || !CP.open) return;
+  CV = cpView(); const { d, s, ox, oy, dpr } = CV, g = cpG;
+  g.clearRect(0, 0, cpCv.width, cpCv.height);
+  // wall + 10 cm grid + metre marks
+  g.fillStyle = 'rgba(255,255,255,.07)'; g.fillRect(ox, oy - d.h * s, d.w * s, d.h * s);
+  g.strokeStyle = 'rgba(255,255,255,.06)'; g.lineWidth = 1;
+  for (let x = 0.1; x < d.w; x += 0.1) { g.beginPath(); g.moveTo(ox + x * s, oy); g.lineTo(ox + x * s, oy - d.h * s); g.stroke(); }
+  g.fillStyle = 'rgba(242,234,221,.55)'; g.font = `${11 * dpr}px system-ui`; g.textAlign = 'center';
+  for (let x = 0; x <= d.w + 1e-6; x += 0.5) { g.fillRect(ox + x * s - 0.5, oy, 1, 6 * dpr); if (Math.abs(x % 1) < 1e-6) g.fillText(fmt(x, 0) + ' m', ox + x * s, oy + 18 * dpr); }
+  g.save(); g.beginPath(); g.rect(ox, oy - d.h * s, d.w * s, d.h * s); g.clip();
+  wl.comp.forEach((p, i) => {
+    const [w, h] = pieceSize(p), X = ox + p.x * s, Y = oy - (p.y + h) * s, img = faceTex[p.id] && faceTex[p.id].image;
+    if (img) { if (!p.rot) g.drawImage(img, X, Y, w * s, h * s); else { g.save(); g.translate(X + w * s / 2, Y + h * s / 2); g.rotate(Math.PI / 2); g.drawImage(img, -h * s / 2, -w * s / 2, h * s, w * s); g.restore(); } }
+    else { g.fillStyle = '#6b5a45'; g.fillRect(X, Y, w * s, h * s); }
+    g.strokeStyle = i === CP.sel ? '#cda56b' : 'rgba(0,0,0,.35)'; g.lineWidth = i === CP.sel ? 3 * dpr : 1; g.strokeRect(X + 0.5, Y + 0.5, w * s - 1, h * s - 1);
+  });
+  g.restore();
+  // parts outside the wall (will be cut): drawn faded
+  g.save(); g.beginPath(); g.rect(0, 0, cpCv.width, cpCv.height); g.rect(ox, oy - d.h * s, d.w * s, d.h * s); g.clip('evenodd');
+  wl.comp.forEach((p) => {
+    const [w, h] = pieceSize(p); if (!(p.x < 0 || p.x + w > d.w || p.y + h > d.h)) return;
+    const X = ox + p.x * s, Y = oy - (p.y + h) * s, img = faceTex[p.id] && faceTex[p.id].image;
+    g.globalAlpha = 0.22; if (img && !p.rot) g.drawImage(img, X, Y, w * s, h * s); else { g.fillStyle = '#8a7a66'; g.fillRect(X, Y, w * s, h * s); }
+    g.globalAlpha = 0.7; g.setLineDash([4 * dpr, 4 * dpr]); g.strokeStyle = '#e8a090'; g.lineWidth = 1; g.strokeRect(X + 0.5, Y + 0.5, w * s - 1, h * s - 1); g.setLineDash([]);
+  });
+  g.restore(); g.globalAlpha = 1;
+  g.strokeStyle = 'rgba(242,234,221,.6)'; g.lineWidth = 1.5 * dpr; g.strokeRect(ox, oy - d.h * s, d.w * s, d.h * s);
+  // selected piece: its size and distance from the left of the wall
+  if (CP.sel >= 0 && wl.comp[CP.sel]) {
+    const p = wl.comp[CP.sel], [w, h] = pieceSize(p);
+    g.fillStyle = '#cda56b'; g.font = `600 ${12 * dpr}px system-ui`;
+    g.fillText(fmt(w * 100, 0) + ' × ' + fmt(h * 100, 0) + ' cm · ' + fill(T.cpFrom, { x: fmt(Math.max(0, p.x) * 100, 0) }), ox + (p.x + w / 2) * s, Math.max(14 * dpr, oy - (p.y + h) * s - 8 * dpr));
+  }
+}
+// snapping: x to wall edges and to the left / right edges of the other pieces; y to the floor and to the tops of the pieces below
+function cpSnap(i, x, y) {
+  const wl = cpWall(), d = dimsOf(wl), p = wl.comp[i], [w, h] = pieceSize(p);
+  let bx = x, by = y, dx = SNAP, dy = SNAP;
+  const xs = [0, d.w], ys = [0];
+  wl.comp.forEach((o, j) => { if (j === i) return; const [ow, oh] = pieceSize(o); xs.push(o.x, o.x + ow); if (x + w > o.x + 0.01 && x < o.x + ow - 0.01) ys.push(o.y + oh); });
+  for (const e of xs) { for (const v of [e, e - w]) if (Math.abs(x - v) < dx) { dx = Math.abs(x - v); bx = v; } }
+  for (const e of ys) if (Math.abs(y - e) < dy) { dy = Math.abs(y - e); by = e; }
+  return [bx, Math.max(0, by)];
+}
+// a new piece lands at the tap, on the floor or on top of what is already under it, then snaps
+function cpRest(i) {
+  const wl = cpWall(), p = wl.comp[i], [w] = pieceSize(p);
+  let top = 0; wl.comp.forEach((o, j) => { if (j === i) return; const [ow, oh] = pieceSize(o); if (p.x + w > o.x + 0.005 && p.x < o.x + ow - 0.005 && o.y + oh > top) top = o.y + oh; });
+  p.y = top;
+}
+function cpAdd(id, x, y) {
+  const wl = cpWall(), it = BYID[id]; if (!it) return;
+  cpPush();
+  const d = dimsOf(wl), w = it.w / 100;
+  const p = { id, x: Math.max(0, Math.min(d.w - w, x - w / 2)), y: 0, rot: 0 }; wl.comp.push(p);   // lands inside the wall
+  const i = wl.comp.length - 1;
+  [p.x] = cpSnap(i, p.x, 0); cpRest(i); CP.sel = i;
+  cpLoadFaces([id]).then(cpCommit); cpCommit(); tap(0.35);
+}
+function cpRow(i, n) {   // n copies of the selected piece side by side, to its right
+  const wl = cpWall(), p = wl.comp[i]; if (!p) return; cpPush();
+  const [w, h] = pieceSize(p), d = dimsOf(wl);
+  // each copy takes the next free place to the right, at the same height, never on top of another piece
+  const hit = (x) => wl.comp.find((o) => { const [ow, oh] = pieceSize(o); return x < o.x + ow - 0.005 && x + w > o.x + 0.005 && p.y < o.y + oh - 0.005 && p.y + h > o.y + 0.005; });
+  let x = p.x + w, added = 0;
+  while (added < n && x < d.w - 0.005) { const o = hit(x); if (o) { x = o.x + pieceSize(o)[0]; continue; } wl.comp.push({ id: p.id, x, y: p.y, rot: p.rot }); x += w; added++; }
+  if (!added) { toast(T.cpNoRoom); CP.undo.pop(); return; }
+  CP.sel = wl.comp.length - 1; cpCommit(); tap(0.35);
+}
+function cpFill(id) {   // fill the free width along the floor with this model, stacked to the top of the wall
+  const wl = cpWall(), d = dimsOf(wl), it = BYID[id]; if (!it) return; cpPush();
+  const w = it.w / 100, h = it.h / 100, busy = wl.comp.map((o) => { const [ow] = pieceSize(o); return [o.x, o.x + ow]; }).sort((a, b) => a[0] - b[0]);
+  let x = 0;
+  const free = (a, b) => !busy.some(([l, r]) => a < r - 0.005 && b > l + 0.005);
+  while (x < d.w - 0.005) {
+    if (free(x, x + Math.min(w, d.w - x))) { for (let y = 0; y < d.h - 0.005; y += h) wl.comp.push({ id, x, y, rot: 0 }); x += w; }
+    else { const blk = busy.find(([l, r]) => x < r - 0.005 && x + w > l + 0.005); x = blk ? Math.max(x + 0.01, blk[1]) : x + 0.01; }
+  }
+  CP.sel = -1; cpLoadFaces([id]).then(cpCommit); cpCommit(); tap(0.45);
+}
+function cpPieceAt(x, y) {
+  const wl = cpWall();
+  for (let i = wl.comp.length - 1; i >= 0; i--) { const p = wl.comp[i], [w, h] = pieceSize(p); if (x >= p.x && x <= p.x + w && y >= p.y && y <= p.y + h) return i; }
+  return -1;
+}
+cpCv.addEventListener('pointerdown', (e) => {
+  if (!CP.open) return; CV = CV || cpView();
+  const [x, y] = toWall(e.clientX, e.clientY), i = cpPieceAt(x, y);
+  try { cpCv.setPointerCapture(e.pointerId); } catch (er) { /* fine */ }
+  if (i >= 0) { const p = cpWall().comp[i]; CP.sel = i; CP.drag = { i, dx: x - p.x, dy: y - p.y, moved: false, sx: e.clientX, sy: e.clientY, snap: JSON.stringify(cpWall().comp) }; cpDraw(); cpUI(); return; }
+  CP.drag = { i: -1, sx: e.clientX, sy: e.clientY, x, y };
+});
+cpCv.addEventListener('pointermove', (e) => {
+  const dr = CP.drag; if (!dr || dr.i < 0) return;
+  if (!dr.moved && Math.hypot(e.clientX - dr.sx, e.clientY - dr.sy) < 5) return;
+  dr.moved = true;
+  const [x, y] = toWall(e.clientX, e.clientY), [sx, sy] = cpSnap(dr.i, x - dr.dx, y - dr.dy), p = cpWall().comp[dr.i];
+  p.x = Math.round(sx * 1000) / 1000; p.y = Math.round(sy * 1000) / 1000; cpDraw();
+});
+cpCv.addEventListener('pointerup', (e) => {
+  const dr = CP.drag; CP.drag = null; if (!dr) return;
+  if (dr.i >= 0) { if (dr.moved) { CP.undo.push(dr.snap); CP.redo = []; cpCommit(); } return; }
+  if (Math.hypot(e.clientX - dr.sx, e.clientY - dr.sy) > 8) return;
+  if (CP.tool) cpAdd(CP.tool, dr.x, dr.y); else { CP.sel = -1; cpDraw(); cpUI(); }
+});
+cpCv.addEventListener('pointercancel', () => { CP.drag = null; });
+function cpPalette() {
+  const q = CP.q.trim().toLowerCase(), wl = cpWall();
+  const used = [...new Set(wl.comp.map((p) => p.id))].map((id) => BYID[id]).filter(Boolean);
+  const base = q ? ITEMS.filter((it) => (it.r + ' ' + it.n).toLowerCase().includes(q)) : [...used, ...E.quick.map((x) => BYID[x.id]).filter(Boolean), ...ITEMS];
+  const list = [...new Set(base)].slice(0, 40);
+  $('#cpPal').innerHTML = list.length ? list.map((it) => `<button type="button" class="cp-it" data-cp-tool="${it.id}" aria-pressed="${CP.tool === it.id}"><img src="${it.th}" alt="" loading="lazy"><span><b>${it.r}</b><small>${fmt(it.w, 0)} × ${fmt(it.h, 0)} cm</small></span></button>`).join('') : `<p class="cp-none">${T.cpNone}</p>`;
+}
+function cpUI() {
+  const wl = cpWall(); if (!wl) return;
+  const d = dimsOf(wl), p = CP.sel >= 0 ? wl.comp[CP.sel] : null;
+  $('#cpTitle').textContent = fill(T.cpTitle, { w: wl.name });
+  if (document.activeElement !== $('#cpW')) $('#cpW').value = wl.mw ? wl.mw : ''; $('#cpW').placeholder = fmt(wl.w, 2);
+  if (document.activeElement !== $('#cpH')) $('#cpH').value = ED.room.mh ? ED.room.mh : ''; $('#cpH').placeholder = fmt(wl.h, 2);
+  $('#cpSel').hidden = !p;
+  $('#cpUndo').disabled = !CP.undo.length; $('#cpRedo').disabled = !CP.redo.length; $('#cpClear').disabled = !wl.comp.length; $('#cpFill').disabled = !CP.tool;
+  const cnt = compCount(wl);
+  $('#cpHint').textContent = !wl.comp.length ? (CP.tool ? T.cpTapWall : T.cpEmpty) : p ? T.cpSelHint : CP.tool ? T.cpTapWall : T.cpPick;
+  $('#cpSum').innerHTML = cnt.length ? cnt.map((c) => `<span><b>${fmt(c.n)}</b> × ${c.it.r}${c.cut ? ' <small>' + fill(T.cpCut, { c: fmt(c.cut) }) + '</small>' : ''}</span>`).join('') + `<span class="cp-dim">${fill(T.edDims, { w: fmt(d.w, 2), h: fmt(d.h, 2) })} · ${d.exact ? T.edExactS : T.edEstS}</span>` : '';
+  cpPalette();
+}
+async function cpOpen() {
+  const ws = wallSel(); if (ws.length !== 1) return;
+  CP.wall = ws[0]; const wl = cpWall();
+  if (!wl.comp) wl.comp = [];
+  if (!wl.comp.length && wl.item) CP.tool = wl.item.id;   // start from the model already on this wall
+  CP.sel = -1; CP.undo = []; CP.redo = []; CP.open = true; cpEl.hidden = false;
+  cpUI(); requestAnimationFrame(cpDraw);
+  await cpLoadFaces(wl.comp.map((p) => p.id).concat(CP.tool ? [CP.tool] : [])); cpDraw();
+}
+function cpClose() { CP.open = false; cpEl.hidden = true; CP.drag = null; const wl = cpWall(); if (wl) { wl.compOn = wl.comp.length > 0; compTexOf(wl); } edUniforms(); edUI(); }
+$('#edCompBtn').addEventListener('click', cpOpen);
+$('#cpBack').addEventListener('click', cpClose);
+$('#cpQ').addEventListener('input', (e) => { CP.q = e.target.value; cpPalette(); });
+addEventListener('resize', () => { if (CP.open) cpDraw(); });
+cpEl.addEventListener('click', (e) => {
+  const t = e.target.closest('[data-cp-tool]');
+  if (t) { CP.tool = CP.tool === t.dataset.cpTool ? null : t.dataset.cpTool; if (CP.tool) cpLoadFaces([CP.tool]); cpUI(); return; }
+  const b = e.target.closest('[data-cp]'); if (!b || b.disabled) return;
+  const wl = cpWall(), a = b.dataset.cp, p = wl.comp[CP.sel];
+  if (a === 'undo' && CP.undo.length) { CP.redo.push(JSON.stringify(wl.comp)); wl.comp = JSON.parse(CP.undo.pop()); CP.sel = -1; cpCommit(); }
+  else if (a === 'redo' && CP.redo.length) { CP.undo.push(JSON.stringify(wl.comp)); wl.comp = JSON.parse(CP.redo.pop()); CP.sel = -1; cpCommit(); }
+  else if (a === 'clear' && wl.comp.length) { if (!confirm(T.cpConfirmClear)) return; cpPush(); wl.comp = []; CP.sel = -1; cpCommit(); toast(T.cpCleared); }
+  else if (a === 'fill' && CP.tool) cpFill(CP.tool);
+  else if (!p) return;
+  else if (a === 'dup') cpRow(CP.sel, 1);
+  else if (a === 'x4') cpRow(CP.sel, 4);
+  else if (a === 'rot') { cpPush(); p.rot = p.rot ? 0 : 1; cpCommit(); }
+  else if (a === 'del') { cpPush(); wl.comp.splice(CP.sel, 1); CP.sel = -1; cpCommit(); toast(T.cpDeleted); }
+  else if (a === 'left' || a === 'right') { cpPush(); p.x = Math.round((p.x + (a === 'left' ? -0.01 : 0.01)) * 1000) / 1000; cpCommit(); }
+});
+for (const [id, set] of [['cpW', (wl, v) => { wl.mw = v; }], ['cpH', (wl, v) => { const r = ED.room; r.mh = v; if (v) for (const w of r.walls) { const a = w.w / w.h; w.h = v; w.w = a * v; } }]]) {
+  $('#' + id).addEventListener('change', (e) => {
+    const wl = cpWall(), raw = e.target.value.trim(), v = parseFloat(raw.replace(',', '.'));
+    if (raw === '') set(wl, null); else if (!(v >= (id === 'cpH' ? 1.8 : 0.3) && v <= (id === 'cpH' ? 8 : 40))) { toast(T.edMeasBad); cpUI(); return; } else set(wl, Math.round(v * 100) / 100);
+    cpCommit();
+  });
+}
+addEventListener('keydown', (e) => {
+  if (!CP.open || /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
+  const k = e.key.toLowerCase();
+  if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); cpEl.querySelector(e.shiftKey ? '[data-cp=redo]' : '[data-cp=undo]').click(); }
+  else if ((k === 'delete' || k === 'backspace') && CP.sel >= 0) { e.preventDefault(); cpEl.querySelector('[data-cp=del]').click(); }
+  else if (k === 'escape') { if (CP.sel >= 0) { CP.sel = -1; cpDraw(); cpUI(); } else cpClose(); }
+});
 // measures: room height (all walls, also the drawing scale), real width of the selected wall, cutting margin
 const measEls = () => ({ el: $('#edMeas'), h: $('#edMeasH'), w: $('#edMeasW'), wl: $('#edMeasWL'), wt: $('#edMeasWT'), waste: $('#edWaste'), note: $('#edMeasNote') });
 function edMeasUI(exact) {
@@ -942,7 +1183,7 @@ function edSelect(i) {
 async function edApply(it) {
   const r = ED.room; let targets = wallSel();
   if (!targets.length) { targets = r.walls.map((_, i) => i); toast(T.edAllApplied); if (ED.sel.has(FL)) ED.sel = new Set(targets); }
-  for (const i of targets) { r.walls[i].item = it; if (it) ED.rev[i] = 0; }
+  for (const i of targets) { r.walls[i].item = it; r.walls[i].compOn = false; if (it) ED.rev[i] = 0; }   // a plain finish replaces the composition (kept for later)
   if (it && !E.quick.some((q) => q.id === it.id)) ED.recent = [it, ...ED.recent.filter((x) => x.id !== it.id)].slice(0, 4);
   ED.applied = true; ED.dirty = true; ED.touched = true; tap(0.45);
   edUniforms(); edUI();
@@ -973,6 +1214,7 @@ function edClose(fromPop) {
   if (!ED.open) return;
   if (!fromPop && history.state && history.state.ed) { history.back(); return; }
   if (ED.fix >= 0) fixEnd();
+  cutEnd();
   roomsOpen(false); busy(null);
   ED.open = false; edEl.hidden = true; editPass.enabled = false; document.documentElement.classList.remove('ed-on');
   if (!sheet.hidden) closeSheet();
@@ -1019,15 +1261,27 @@ async function edShare() {
 }
 $('#edBack').addEventListener('click', () => edClose());
 let drag = null;
-edStage.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, c: [...ED.c], moved: false }; try { edStage.setPointerCapture(e.pointerId); } catch (er) { /* fine */ } });
+edStage.addEventListener('pointerdown', (e) => {
+  if (ED.cut >= 0) {   // retouch: one finger paints, two fingers move the photo
+    RT.pts.set(e.pointerId, [e.clientX, e.clientY]); try { edStage.setPointerCapture(e.pointerId); } catch (er) { /* fine */ }
+    if (RT.pts.size === 1) rtDown(e); else { rtUp(true); const v = [...RT.pts.values()]; RT.pan = { x: (v[0][0] + v[1][0]) / 2, y: (v[0][1] + v[1][1]) / 2, c: [...ED.c] }; }
+    brushAt(e); return;
+  }
+  drag = { x: e.clientX, y: e.clientY, c: [...ED.c], moved: false }; try { edStage.setPointerCapture(e.pointerId); } catch (er) { /* fine */ } });
 edStage.addEventListener('pointermove', (e) => {
+  if (ED.cut >= 0) {
+    brushAt(e); if (!RT.pts.has(e.pointerId)) return; RT.pts.set(e.pointerId, [e.clientX, e.clientY]);
+    if (RT.pan && RT.pts.size >= 2) { const v = [...RT.pts.values()], mx = (v[0][0] + v[1][0]) / 2, my = (v[0][1] + v[1][1]) / 2; ED.c = [RT.pan.c[0] - (mx - RT.pan.x) / ED.sc, RT.pan.c[1] - (my - RT.pan.y) / ED.sc]; ED.dragging = true; }
+    else rtMove(e);
+    return;
+  }
   if (!drag) return;
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
   if (!drag.moved && Math.hypot(dx, dy) > 8) drag.moved = true;
   if (drag.moved) { ED.c = [drag.c[0] - dx / ED.sc, drag.c[1] - dy / ED.sc]; ED.dragging = true; }
 });
-edStage.addEventListener('pointerup', (e) => { if (drag && !drag.moved && ED.fix < 0) { const [px, py] = toPhoto(e.clientX, e.clientY); edSelect(wallAt(px, py)); } drag = null; ED.dragging = false; });
-edStage.addEventListener('pointercancel', () => { drag = null; ED.dragging = false; });
+edStage.addEventListener('pointerup', (e) => { if (ED.cut >= 0) { RT.pts.delete(e.pointerId); if (!RT.pts.size) { if (!RT.pan) rtUp(false); RT.pan = null; ED.dragging = false; } brushAt(e); return; } if (drag && !drag.moved && ED.fix < 0) { const [px, py] = toPhoto(e.clientX, e.clientY); edSelect(wallAt(px, py)); } drag = null; ED.dragging = false; });
+edStage.addEventListener('pointercancel', (e) => { if (ED.cut >= 0) { RT.pts.delete(e.pointerId); rtUp(true); RT.pan = null; } drag = null; ED.dragging = false; });
 function edFrame(dt, time) {
   ED.zoom = lerp(ED.zoom, ED.zoomGoal, 1 - Math.exp(-dt * 8));
   edView();
@@ -1045,7 +1299,7 @@ function edFrame(dt, time) {
   const lim = innerWidth >= 900 ? innerHeight : ED.stage.sh;
   for (const b of edPinsEl.children) {
     const wl = tOf(ED.room, +b.dataset.wall), [X, Y] = toScreen(wl.anchor[0], wl.anchor[1]);
-    const vis = ED.fix < 0 && X > 8 && X < innerWidth - 8 && Y > 64 && Y < lim - 24 && ED.scan > (X / innerWidth) * 1.1;
+    const vis = ED.fix < 0 && ED.cut < 0 && X > 8 && X < innerWidth - 8 && Y > 64 && Y < lim - 24 && ED.scan > (X / innerWidth) * 1.1;
     const bw = b.offsetWidth, bx = clamp(X - bw / 2, 8, innerWidth - bw - 8);
     b.style.transform = `translate(${bx.toFixed(1)}px, ${(Y - b.offsetHeight / 2).toFixed(1)}px)`;
     b.style.opacity = vis ? '1' : '0'; b.style.pointerEvents = vis ? 'auto' : 'none';
@@ -1065,6 +1319,7 @@ function roomsOpen(on) { $('#edRooms').hidden = !on; $('#edRoomsBtn').setAttribu
 $('#edRoomsBtn').addEventListener('click', () => roomsOpen($('#edRooms').hidden));
 function edSetRoom(room) {
   if (ED.fix >= 0) fixEnd();
+  cutEnd();
   ED.room = room; ED.sel = new Set(); ED.applied = false; ED.t0 = clock.elapsedTime; ED.c = [room.W / 2, room.H / 2];
   if (!room.inited) { room.inited = true; if (room !== ED.def) room.walls.forEach((wl) => { wl.item = cur; }); }
   for (const wl of room.walls) if (wl.item) faceOf(wl.item.id).then(() => ED.open && edUniforms()).catch(() => {});
@@ -1147,6 +1402,108 @@ for (const b of document.querySelectorAll('[data-h]')) b.addEventListener('click
   for (const wl of ED.room.walls) { const a = wl.w / wl.h; wl.h = clamp(Math.round((wl.h + 0.05 * +b.dataset.h) * 100) / 100, 2.2, 4.5); wl.w = a * wl.h; }
   if (ED.room.mh) ED.room.mh = ED.room.walls[0].h;   // a typed height follows the - / + buttons
   edUniforms(); edUI();
+});
+
+// ---------------------------------------------------------------- retouch the cut-out by hand: a brush that keeps an object in
+// front of the walls ("obj") or gives a zone back to the selected wall ("wall"). With "follow the edges" on, the brush only takes
+// the pixels that look like the spot where the stroke started (colour distance), so a rough stroke stops at the object's outline.
+// The mask lives on the CPU as the texture's own bottom-up buffer; each stroke keeps the rectangle it changed for undo.
+const RT = { mode: 'obj', size: 26, smart: true, tol: 0.16, st: null, pts: new Map(), pan: null };
+function rtInit(r) {
+  if (r.rt) return r.rt;
+  const im = r.mask.image, MW = im.width, MH = im.height;
+  let F;
+  if (im.data) F = new Uint8Array(im.data);   // a visitor's photo: already bottom-up (dataTex)
+  else {   // a prepared room: the PNG drawn top-down, flipped once
+    const cv = document.createElement('canvas'); cv.width = MW; cv.height = MH;
+    const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0); F = flipRows(g.getImageData(0, 0, MW, MH).data, MW, MH);
+  }
+  const pc = document.createElement('canvas'); pc.width = MW; pc.height = MH;
+  const pg = pc.getContext('2d', { willReadFrequently: true }); pg.drawImage(r.photo.image, 0, 0, MW, MH);
+  const P = pg.getImageData(0, 0, MW, MH).data;   // photo at mask size, top-down
+  const tex = new THREE.DataTexture(F, MW, MH, THREE.RGBAFormat);
+  tex.magFilter = tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; tex.needsUpdate = true;
+  r.mask = tex; if (ED.room === r) EU.uMask.value = tex;
+  r.rt = { MW, MH, F, P, orig: F.slice(), pre: null, undo: [] };
+  return r.rt;
+}
+function rtSmall(r) {   // refresh the small top-down copy used to pick a wall by tapping
+  const t = r.rt, mk = r.mk, { MW, MH, F } = t;
+  for (let y = 0; y < mk.h; y++) for (let x = 0; x < mk.w; x++) {
+    const sx = Math.min(MW - 1, Math.floor((x + 0.5) / mk.w * MW)), sy = MH - 1 - Math.min(MH - 1, Math.floor((y + 0.5) / mk.h * MH)), o = (sy * MW + sx) * 4, d = (y * mk.w + x) * 4;
+    for (let c = 0; c < 4; c++) mk.d[d + c] = F[o + c];
+  }
+}
+function rtStamp(mx, my) {   // one dab of the brush at mask pixel (mx, my), top-down
+  const r = ED.room, t = r.rt, s = RT.st, { MW, MH, F, P } = t, R = s.R, n = r.walls.length, wi = ED.cut;
+  const x0 = Math.max(0, Math.floor(mx - R)), x1 = Math.min(MW - 1, Math.ceil(mx + R)), y0 = Math.max(0, Math.floor(my - R)), y1 = Math.min(MH - 1, Math.ceil(my + R));
+  if (x0 > x1 || y0 > y1) return;
+  s.bb[0] = Math.min(s.bb[0], x0); s.bb[1] = Math.min(s.bb[1], y0); s.bb[2] = Math.max(s.bb[2], x1); s.bb[3] = Math.max(s.bb[3], y1);
+  const tol = RT.tol * 441, [rr, rg, rb] = s.ref;
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const dd = Math.hypot(x + 0.5 - mx, y + 0.5 - my); if (dd > R) continue;
+    let a = clamp(R - dd, 0, 1);   // 1 px soft rim
+    if (RT.smart) { const p = (y * MW + x) * 4, cd = Math.hypot(P[p] - rr, P[p + 1] - rg, P[p + 2] - rb); a *= clamp((tol - cd) / (tol * 0.4), 0, 1); }
+    if (a <= 0) continue;
+    const o = ((MH - 1 - y) * MW + x) * 4;
+    for (let c = 0; c < n; c++) {
+      if (RT.mode === 'wall' && c === wi) F[o + c] = Math.max(F[o + c], Math.round(a * 255));
+      else F[o + c] = Math.round(F[o + c] * (1 - a));
+    }
+  }
+  r.mask.needsUpdate = true;
+}
+function rtPoint(e) { const r = ED.room, t = r.rt, [px, py] = toPhoto(e.clientX, e.clientY); return [px / r.W * t.MW, py / r.H * t.MH]; }
+function rtDown(e) {
+  const r = ED.room, t = rtInit(r), [mx, my] = rtPoint(e);
+  t.pre = t.pre || new Uint8Array(t.F.length); t.pre.set(t.F);
+  // reference colour: the mean of a small disc where the stroke starts
+  let sr = 0, sg = 0, sb = 0, k = 0;
+  for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const x = clamp(Math.round(mx) + dx, 0, t.MW - 1), y = clamp(Math.round(my) + dy, 0, t.MH - 1), p = (y * t.MW + x) * 4; sr += t.P[p]; sg += t.P[p + 1]; sb += t.P[p + 2]; k++; }
+  RT.st = { R: Math.max(1.5, RT.size / ED.sc * t.MW / r.W), ref: [sr / k, sg / k, sb / k], bb: [1e9, 1e9, -1, -1], last: [mx, my] };
+  rtStamp(mx, my);
+}
+function rtMove(e) {
+  const s = RT.st; if (!s) return;
+  const [mx, my] = rtPoint(e), [lx, ly] = s.last, d = Math.hypot(mx - lx, my - ly), step = Math.max(1, s.R / 3), n = Math.ceil(d / step);
+  for (let i = 1; i <= n; i++) rtStamp(lx + (mx - lx) * i / n, ly + (my - ly) * i / n);
+  s.last = [mx, my];
+}
+function rtUp(cancel) {
+  const s = RT.st; RT.st = null; if (!s) return;
+  const r = ED.room, t = r.rt, [x0, y0, x1, y1] = s.bb; if (x1 < 0) return;
+  // the changed rectangle, bottom-up rows, as it was before the stroke
+  const w = x1 - x0 + 1, h = y1 - y0 + 1, buf = new Uint8Array(w * h * 4), gy0 = t.MH - 1 - y1;
+  for (let j = 0; j < h; j++) buf.set(t.pre.subarray(((gy0 + j) * t.MW + x0) * 4, ((gy0 + j) * t.MW + x0 + w) * 4), j * w * 4);
+  if (cancel) { rtPut(t, { x0, gy0, w, h, buf }); r.mask.needsUpdate = true; return; }
+  t.undo.push({ x0, gy0, w, h, buf }); if (t.undo.length > 30) t.undo.shift();
+  rtSmall(r); cutUI();
+}
+function rtPut(t, u) { for (let j = 0; j < u.h; j++) t.F.set(u.buf.subarray(j * u.w * 4, (j + 1) * u.w * 4), ((u.gy0 + j) * t.MW + u.x0) * 4); }
+function cutUI() {
+  const t = ED.room && ED.room.rt;
+  for (const b of document.querySelectorAll('[data-rt-mode]')) b.setAttribute('aria-pressed', String(b.dataset.rtMode === RT.mode));
+  $('#rtSmart').setAttribute('aria-pressed', String(RT.smart));
+  $('#rtUndo').disabled = !t || !t.undo.length;
+}
+const brushEl = $('#edBrush');
+function brushAt(e) { if (!brushEl) return; brushEl.hidden = ED.cut < 0 || e.pointerType === 'touch' && !RT.st; brushEl.style.width = brushEl.style.height = RT.size * 2 + 'px'; brushEl.style.transform = `translate(${e.clientX - RT.size}px, ${e.clientY - RT.size}px)`; }
+function cutStart() {
+  const i = [...ED.sel][0]; if (i == null) return;
+  try { rtInit(ED.room); } catch (er) { console.error(er); toast(T.error); return; }
+  ED.cut = i; RT.pts.clear(); cutUI(); edUI(); toast(T.edCutTip);
+}
+function cutEnd() { if (ED.cut < 0) return; rtUp(true); ED.cut = -1; RT.pts.clear(); RT.pan = null; if (brushEl) brushEl.hidden = true; ED.zoomGoal = 1; if (ED.room) edUI(); }
+$('#edCutBtn').addEventListener('click', cutStart);
+$('#rtDone').addEventListener('click', cutEnd);
+for (const b of document.querySelectorAll('[data-rt-mode]')) b.addEventListener('click', () => { RT.mode = b.dataset.rtMode; cutUI(); });
+$('#rtSmart').addEventListener('click', () => { RT.smart = !RT.smart; cutUI(); });
+$('#rtSize').addEventListener('input', (e) => { RT.size = +e.target.value; });
+for (const b of document.querySelectorAll('[data-rt-zoom]')) b.addEventListener('click', () => { ED.zoomGoal = clamp(ED.zoomGoal * (+b.dataset.rtZoom > 0 ? 1.6 : 1 / 1.6), 1, 6); });
+$('#rtUndo').addEventListener('click', () => { const r = ED.room, t = r && r.rt; if (!t || !t.undo.length) return; rtPut(t, t.undo.pop()); r.mask.needsUpdate = true; rtSmall(r); cutUI(); });
+$('#rtReset').addEventListener('click', () => {
+  const r = ED.room, t = r && r.rt; if (!t || !confirm(T.edCutConfirm)) return;
+  t.F.set(t.orig); t.undo = []; r.mask.needsUpdate = true; rtSmall(r); cutUI(); toast(T.edCutReset);
 });
 
 // ---------------------------------------------------------------- frame loop: one clock, eased toward the scroll target
