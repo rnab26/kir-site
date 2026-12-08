@@ -237,7 +237,9 @@
     "cpDelQ": "למחוק את {n} הלוחות שנבחרו?",
     "cpDeletedN": "{n} לוחות נמחקו · ↶ לביטול",
     "cpSelModeHint": "געו בלוחות כדי לבחור, או גררו כדי לסמן מסגרת סביבם.",
-    "cpGrpHint": "גררו לוח שנבחר: כל הקבוצה זזה איתו. או ◀ ▶, שכפול, מחיקה."
+    "cpGrpHint": "גררו לוח שנבחר: כל הקבוצה זזה איתו. או ◀ ▶, שכפול, מחיקה.",
+    "cpPreview": "תצוגת התוצאה",
+    "cpPhoto": "שכבת תמונה"
   },
   "fr": {
     "path": "experience/",
@@ -477,7 +479,9 @@
     "cpDelQ": "Supprimer les {n} plaques choisies ?",
     "cpDeletedN": "{n} plaque(s) supprimée(s) · ↶ pour annuler",
     "cpSelModeHint": "Touchez les plaques à choisir, ou glissez pour tracer un cadre autour.",
-    "cpGrpHint": "Glissez une plaque choisie : tout le groupe suit. Ou ◀ ▶, Dupliquer, Supprimer."
+    "cpGrpHint": "Glissez une plaque choisie : tout le groupe suit. Ou ◀ ▶, Dupliquer, Supprimer.",
+    "cpPreview": "Aperçu du rendu",
+    "cpPhoto": "Calque photo"
   },
   "en": {
     "path": "experience/",
@@ -717,6 +721,8 @@
     "cpDelQ": "Delete the {n} selected panels?",
     "cpDeletedN": "{n} panel(s) deleted · ↶ to undo",
     "cpSelModeHint": "Tap the panels to select, or slide to draw a frame around them.",
-    "cpGrpHint": "Drag a selected panel: the whole group follows. Or ◀ ▶, Duplicate, Delete."
+    "cpGrpHint": "Drag a selected panel: the whole group follows. Or ◀ ▶, Duplicate, Delete.",
+    "cpPreview": "Render preview",
+    "cpPhoto": "Photo layer"
   }
 }

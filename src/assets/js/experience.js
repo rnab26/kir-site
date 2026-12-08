@@ -879,6 +879,7 @@ const CP = { open: false, wall: -1, tool: null, sel: -1, ms: new Set(), selMode:
 // every selected piece, CP.sel the last one touched (its size is shown)
 const selIdx = () => (CP.ms.size ? [...CP.ms].filter((i) => cpWall() && cpWall().comp[i]) : []);
 function selSet(list) { CP.ms = new Set(list); CP.sel = list.length ? list[list.length - 1] : -1; }
+const CPV = (() => { try { return JSON.parse(localStorage.getItem('kir-cp-view') || '{}'); } catch (e) { return {}; } })();   // the view settings are kept on this device
 const cpEl = $('#cp'), cpCv = $('#cpCv'), cpG = cpCv.getContext('2d');
 const SNAP = 0.03;   // metres: edges closer than 3 cm stick together
 const KERF = 0.003;   // metres lost per saw cut when an offcut is re-used
@@ -968,6 +969,7 @@ function cpBack(wl) {
   const ew = d.w * (1 + 2 * CPM), eh = d.h * (1 + 2 * CPM), res = Math.min(900 / ew, 900 / eh), BW = Math.max(2, Math.round(ew * res)), BH = Math.max(2, Math.round(eh * res));
   const bg = document.createElement('canvas'); bg.width = BW; bg.height = BH; const fg = document.createElement('canvas'); fg.width = BW; fg.height = BH;
   const bi = bg.getContext('2d').createImageData(BW, BH), fi = fg.getContext('2d').createImageData(BW, BH), M = homFwd(wl.q), mk = r.mk, wi = r.walls.indexOf(wl);
+  const GW = 40, GH = Math.max(2, Math.round(40 * BH / BW)), gs = new Float32Array(GW * GH), gn = new Float32Array(GW * GH);   // the wall's own light, coarse
   for (let y = 0; y < BH; y++) for (let x = 0; x < BW; x++) {
     const s = ((x + 0.5) / BW * ew - d.w * CPM) / d.w, t = (eh - (y + 0.5) / BH * eh - d.h * CPM) / d.h, z = M[6] * s + M[7] * t + M[8];
     const X = (M[0] * s + M[1] * t + M[2]) / z / r.W, Y = (M[3] * s + M[4] * t + M[5]) / z / r.H, o = (y * BW + x) * 4;
@@ -976,9 +978,18 @@ function cpBack(wl) {
     for (let c = 0; c < 3; c++) bi.data[o + c] = P[pi + c]; bi.data[o + 3] = 255;
     const inWall = s >= 0 && s <= 1 && t >= 0 && t <= 1, mv = mk ? mk.d[((Y * mk.h | 0) * mk.w + (X * mk.w | 0)) * 4 + wi] : 255;
     if (inWall && mv < 110) { for (let c = 0; c < 3; c++) fi.data[o + c] = P[pi + c]; fi.data[o + 3] = 255; }   // in front of the wall
+    else if (inWall) { const gk = (y * GH / BH | 0) * GW + (x * GW / BW | 0); gs[gk] += 0.299 * P[pi] + 0.587 * P[pi + 1] + 0.114 * P[pi + 2]; gn[gk]++; }
   }
   bg.getContext('2d').putImageData(bi, 0, 0); fg.getContext('2d').putImageData(fi, 0, 0);
-  wl.cpBg = { key, bg, fg, ew, eh };
+  // shading for the render preview: the wall's light divided by its average (1 = average light, darker in the corners and shadows);
+  // cells hidden by furniture take their neighbours' light
+  let tot = 0, cnt = 0; for (let k = 0; k < gs.length; k++) if (gn[k]) { gs[k] /= gn[k]; tot += gs[k]; cnt++; }
+  const mean = cnt ? tot / cnt : 128;
+  for (let pass = 0; pass < 12; pass++) for (let k = 0; k < gs.length; k++) if (!gn[k]) { let a = 0, n = 0; for (const j of [k - 1, k + 1, k - GW, k + GW]) if (j >= 0 && j < gs.length && gn[j]) { a += gs[j]; n++; } if (n) { gs[k] = a / n; gn[k] = 0.5; } }
+  const sh = document.createElement('canvas'); sh.width = GW; sh.height = GH; const si = sh.getContext('2d').createImageData(GW, GH);
+  for (let k = 0; k < gs.length; k++) { const v = Math.round(255 * clamp((gn[k] ? gs[k] : mean) / mean, 0.25, 1)); si.data[k * 4] = si.data[k * 4 + 1] = si.data[k * 4 + 2] = v; si.data[k * 4 + 3] = 255; }
+  sh.getContext('2d').putImageData(si, 0, 0);
+  wl.cpBg = { key, bg, fg, sh, ew, eh };
   return wl.cpBg;
 }
 // empty widths along the wall (no piece at all at that x): shown on the drawing so a gap never goes unseen
@@ -1016,9 +1027,13 @@ function cpDraw() {
     g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 1; g.strokeRect(X + 0.5, Y + 0.5, w * s - 1, h * s - 1);
   });
   g.globalAlpha = 1;
-  if (bk) { g.globalAlpha = 0.55; g.drawImage(bk.fg, ox - d.w * CPM * s, oy - (d.h + d.h * CPM) * s, bk.ew * s, bk.eh * s); g.globalAlpha = 1; }   // furniture in front, faded
+  const bx = ox - d.w * CPM * s, by = oy - (d.h + d.h * CPM) * s;
+  if (bk && CP.preview) { g.globalCompositeOperation = 'multiply'; g.imageSmoothingEnabled = true; g.drawImage(bk.sh, bx, by, bk.ew * s, bk.eh * s); g.globalCompositeOperation = 'source-over'; }   // the photo's light on the pieces
+  // photo layer (Raphael 8/12: "un leger calque de la photo par-dessus"): the original wall over the pieces, as faint as chosen
+  if (bk && CP.photo > 0) { g.globalAlpha = CP.photo; g.drawImage(bk.bg, bx, by, bk.ew * s, bk.eh * s); g.globalAlpha = 1; }
+  if (bk) { g.globalAlpha = CP.preview ? 1 : 0.55; g.drawImage(bk.fg, bx, by, bk.ew * s, bk.eh * s); g.globalAlpha = 1; }   // furniture in front: solid in the preview, faded while laying
   // empty widths: hatched, with their size
-  if (wl.comp.length) for (const [a, b] of cpGaps(wl)) {
+  if (wl.comp.length && !CP.preview) for (const [a, b] of cpGaps(wl)) {
     const X = ox + a * s, Wd = (b - a) * s;
     g.fillStyle = 'rgba(232,120,96,.1)'; g.fillRect(X, WY, Wd, WH);
     g.strokeStyle = 'rgba(232,120,96,.9)'; g.lineWidth = 1.5 * dpr; g.setLineDash([5 * dpr, 4 * dpr]); g.strokeRect(X + 0.5, WY + 0.5, Wd - 1, WH - 1); g.setLineDash([]);
@@ -1435,6 +1450,14 @@ $('#cpBack').addEventListener('click', cpClose);
 $('#cpQ').addEventListener('input', (e) => { CP.q = e.target.value; cpPalette(); });
 $('#cpLays').addEventListener('change', (e) => { const el = e.target.closest('[data-lay-name]'); if (!el) return; const wl = cpWall(), L = cpLayers(wl).find((x) => x.id === +el.dataset.layName); if (!L) return; const v = el.value.trim().slice(0, 30); if (v && v !== L.name) { cpPush(); L.name = v; cpCommit(); } else el.value = L.name; });
 $('#cpAlpha').addEventListener('input', (e) => { CP.alpha = clamp(+e.target.value / 100, 0.2, 1); cpDraw(); });
+// view over the drawing: the photo layer's strength and the render preview (light of the photo, furniture solid), kept on the device
+CP.photo = clamp(+CPV.photo || 0, 0, 1); CP.preview = !!CPV.preview;
+const cpViewSave = () => { try { localStorage.setItem('kir-cp-view', JSON.stringify({ photo: CP.photo, preview: CP.preview })); } catch (e) { /* private mode */ } };
+const cpViewUI = () => { $('#cpPhoto').value = String(Math.round(CP.photo * 100)); $('#cpPhotoV').textContent = Math.round(CP.photo * 100) + ' %'; $('#cpPrev').setAttribute('aria-pressed', String(CP.preview)); };
+$('#cpPhoto').addEventListener('input', (e) => { CP.photo = clamp(+e.target.value / 100, 0, 1); cpViewUI(); cpDraw(); });
+$('#cpPhoto').addEventListener('change', cpViewSave);
+$('#cpPrev').addEventListener('click', () => { CP.preview = !CP.preview; cpViewSave(); cpViewUI(); tap(0.25); cpDraw(); });
+cpViewUI();
 addEventListener('resize', () => { if (CP.open) cpDraw(); });
 cpEl.addEventListener('click', (e) => {
   const cat = e.target.closest('[data-cp-cat]'); if (cat) { CP.cat = cat.dataset.cpCat; CP.wf = 0; cpPalette(); $('#cpPal').scrollTop = 0; return; }
