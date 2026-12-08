@@ -10,28 +10,35 @@ const SAM = 'Xenova/slimsam-77-uniform';   // Segment Anything (light): crisp ou
 const C_WALL = 0, C_FLOOR = 3, C_CEIL = 5, C_RUG = 28, C_SKY = 2;
 let lib = null, seg = null, depth = null, sam = null, samCache = null;
 
+// the runtime's own files from this site when the page is cross-origin isolated: its worker threads can only start from the
+// same origin, and then every model runs on several cores (else the CDN copy, one core)
+function useOrt(url) { try { if (url && self.crossOriginIsolated) lib.env.backends.onnx.wasm.wasmPaths = url; } catch (e) { /* default runtime */ } }
 export async function loadModels(onProgress = () => {}, opt = {}) {
   if (!lib) lib = await import(TF);
   const { AutoProcessor, AutoModel, pipeline, env } = lib;
-  env.allowLocalModels = false;
+  env.allowLocalModels = false; useOrt(opt.ort);
   const files = {};
   const cb = (p) => {
     if (p.status === 'progress' && p.total) { files[p.file] = [p.loaded, p.total]; let a = 0, b = 0; for (const k in files) { a += files[k][0]; b += files[k][1]; } onProgress('download', a / b); }
   };
   const device = opt.device || 'wasm', gpu = device === 'webgpu';
-  if (!seg) seg = { proc: await AutoProcessor.from_pretrained(opt.seg || SEG), model: await AutoModel.from_pretrained(opt.seg || SEG, { dtype: gpu ? (opt.segGpu || 'fp16') : 'q8', device, progress_callback: cb }) };
-  if (!depth) depth = await pipeline('depth-estimation', DEPTH, { dtype: gpu ? (opt.depthGpu || 'q4f16') : 'q8', device, progress_callback: cb });
+  // the three models download side by side (first visit only; the browser keeps them afterwards)
+  await Promise.all([
+    seg ? null : (async () => { seg = { proc: await AutoProcessor.from_pretrained(opt.seg || SEG), model: await AutoModel.from_pretrained(opt.seg || SEG, { dtype: gpu ? (opt.segGpu || 'fp16') : 'q8', device, progress_callback: cb }) }; })(),
+    depth ? null : (async () => { depth = await pipeline('depth-estimation', DEPTH, { dtype: gpu ? (opt.depthGpu || 'q4f16') : 'q8', device, progress_callback: cb }); })(),
+    opt.sam === false || sam ? null : (async () => {
+      try { sam = { proc: await AutoProcessor.from_pretrained(opt.sam || SAM), model: await lib.SamModel.from_pretrained(opt.sam || SAM, { dtype: 'q8', device, progress_callback: cb }) }; }
+      catch (e) { sam = null; console.warn('SAM unavailable', e); }   // the walls still work, with the softer outlines
+    })()
+  ]);
   if (opt.depthSize) depth.processor.image_processor.size = { width: opt.depthSize, height: opt.depthSize };
-  if (opt.sam !== false && !sam) {
-    try { sam = { proc: await AutoProcessor.from_pretrained(opt.sam || SAM), model: await lib.SamModel.from_pretrained(opt.sam || SAM, { dtype: 'q8', device, progress_callback: cb }) }; }
-    catch (e) { sam = null; console.warn('SAM unavailable', e); }   // the walls still work, with the softer outlines
-  }
 }
 
 // ---------------------------------------------------------------- one object from one tap (studio tool "Detourer", 8/12/2026)
 // Segment Anything only (about 10 MB), for the prepared rooms of the gallery too; the photo's embedding is computed once and kept.
-export async function loadSam(onProgress = () => {}) {
+export async function loadSam(onProgress = () => {}, opt = {}) {
   if (!lib) lib = await import(TF);
+  useOrt(opt.ort);
   if (sam) return true;
   const files = {}, cb = (p) => { if (p.status === 'progress' && p.total) { files[p.file] = [p.loaded, p.total]; let a = 0, b = 0; for (const k in files) { a += files[k][0]; b += files[k][1]; } onProgress(a / b); } };
   sam = { proc: await lib.AutoProcessor.from_pretrained(SAM), model: await lib.SamModel.from_pretrained(SAM, { dtype: 'q8', device: 'wasm', progress_callback: cb }) };
@@ -150,11 +157,13 @@ async function samObjects(raw, lab, cls, AW, AH, MW, MH, opt = {}, objLike = nul
   }
   if (!kept.length) return null;
   kept.sort((a, b) => b.area - a.area);
+  const te = performance.now();
   const inputs = await sam.proc(raw), emb = await sam.model.get_image_embeddings(inputs);
   samCache = { key: opt.srcKey || null, raw, inputs, emb };   // kept for a tap of the visitor (samPoint)
+  if (opt.times) { opt.times.samEmb = Math.round(performance.now() - te); opt.times.samN = Math.min(kept.length, opt.samMax || 20); }
   const rs = inputs.reshaped_input_sizes[0], os = inputs.original_sizes[0], OH = os[0], OW = os[1];
   const obj = new Uint8Array(MW * MH), px2 = (OW * OH) / N;
-  for (const c of kept.slice(0, 40)) {
+  for (const c of kept.slice(0, opt.samMax || 20)) {   // the largest patches; the rest are specks (each prompt costs a decoder run)
     const x = (c.ix + 0.5) / AW * OW, y = (c.iy + 0.5) / AH * OH;
     // point + box prompt: the box corners are SAM's point labels 2 (top left) and 3 (bottom right); the box keeps the whole object
     const pt = [x * rs[1] / OW, y * rs[0] / OH], lb = [1n];

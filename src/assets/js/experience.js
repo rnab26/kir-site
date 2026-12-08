@@ -15,6 +15,15 @@ const smooth = (t) => t * t * (3 - 2 * t);
 const easeOut = (t) => 1 - Math.pow(1 - t, 3);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const mobile = () => innerWidth < 760;
+// first visit straight to the studio: the isolation worker (coi-sw.js) controls the page only from its next load, so reload once,
+// before the visitor has touched anything: the photo AI then gets several cores
+if (!self.crossOriginIsolated && 'serviceWorker' in navigator && !/iPhone|iPad|iPod/.test(navigator.userAgent)) {
+  let touched = false; for (const ev of ['pointerdown', 'keydown', 'wheel', 'touchstart']) addEventListener(ev, () => { touched = true; }, { once: true, passive: true });
+  let once = true; try { once = sessionStorage.getItem('kir-coi') === '1'; } catch (er) { /* no storage: never reload */ }
+  if (!once) navigator.serviceWorker.ready.then(() => { if (!touched && !navigator.serviceWorker.controller) { try { sessionStorage.setItem('kir-coi', '1'); } catch (er) { /* fine */ } location.reload(); } });
+}
+// the AI runtime served by this site (same origin: its worker threads may start), only used on an isolated page
+const ORT = new URL(E.assets.replace(/exp\/?$/, 'ort/3.8.1/'), location.href).href;
 const SIDE = E.rtl ? 1 : -1;   // the object sits opposite the text
 // data/experience.json > design, or try another one with the address: ?theme=light|warm|dark &anim=lift|drop|fade &speed=1.5
 const QD = new URLSearchParams(location.search);
@@ -26,6 +35,8 @@ const BGC = new THREE.Color(getComputedStyle(document.documentElement).getProper
 const fmt = (n, d = 0) => Number(n).toLocaleString(E.lang === 'he' ? 'he-IL' : E.lang, { minimumFractionDigits: d, maximumFractionDigits: d });
 const fill = (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => (v[k] != null ? v[k] : ''));
 const ITEMS = E.items, BYID = {}; for (const it of ITEMS) BYID[it.id] = it;
+// the visitor's selection (the shop list, kept in this browser): those models come first in the studio and the composer
+const MYSEL = (() => { try { const c = JSON.parse(localStorage.getItem('kir-list-v1')) || {}; return ITEMS.filter((it) => it.s && c[it.s]); } catch (er) { return []; } })();
 
 // ---------------------------------------------------------------- renderer + post chain (scene, MSAA HDR, bloom, ACES, room composite, grain)
 const canvas = $('#gl');
@@ -735,7 +746,7 @@ const editPass = new ShaderPass(EditShader); editPass.enabled = false;
 composer.insertPass(editPass, composer.passes.indexOf(grainPass));
 const EU = editPass.uniforms;
 
-const ED = { rev: [1, 1, 1, 1], split: 2, mood: 0, open: false, room: null, def: null, fix: -1, cut: -1, zoom: 1, zoomGoal: 1, rooms: {}, sel: new Set(), applied: false, dirty: false, c: [0, 0], sc: 1, win: new THREE.Vector4(), goal: new THREE.Vector4(), scan: 2, recent: [], dragging: false, boot: false };
+const ED = { rev: [1, 1, 1, 1], split: 2, mood: 0, open: false, room: null, def: null, fix: -1, cut: -1, zoom: 1, zoomGoal: 1, rooms: {}, sel: new Set(), applied: false, dirty: false, c: [0, 0], sc: 1, win: new THREE.Vector4(), goal: new THREE.Vector4(), scan: 2, recent: MYSEL.slice(0, 4), dragging: false, boot: false };
 const edEl = $('#ed'), edStage = $('#edStage'), edPinsEl = $('#edPins'), edPanel = $('#edPanel');
 // quantities: the wall's real width when the visitor typed it (wl.mw), else the width seen on the photo; the height is the
 // room's height (typed or estimated, it also sets the drawing scale). Slats and panels stand up: one column per piece
@@ -1014,31 +1025,98 @@ function cpPieceAt(x, y) {
   for (let i = wl.comp.length - 1; i >= 0; i--) { const p = wl.comp[i], [w, h] = pieceSize(p); if (x >= p.x && x <= p.x + w && y >= p.y && y <= p.y + h) return i; }
   return -1;
 }
+// laying with the finger: a tap lays one piece glued to its neighbour; dragging along the wall keeps laying pieces edge to
+// edge up to the finger (sideways, or upwards for short pieces); holding the finger still keeps adding them one by one.
+// No gaps: the first piece lines up on the nearest piece (or wall edge) on the left, the others follow it.
+function rowAt(wl, y0, h, skip) {   // pieces that share the height band [y0, y0 + h]
+  return wl.comp.filter((o, j) => { if (skip && skip.has(j)) return false; const [, oh] = pieceSize(o); return o.y < y0 + h - 0.005 && o.y + oh > y0 + 0.005; });
+}
+function cpAnchor(id, fx, fy) {   // where a new piece lands for a tap at (fx, fy)
+  const wl = cpWall(), d = dimsOf(wl), it = BYID[id], w = it.w / 100, h = it.h / 100;
+  if (fx < -0.4 || fx > d.w + 0.4 || fy < -0.4 || fy > d.h + 0.4) return null;   // well outside the wall: nothing
+  fx = clamp(fx, 0, d.w - 0.001); fy = clamp(fy, 0, d.h - 0.001);   // just outside an edge: lays at that edge
+  // height: on the floor or on top of the pieces under the finger column
+  let y = 0; wl.comp.forEach((o) => { const [ow, oh] = pieceSize(o); if (fx >= o.x - 0.001 && fx <= o.x + ow + 0.001 && o.y + oh <= fy + 0.02 && o.y + oh > y) y = o.y + oh; });
+  if (y >= d.h - 0.005) return null;
+  const row = rowAt(wl, y, h);
+  let L = 0, R = d.w, hasL = false, hasR = false;
+  for (const o of row) { const ow = pieceSize(o)[0]; if (o.x + ow <= fx + 0.001 && o.x + ow >= L) { L = o.x + ow; hasL = true; } if (o.x >= fx - 0.001 && o.x <= R) { R = o.x; hasR = true; } }
+  if (row.some((o) => fx > o.x + 0.001 && fx < o.x + pieceSize(o)[0] - 0.001)) return null;
+  if (R - L < 0.01 || (hasL && hasR && R - L < w - 0.005)) return null;
+  // never a gap: glued to the piece on the left (else the one on the right); on an empty row, on the 20 cm grid under the finger
+  let x = hasL ? L : hasR ? R - w : Math.floor(fx / w) * w;
+  if (!hasL && hasR && x < 0) x = 0;
+  return { x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000, w, h };
+}
+function cpFree(wl, x, y, w, h, skip) { return x < dimsOf(wl).w - 0.005 && x + w > 0.005 && y < dimsOf(wl).h - 0.005 && !wl.comp.some((o, j) => { if (skip.has(j)) return false; const [ow, oh] = pieceSize(o); return x < o.x + ow - 0.005 && x + w > o.x + 0.005 && y < o.y + oh - 0.005 && y + h > o.y + 0.005; }); }
+function cpStrokeTo(st, n, axis, dir) {   // the stroke holds its anchor + n more pieces along axis / dir
+  const wl = cpWall(), a = st.a;
+  wl.comp.length = st.base + 1;   // keep the anchor, rebuild the rest
+  const own = new Set([st.base]); let k = 0, x = a.x, y = a.y;
+  while (k < n) {
+    if (axis === 'x') x += dir * a.w; else y += a.h;
+    if (!cpFree(wl, x, y, a.w, a.h, own)) break;
+    wl.comp.push({ id: st.id, x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000, rot: 0 }); own.add(wl.comp.length - 1); k++;
+  }
+  if (k > st.n) { tap(0.25); if (navigator.vibrate) try { navigator.vibrate(6); } catch (er) { /* fine */ } }
+  st.n = k; st.axis = axis; st.dir = dir;
+  return k === n;
+}
+function cpHold(st) {   // finger held still: one more piece every 220 ms, toward the free side
+  st.timer = setTimeout(function step() {
+    if (CP.drag !== st) return;
+    let dir = st.dir || 1;
+    if (!cpStrokeTo(st, st.n + 1, st.axis || 'x', dir) && !st.n) { dir = -dir; cpStrokeTo(st, 1, 'x', dir); }
+    cpDraw(); cpUI();
+    st.timer = setTimeout(step, 220);
+  }, 420);
+}
 cpCv.addEventListener('pointerdown', (e) => {
   if (!CP.open) return; CV = CV || cpView();
-  const [x, y] = toWall(e.clientX, e.clientY), i = cpPieceAt(x, y);
+  const [x, y] = toWall(e.clientX, e.clientY), i = cpPieceAt(x, y), wl = cpWall();
   try { cpCv.setPointerCapture(e.pointerId); } catch (er) { /* fine */ }
-  if (i >= 0) { const p = cpWall().comp[i]; CP.sel = i; CP.drag = { i, dx: x - p.x, dy: y - p.y, moved: false, sx: e.clientX, sy: e.clientY, snap: JSON.stringify(cpWall().comp) }; cpDraw(); cpUI(); return; }
-  CP.drag = { i: -1, sx: e.clientX, sy: e.clientY, x, y };
+  if (i >= 0) { const p = wl.comp[i]; CP.sel = i; CP.drag = { i, dx: x - p.x, dy: y - p.y, moved: false, sx: e.clientX, sy: e.clientY, snap: JSON.stringify(wl.comp) }; cpDraw(); cpUI(); return; }
+  if (CP.sel >= 0) { CP.sel = -1; }
+  if (!CP.tool || !BYID[CP.tool]) { toast(T.cpPick); cpDraw(); cpUI(); return; }
+  const a = cpAnchor(CP.tool, x, y);
+  if (!a) { toast(T.cpNoRoom); cpDraw(); cpUI(); return; }
+  const snap = JSON.stringify(wl.comp);
+  wl.comp.push({ id: CP.tool, x: a.x, y: a.y, rot: 0 });
+  const st = { i: -2, id: CP.tool, a, base: wl.comp.length - 1, n: 0, axis: null, dir: 0, sx: e.clientX, sy: e.clientY, fx: x, snap, moved: false };
+  CP.drag = st; cpLoadFaces([CP.tool]).then(() => { if (CP.drag !== st) cpCommit(); else cpDraw(); });
+  tap(0.3); cpHold(st); cpDraw(); cpUI();
 });
 cpCv.addEventListener('pointermove', (e) => {
-  const dr = CP.drag; if (!dr || dr.i < 0) return;
-  if (!dr.moved && Math.hypot(e.clientX - dr.sx, e.clientY - dr.sy) < 5) return;
+  const dr = CP.drag; if (!dr || dr.i === -1) return;
+  if (!dr.moved && Math.hypot(e.clientX - dr.sx, e.clientY - dr.sy) < 6) return;
   dr.moved = true;
-  const [x, y] = toWall(e.clientX, e.clientY), [sx, sy] = cpSnap(dr.i, x - dr.dx, y - dr.dy), p = cpWall().comp[dr.i];
+  const [x, y] = toWall(e.clientX, e.clientY);
+  if (dr.i === -2) {   // laying stroke: as many pieces as it takes to reach the finger
+    clearTimeout(dr.timer); dr.timer = null;
+    const a = dr.a, dx = x - (a.x + a.w / 2), dy = y - (a.y + a.h / 2), d = dimsOf(cpWall());
+    const vert = a.h < d.h - 0.01 && Math.abs(dy) * a.w > Math.abs(dx) * a.h * 1.4 && dy > 0;
+    if (vert) cpStrokeTo(dr, Math.max(0, Math.round(dy / a.h)), 'y', 1);
+    else cpStrokeTo(dr, Math.max(0, Math.round(Math.abs(dx) / a.w)), 'x', dx < 0 ? -1 : 1);
+    cpDraw(); cpUI(); return;
+  }
+  const [sx, sy] = cpSnap(dr.i, x - dr.dx, y - dr.dy), p = cpWall().comp[dr.i];
   p.x = Math.round(sx * 1000) / 1000; p.y = Math.round(sy * 1000) / 1000; cpDraw();
 });
-cpCv.addEventListener('pointerup', (e) => {
+function cpUp(e, cancel) {
   const dr = CP.drag; CP.drag = null; if (!dr) return;
-  if (dr.i >= 0) { if (dr.moved) { CP.undo.push(dr.snap); CP.redo = []; cpCommit(); } return; }
-  if (Math.hypot(e.clientX - dr.sx, e.clientY - dr.sy) > 8) return;
-  if (CP.tool) cpAdd(CP.tool, dr.x, dr.y); else { CP.sel = -1; cpDraw(); cpUI(); }
-});
-cpCv.addEventListener('pointercancel', () => { CP.drag = null; });
+  clearTimeout(dr.timer);
+  if (dr.i === -2) {
+    if (cancel) { cpWall().comp = JSON.parse(dr.snap); cpCommit(); return; }
+    CP.undo.push(dr.snap); if (CP.undo.length > 80) CP.undo.shift(); CP.redo = []; CP.sel = -1; cpCommit(); return;
+  }
+  if (dr.i >= 0) { if (dr.moved && !cancel) { CP.undo.push(dr.snap); CP.redo = []; cpCommit(); } return; }
+}
+cpCv.addEventListener('pointerup', (e) => cpUp(e, false));
+cpCv.addEventListener('pointercancel', (e) => cpUp(e, true));
 function cpPalette() {
   const q = CP.q.trim().toLowerCase(), wl = cpWall();
   const used = [...new Set(wl.comp.map((p) => p.id))].map((id) => BYID[id]).filter(Boolean);
-  const base = q ? ITEMS.filter((it) => (it.r + ' ' + it.n).toLowerCase().includes(q)) : [...used, ...E.quick.map((x) => BYID[x.id]).filter(Boolean), ...ITEMS];
+  const base = q ? ITEMS.filter((it) => (it.r + ' ' + it.n).toLowerCase().includes(q)) : [...used, ...MYSEL, ...E.quick.map((x) => BYID[x.id]).filter(Boolean), ...ITEMS];
   const list = [...new Set(base)].slice(0, 40);
   $('#cpPal').innerHTML = list.length ? list.map((it) => `<button type="button" class="cp-it" data-cp-tool="${it.id}" aria-pressed="${CP.tool === it.id}"><img src="${it.th}" alt="" loading="lazy"><span><b>${it.r}</b><small>${fmt(it.w, 0)} × ${fmt(it.h, 0)} cm</small></span></button>`).join('') : `<p class="cp-none">${T.cpNone}</p>`;
 }
@@ -1046,12 +1124,15 @@ function cpUI() {
   const wl = cpWall(); if (!wl) return;
   const d = dimsOf(wl), p = CP.sel >= 0 ? wl.comp[CP.sel] : null;
   $('#cpTitle').textContent = fill(T.cpTitle, { w: wl.name });
-  if (document.activeElement !== $('#cpW')) $('#cpW').value = wl.mw ? wl.mw : ''; $('#cpW').placeholder = fmt(wl.w, 2);
-  if (document.activeElement !== $('#cpH')) $('#cpH').value = ED.room.mh ? ED.room.mh : ''; $('#cpH').placeholder = fmt(wl.h, 2);
+  if (document.activeElement !== $('#cpW')) $('#cpW').value = (wl.mw || Math.round(wl.w * 100) / 100).toFixed(2);
+  if (document.activeElement !== $('#cpH')) $('#cpH').value = (ED.room.mh || Math.round(wl.h * 100) / 100).toFixed(2);
+  $('#cpWT').textContent = wl.mw ? T.cpExact : T.cpEst; $('#cpWT').classList.toggle('ok', !!wl.mw);
+  $('#cpHT').textContent = ED.room.mh ? T.cpExact : T.cpEst; $('#cpHT').classList.toggle('ok', !!ED.room.mh);
   $('#cpSel').hidden = !p;
   $('#cpUndo').disabled = !CP.undo.length; $('#cpRedo').disabled = !CP.redo.length; $('#cpClear').disabled = !wl.comp.length; $('#cpFill').disabled = !CP.tool; $('#cpRepeat').disabled = !wl.comp.length;
+  const tl = BYID[CP.tool]; $('#cpTool').innerHTML = tl ? `<img src="${tl.th}" alt=""><span><b>${tl.r}</b> ${fmt(tl.w, 0)} × ${fmt(tl.h, 0)} cm</span>` : '';
   const cnt = compCount(wl);
-  $('#cpHint').textContent = !wl.comp.length ? (CP.tool ? T.cpTapWall : T.cpEmpty) : p ? T.cpSelHint : CP.tool ? T.cpTapWall : T.cpPick;
+  $('#cpHint').textContent = p ? T.cpSelHint : T.cpTapWall;
   $('#cpSum').innerHTML = cnt.length ? cnt.map((c) => `<span><b>${fmt(c.plates)}</b> × ${c.it.r} · ${fmt(c.it.w, 0)} cm${c.plates < c.n ? ' <small>' + fill(T.cpReuse, { n: fmt(c.n) }) + '</small>' : ''}${c.cut ? ' <small>' + fill(T.cpCut, { c: fmt(c.cut) }) + '</small>' : ''}</span>`).join('') + `<span class="cp-dim">${fill(T.edDims, { w: fmt(d.w, 2), h: fmt(d.h, 2) })} · ${d.exact ? T.edExactS : T.edEstS}</span>` : '';
   cpPalette();
 }
@@ -1059,7 +1140,9 @@ async function cpOpen() {
   const ws = wallSel(); if (ws.length !== 1) return;
   CP.wall = ws[0]; const wl = cpWall();
   if (!wl.comp) wl.comp = [];
-  if (!wl.comp.length && wl.item) CP.tool = wl.item.id;   // start from the model already on this wall
+  // always a model in hand (no blank taps): the wall's model, the last one used, else the first quick model
+  if (wl.item) CP.tool = wl.item.id;
+  else if (!CP.tool || !BYID[CP.tool]) CP.tool = (wl.comp[wl.comp.length - 1] || {}).id || (MYSEL[0] && MYSEL[0].id) || (ED.recent[0] && ED.recent[0].id) || (E.quick[0] && E.quick[0].id) || ITEMS[0].id;
   CP.sel = -1; CP.undo = []; CP.redo = []; CP.open = true; cpEl.hidden = false;
   cpUI(); requestAnimationFrame(cpDraw);
   await cpLoadFaces(wl.comp.map((p) => p.id).concat(CP.tool ? [CP.tool] : [])); cpDraw();
@@ -1071,7 +1154,12 @@ $('#cpQ').addEventListener('input', (e) => { CP.q = e.target.value; cpPalette();
 addEventListener('resize', () => { if (CP.open) cpDraw(); });
 cpEl.addEventListener('click', (e) => {
   const t = e.target.closest('[data-cp-tool]');
-  if (t) { CP.tool = CP.tool === t.dataset.cpTool ? null : t.dataset.cpTool; if (CP.tool) cpLoadFaces([CP.tool]); cpUI(); return; }
+  if (t) {
+    const id = t.dataset.cpTool, wl0 = cpWall(), sp = CP.sel >= 0 ? wl0.comp[CP.sel] : null;
+    CP.tool = id; cpLoadFaces([id]).then(() => { if (sp) cpCommit(); else cpDraw(); });
+    if (sp && sp.id !== id) { cpPush(); sp.id = id; cpCommit(); toast(fill(T.cpChanged, { r: BYID[id].r })); } else cpUI();
+    return;
+  }
   const b = e.target.closest('[data-cp]'); if (!b || b.disabled) return;
   const wl = cpWall(), a = b.dataset.cp, p = wl.comp[CP.sel];
   if (a === 'undo' && CP.undo.length) { CP.redo.push(JSON.stringify(wl.comp)); wl.comp = JSON.parse(CP.undo.pop()); CP.sel = -1; cpCommit(); }
@@ -1223,7 +1311,7 @@ function edOpen(push = true) {
   for (const wl of ED.room.walls) if (wl.item) faceOf(wl.item.id).then(() => ED.open && edUniforms()).catch(() => {});
   const fromStory = roomPass.enabled && RU.uMix.value > 0.5;
   ED.open = true; edEl.hidden = false; document.documentElement.classList.add('ed-on');
-  ED.sel = new Set(); ED.applied = false; ED.t0 = clock.elapsedTime;
+  ED.sel = new Set([mainWall(ED.room)]); ED.applied = false; ED.t0 = clock.elapsedTime;
   if (!ED.c[0]) ED.c = [ED.room.W / 2, ED.room.H / 2];
   edUniforms(); edUI(); edView();
   ED.win.copy(fromStory ? RU.uWin.value : ED.goal);
@@ -1245,6 +1333,7 @@ function edClose(fromPop) {
 addEventListener('popstate', () => { if (ED.open) edClose(true); });
 document.addEventListener('click', (e) => {
   if (e.target.closest('[data-ed-open]')) { edOpen(); return; }
+  if (e.target.closest('[data-ed-comp]')) { edOpen(); if (ED.open && !CP.open) cpOpen(); return; }   // straight into the composer of the main wall
   if (e.target.closest('[data-ed-photo]')) { if (!ED.def) return; edOpen(); document.getElementById('edFile').click(); return; }   // straight to the photo picker (same tap)
   if (!ED.open) return;
   const w = e.target.closest('[data-wall]');
@@ -1340,10 +1429,16 @@ function roomTiles() {
 }
 function roomsOpen(on) { $('#edRooms').hidden = !on; $('#edRoomsBtn').setAttribute('aria-expanded', String(on)); if (on) roomTiles(); }
 $('#edRoomsBtn').addEventListener('click', () => roomsOpen($('#edRooms').hidden));
+// the wall chosen when a room opens: the one that takes the most of the photo (the wall the visitor faces)
+function mainWall(room) {
+  if (room.order && room.order.length) return room.order[0];
+  let bi = 0, ba = -1; room.walls.forEach((wl, i) => { const q = wl.q; let a = 0; for (let k = 0; k < 4; k++) { const [x1, y1] = q[k], [x2, y2] = q[(k + 1) % 4]; a += x1 * y2 - x2 * y1; } a = Math.abs(a); if (a > ba) { ba = a; bi = i; } });
+  return bi;
+}
 function edSetRoom(room) {
   if (ED.fix >= 0) fixEnd();
   cutEnd();
-  ED.room = room; ED.sel = new Set(); ED.applied = false; ED.t0 = clock.elapsedTime; ED.c = [room.W / 2, room.H / 2];
+  ED.room = room; ED.sel = new Set([mainWall(room)]); ED.applied = false; ED.t0 = clock.elapsedTime; ED.c = [room.W / 2, room.H / 2];
   if (!room.inited) { room.inited = true; if (room !== ED.def) room.walls.forEach((wl) => { wl.item = cur; }); }
   for (const wl of room.walls) if (wl.item) faceOf(wl.item.id).then(() => ED.open && edUniforms()).catch(() => {});
   edUniforms(); edUI(); roomsOpen(false);
@@ -1368,7 +1463,7 @@ $('#edFile').addEventListener('change', async (e) => {
     if (!detector) detector = await import(E.detect);
     const device = 'wasm';   // CPU everywhere: about 60 MB once (segmentation b2, depth, SAM), same result on every phone (WebGPU builds were heavier or less stable)
     const prog = (k, p) => { if (k === 'download') busy(fill(T.edLoadAI, { p: Math.round(p * 100) }), 0.05 + p * 0.6); };
-    const dopt = E.detectOpt || {};   // data/experience.json > detect (segmentation model, test-time flip, cut what stands in front of the wall)
+    const dopt = Object.assign({ ort: ORT }, E.detectOpt || {});   // data/experience.json > detect (segmentation model, test-time flip, cut what stands in front of the wall)
     await detector.loadModels(prog, Object.assign({ device }, dopt));
     busy(T.edAnalyze, 0.7);
     const steps = { seg: 0.75, depth: 0.82, walls: 0.92, mask: 0.96 };
@@ -1431,7 +1526,7 @@ for (const b of document.querySelectorAll('[data-h]')) b.addEventListener('click
 // front of the walls ("obj") or gives a zone back to the selected wall ("wall"). With "follow the edges" on, the brush only takes
 // the pixels that look like the spot where the stroke started (colour distance), so a rough stroke stops at the object's outline.
 // The mask lives on the CPU as the texture's own bottom-up buffer; each stroke keeps the rectangle it changed for undo.
-const RT = { mode: 'obj', size: 26, smart: true, tol: 0.16, st: null, pts: new Map(), pan: null };
+const RT = { mode: 'tap', size: 26, smart: true, tol: 0.16, st: null, pts: new Map(), pan: null };
 function rtInit(r) {
   if (r.rt) return r.rt;
   const im = r.mask.image, MW = im.width, MH = im.height;
@@ -1512,7 +1607,7 @@ async function rtTap(e) {
   try {
     if (!detector) detector = await import(E.detect);
     busy(fill(T.edTapLoad, { p: 0 }), 0.05);
-    await detector.loadSam((p) => busy(fill(T.edTapLoad, { p: Math.round(p * 100) }), 0.05 + p * 0.6));
+    await detector.loadSam((p) => busy(fill(T.edTapLoad, { p: Math.round(p * 100) }), 0.05 + p * 0.6), { ort: ORT });
     busy(T.edTapWork, 0.8);
     const src = r.src || r.photo.image, sw = src.naturalWidth || src.width, sh = src.naturalHeight || src.height;
     const res = await detector.samPoint(src, px / r.W * sw, py / r.H * sh);
@@ -1541,15 +1636,15 @@ function rtPut(t, u) { for (let j = 0; j < u.h; j++) t.F.set(u.buf.subarray(j * 
 function cutUI() {
   const t = ED.room && ED.room.rt;
   for (const b of document.querySelectorAll('[data-rt-mode]')) b.setAttribute('aria-pressed', String(b.dataset.rtMode === RT.mode));
-  $('#rtSmart').setAttribute('aria-pressed', String(RT.smart));
+  $('#rtSmart').setAttribute('aria-pressed', String(RT.smart)); $('#rtSmart').hidden = RT.mode === 'tap'; $('#rtSizeL').hidden = RT.mode === 'tap';
   $('#rtUndo').disabled = !t || !t.undo.length;
 }
 const brushEl = $('#edBrush');
-function brushAt(e) { if (!brushEl) return; brushEl.hidden = ED.cut < 0 || e.pointerType === 'touch' && !RT.st; brushEl.style.width = brushEl.style.height = RT.size * 2 + 'px'; brushEl.style.transform = `translate(${e.clientX - RT.size}px, ${e.clientY - RT.size}px)`; }
+function brushAt(e) { if (!brushEl) return; brushEl.hidden = ED.cut < 0 || RT.mode === 'tap' || e.pointerType === 'touch' && !RT.st; brushEl.style.width = brushEl.style.height = RT.size * 2 + 'px'; brushEl.style.transform = `translate(${e.clientX - RT.size}px, ${e.clientY - RT.size}px)`; }
 function cutStart() {
   const i = [...ED.sel][0]; if (i == null) return;
   try { rtInit(ED.room); } catch (er) { console.error(er); toast(T.error); return; }
-  ED.cut = i; RT.pts.clear(); cutUI(); edUI(); toast(T.edCutTip);
+  ED.cut = i; RT.pts.clear(); cutUI(); edUI();
 }
 function cutEnd() { if (ED.cut < 0) return; rtUp(true); ED.cut = -1; RT.pts.clear(); RT.pan = null; if (brushEl) brushEl.hidden = true; ED.zoomGoal = 1; if (ED.room) edUI(); }
 $('#edCutBtn').addEventListener('click', cutStart);
