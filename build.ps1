@@ -150,6 +150,16 @@ foreach ($sx in $Tax.sections) {
 }
 foreach ($c in $CatOrder) { if (-not $SecOf.ContainsKey($c)) { throw "Category '$c' belongs to no section (data/taxonomy.json > sections)" } }
 $LookOrder = @($Tax.lookOrder)
+# Main universes (Raphael 8/12/2026): the four shown first in the menu, the phone menu and the home page (data/taxonomy.json > main).
+# One with no product yet (taxonomy > soon) gets its own page that says so, with a WhatsApp button.
+$MainSecs = @()
+foreach ($mk in @($Tax.main)) {
+  $real = @($Sections | Where-Object { $_.key -eq $mk })[0]
+  $sx = @($Tax.sections | Where-Object { $_.key -eq $mk })[0]
+  if (-not $sx) { $sx = @($Tax.soon | Where-Object { $_.key -eq $mk })[0] }
+  if (-not $sx) { throw "data/taxonomy.json > main: '$mk' is neither a section nor a soon universe" }
+  $MainSecs += [pscustomobject]@{ key = $mk; sec = $real; txt = $sx; img = [string](P $sx 'img'); slug = [string](P $sx 'slug') }
+}
 
 # ---------- families: variants of one model (same color code / pattern) share one page ----------
 function FamKey($it) {
@@ -227,6 +237,10 @@ function SecAlso($sec, $fm) {
   foreach ($a in @($sec.also)) { $vs = if ($fm.vars) { @($fm.vars) } else { @($fm) }; if ($fm.c -eq $a.cat -and @($vs | Where-Object { [string]$_.he -match [string]$a.match }).Count) { return $a } }
   $null
 }
+function MainPath($L, $m) { if ($m.sec) { SecPath $L $m.sec } else { 's/' + $m.slug + '/' } }
+function MainTxt($L, $m, [string]$k) { [string](P (P $m.txt $L.lang) $k) }
+function MainName($L, $m) { $n = MainTxt $L $m 'nav'; if (-not $n) { $n = MainTxt $L $m 'name' }; $n }
+function IsMain($sec) { @($MainSecs | Where-Object { $_.sec -and $_.sec.key -eq $sec.key }).Count -gt 0 }
 function SecFams($sec) { @($Fams | Where-Object { ($sec.cats -contains $_.c) -or (SecAlso $sec $_) }) }
 function SecKeys($fm) { $k = @($SecOf[$fm.c].key); foreach ($sec in $Sections) { if ($sec -ne $SecOf[$fm.c] -and (SecAlso $sec $fm)) { $k += $sec.key } }; $k -join ' ' }
 function SecPills($L, $except) {
@@ -379,19 +393,18 @@ function LangSwitch($L, [string]$path) {
   }
   $s + '</div>'
 }
+$StarIco = '<svg class="ico-star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 4.9L19 9.7l-4.2 3.1 1.5 5.2L12 15l-4.3 3 1.5-5.2L5 9.7l5.2-1.8z"/></svg>'
 function HeaderHtml($L, [string]$path) {
-  $nav = ''
-  foreach ($k in @(@('catalog', 'catalog/'), @('looks', 'looks/'), @('studio', 'experience/'), @('guide', 'guide/'), @('contact', 'contact/'))) {
-    $cur = if ($path -eq $k[1]) { ' aria-current="page"' } else { '' }
-    $a = '<a href="' + (Href $L $k[1]) + '"' + $cur + '>' + (Enc (P $L.nav $k[0])) + '</a>'
-    if ($k[0] -eq 'catalog') {
-      $drop = ''
-      foreach ($sec in $Sections) { $sp = SecPath $L $sec; $dc = if ($path -eq $sp) { ' aria-current="page"' } else { '' }; $drop += '<a href="' + (Href $L $sp) + '"' + $dc + '>' + (Enc (SecTxt $L $sec 'name')) + '</a>' }
-      $drop += '<a class="drop-all" href="' + (Href $L 'catalog/') + '">' + (Enc (T $L 'allProducts')) + '</a>'
-      $a = '<div class="nav-item has-drop">' + $a + '<button type="button" class="drop-btn" aria-expanded="false" aria-label="' + (Enc (T $L 'catalogMenu')) + '" data-drop><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="drop">' + $drop + '</div></div>'
-    }
-    $nav += $a
-  }
+  # the four main universes (a photo tile each in the phone menu), the studio, then everything else under More
+  $cp = { param($p) if ($path -eq $p) { ' aria-current="page"' } else { '' } }
+  $mains = ''
+  foreach ($m in $MainSecs) { $mp = MainPath $L $m; $mains += '<a class="nav-main" href="' + (Href $L $mp) + '"' + (& $cp $mp) + '><img src="' + (AssetUrl ('img/' + $m.img)) + '" alt="" width="160" height="200" loading="lazy" decoding="async"><span>' + (Enc (MainName $L $m)) + '</span></a>' }
+  $nav = '<div class="nav-mains">' + $mains + '</div><a class="nav-studio" href="' + (Href $L 'experience/') + '"' + (& $cp 'experience/') + '>' + $StarIco + (Enc (P $L.nav 'studio')) + '</a>'
+  $drop = ''
+  foreach ($sec in $Sections) { if (IsMain $sec) { continue }; $sp = SecPath $L $sec; $drop += '<a href="' + (Href $L $sp) + '"' + (& $cp $sp) + '>' + (Enc (SecTxt $L $sec 'name')) + '</a>' }
+  $drop += '<a class="drop-all" href="' + (Href $L 'catalog/') + '"' + (& $cp 'catalog/') + '>' + (Enc (T $L 'allProducts')) + '</a>'
+  foreach ($k in @(@('looks', 'looks/'), @('guide', 'guide/'), @('contact', 'contact/'))) { $drop += '<a class="drop-pg" href="' + (Href $L $k[1]) + '"' + (& $cp $k[1]) + '>' + (Enc (P $L.nav $k[0])) + '</a>' }
+  $nav += '<div class="nav-item has-drop"><a href="' + (Href $L 'catalog/') + '">' + (Enc (T $L 'more')) + '</a><button type="button" class="drop-btn" aria-expanded="false" aria-label="' + (Enc (T $L 'catalogMenu')) + '" data-drop><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="drop">' + $drop + '</div></div>'
   '<header class="site-header" data-header><div class="wrap header-inner">' + (LogoHtml $L) +
   '<nav class="nav" id="site-nav" aria-label="' + (Enc (T $L 'menu')) + '">' + $nav + '</nav>' +
   '<div class="header-actions">' + (LangSwitch $L $path) +
@@ -560,6 +573,24 @@ function SectionTiles($L, [string]$tag = 'h3') {
   '<div class="unis">' + $t + '</div>'
 }
 
+# the four main universes as big photo cards, then the studio as a wide card (home page)
+function MainTiles($L, [string]$tag = 'h3') {
+  $t = ''
+  foreach ($m in $MainSecs) {
+    $cnt = if ($m.sec) { CountTxt $L (ProdCount (SecFams $m.sec)) } else { Enc (T $L 'soonTag') }
+    $tg = if ($m.sec) { '' } else { '<b class="soon-tag">' + (Enc (T $L 'soonTag')) + '</b>' }
+    $t += '<a class="uni main-uni reveal" href="' + (Href $L (MainPath $L $m)) + '"><span class="uni-img"><img src="' + (AssetUrl ('img/' + $m.img)) + '" alt="" width="800" height="1000" loading="lazy" decoding="async">' + $tg + '</span><span class="uni-body"><' + $tag + '>' + (Enc (MainName $L $m)) + '</' + $tag + '><small>' + (Enc (MainTxt $L $m 'short')) + '</small><em>' + $cnt + $Icons.arrow + '</em></span></a>'
+  }
+  $t += '<a class="uni studio-uni reveal" href="' + (Href $L 'experience/') + '"><span class="uni-body"><span class="studio-uni-k">' + $StarIco + (Enc (P $L.nav 'studio')) + '</span><' + $tag + '>' + (Enc (T $L 'studioCard')) + '</' + $tag + '><small>' + (Enc (T $L 'studioCardTxt')) + '</small><em>' + (Enc (P $L.nav 'studio')) + $Icons.arrow + '</em></span></a>'
+  $also = ''; foreach ($sec in $Sections) { if (-not (IsMain $sec)) { $also += '<a class="pill" href="' + (Href $L (SecPath $L $sec)) + '">' + (Enc (SecTxt $L $sec 'name')) + '</a>' } }
+  '<div class="unis main-unis">' + $t + '</div>' + $(if ($also) { '<div class="pills also-unis"><span>' + (Enc (T $L 'alsoSections')) + '</span>' + $also + '</div>' } else { '' })
+}
+# the same four as small round photos on the first screen of the home page, with the studio
+function HeroCats($L) {
+  $h = ''; foreach ($m in $MainSecs) { $h += '<a href="' + (Href $L (MainPath $L $m)) + '"><img src="' + (AssetUrl ('img/' + $m.img)) + '" alt="" width="80" height="100" decoding="async"><span>' + (Enc (MainName $L $m)) + '</span></a>' }
+  '<nav class="hero-cats" aria-label="' + (Enc (T $L 'sectionsTitle')) + '">' + $h + '<a class="hc-studio" href="' + (Href $L 'experience/') + '">' + $StarIco + '<span>' + (Enc (P $L.nav 'studio')) + '</span></a></nav>'
+}
+
 function CatTiles($L) {
   $t = ''
   foreach ($c in $CatOrder) {
@@ -721,15 +752,15 @@ foreach ($lang in $Langs) {
     '<symbol id="rl-hi-sym" viewBox="0 0 300 300">' + $hiSym + '</symbol></defs></svg><div class="rl-hi">' + $hiLayers + $hiFront + $hiGlint + '</div></div>'
   $hero = '<section class="hero hero-reel" data-hero data-reel=''' + $reelJson + ''' style="--photo:url(' + (AssetUrl ('img/home/scenes/' + [string]$hc.scenes[0].id + '/photo.jpg')) + ')"><div class="reel-stage"><canvas class="reel-canvas" aria-hidden="true"></canvas><div class="reel-scrim" aria-hidden="true"></div>' +
     '<div class="wrap hero-content"><p class="kicker">' + (Enc $L.hero.kicker) + '</p><h1>' + (Enc $L.hero.h1) + '<span class="h1-tag">' + (Enc $L.tagline) + '</span></h1><p class="lead">' + (Enc $L.hero.lead) + '</p>' +
-    '<div class="ctas"><a class="btn btn-light" href="' + (Href $L 'catalog/') + '">' + (Enc $L.hero.cta) + $Icons.arrow + '</a><a class="btn btn-ghost" href="#studio">' + (Enc $L.hero.cta2) + '</a></div><ul class="stats">' + $stats + '</ul></div>' +
+    '' + (HeroCats $L) + '<div class="ctas"><a class="btn btn-light" href="' + (Href $L 'catalog/') + '">' + (Enc $L.hero.cta) + $Icons.arrow + '</a><a class="btn btn-ghost" href="#studio">' + (Enc $L.hero.cta2) + '</a></div></div>' +
     '<div class="reel-logo">' + $hiMark + '<div class="rl-3d" aria-hidden="true"><span class="rl-name" dir="rtl" lang="he">' + $letters + '</span></div><p class="rl-tag">' + (Enc $L.tagline) + '</p>' +
     '<div class="ctas"><a class="btn btn-light" href="' + (Href $L 'catalog/') + '">' + (Enc $L.hero.cta) + $Icons.arrow + '</a><a class="btn btn-ghost" href="' + (Href $L 'experience/') + '">' + (Enc $L.hero.cta2) + '</a></div></div>' +
     '<div class="scroll-cue" aria-hidden="true"></div></div>' +
     '<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.164.1/build/three.module.min.js" } }</script><script type="module" src="' + (AssetUrl ('js/home-hero.js?v=' + $Ver)) + '"></script></section>'
   $body = $hero +
-    '<section class="universes" id="universes"><div class="wrap">' + (SectionHead (T $L 'sectionsTitle') (T $L 'sectionsLead') (P $L.nav 'catalog')) + (SectionTiles $L) + '</div></section>' +
-    '<section class="materials"><div class="wrap">' + (SectionHead $L.materialsTitle $L.materialsLead (P $L.nav 'looks')) + (LookTiles $L) + '</div></section>' +
+    '<section class="universes" id="universes"><div class="wrap">' + (SectionHead (T $L 'mainTitle') (T $L 'mainLead') (P $L.nav 'catalog')) + (MainTiles $L) + '</div></section>' +
     (StudioHtml $L $null) +
+    '<section class="materials"><div class="wrap">' + (SectionHead $L.materialsTitle $L.materialsLead (P $L.nav 'looks')) + (LookTiles $L) + '</div></section>' +
     '<section class="featured"><div class="wrap">' + (SectionHead $L.featured '' (P $L.nav 'catalog')) + (Grid $L $feat) + '<p class="center"><a class="btn" href="' + (Href $L 'catalog/') + '">' + (Enc (T $L 'viewAll')) + ' (' + $Fams.Count + ')' + $Icons.arrow + '</a></p></div></section>' +
     '<section class="steps"><div class="wrap">' + (SectionHead $L.steps.title '') + '<ol class="steps-list">' + $steps + '</ol></div></section>' +
     (VisitHtml $L $false) +
@@ -763,6 +794,19 @@ foreach ($lang in $Langs) {
       '<section class="more"><div class="wrap"><h2 class="more-title">' + (Enc (T $L 'inSection')) + '</h2><div class="pills">' + $sub + '</div><h2 class="more-title">' + (Enc (T $L 'otherSections')) + '</h2><div class="pills">' + (SecPills $L $sec) + '</div></div></section>'
     Page $L @{ path = $path; title = ((SecTxt $L $sec 'title') + ' | ' + (BrandOf $L)); desc = (SecTxt $L $sec 'intro'); body = $body; cls = 'category section-page'; og = (ImgAbs $list[0].img); ld = @((CrumbLd $L $crumb), (ItemListLd $L $list)) }
     if ($lang -eq 'he') { AddUrl $path '0.85' }
+  }
+
+  # Main universes with no product yet (taxonomy > soon): a page that says so, a photo, WhatsApp, the other universes
+  foreach ($m in $MainSecs) {
+    if ($m.sec) { continue }
+    $path = MainPath $L $m; $crumb = @(@((T $L 'home'), ''), @((MainTxt $L $m 'name'), $path))
+    $wa = WaLink (T $L 'soonWa')
+    $body = (CrumbHtml $L $crumb) + '<section class="soon"><div class="wrap soon-grid"><div class="soon-copy"><p class="kicker">' + (Enc (T $L 'soonTag')) + '</p><h1>' + (Enc (MainTxt $L $m 'title')) + '</h1><p class="lead">' + (Enc (MainTxt $L $m 'intro')) + '</p><p class="soon-acts">' +
+      $(if ($wa) { '<a class="btn btn-dark" href="' + $wa + '" rel="noopener">' + $Icons.wa + (Enc (T $L 'soonCta')) + '</a> ' } else { '' }) + '<a class="btn btn-ghost-dark" href="' + (Href $L 'catalog/') + '">' + (Enc (T $L 'allProducts')) + '</a></p></div>' +
+      '<figure class="soon-img"><img src="' + (AssetUrl ('img/' + $m.img)) + '" alt="" width="800" height="1000" decoding="async"></figure></div></section>' +
+      '<section class="more"><div class="wrap"><h2 class="more-title">' + (Enc (T $L 'otherSections')) + '</h2><div class="pills">' + (SecPills $L $null) + '</div></div></section>'
+    Page $L @{ path = $path; title = ((MainTxt $L $m 'title') + ' | ' + (BrandOf $L)); desc = (MainTxt $L $m 'intro'); body = $body; cls = 'category soon-page'; ld = @((CrumbLd $L $crumb)) }
+    if ($lang -eq 'he') { AddUrl $path '0.6' }
   }
 
   # Categories
