@@ -865,15 +865,16 @@ function edUI() {
   $('#edWa').href = 'https://wa.me/' + E.wa + '?text=' + encodeURIComponent(msg);
   ED.msg = msg;
   // presentation tools: before / after line, light mood, share the picture
-  $('#edTools').innerHTML = `<button type="button" class="chip plain" data-ed-meas aria-pressed="${!!ED.meas}" aria-controls="edMeas">${T.edMeas}</button>` +
-    `<button type="button" class="chip plain" data-ed-compare aria-pressed="${ED.split < 1.5}">${T.edCompare}</button>` +
-    [T.edDay, T.edEve, T.edBright].map((n, i) => `<button type="button" class="chip plain" data-ed-mood="${i}" aria-pressed="${ED.mood === i}">${n}</button>`).join('') +
-    `<button type="button" class="chip plain" data-ed-share>${T.edShare}</button>`;
+  // the light of the picture is one choice of three (one group), the other tools are actions with an icon
+  $('#edTools').innerHTML = `<span class="ed-seg" role="group" aria-label="${T.edLight}">` + [['☀', T.edDay], ['☾', T.edEve], ['✦', T.edBright]].map(([ic, n], i) => `<button type="button" data-ed-mood="${i}" aria-pressed="${ED.mood === i}"><i aria-hidden="true">${ic}</i>${n}</button>`).join('') + '</span>' +
+    `<button type="button" class="chip plain" data-ed-meas aria-pressed="${!!ED.meas}" aria-controls="edMeas"><i aria-hidden="true">⟷</i> ${T.edMeas}</button>` +
+    `<button type="button" class="chip plain" data-ed-compare aria-pressed="${ED.split < 1.5}"><i aria-hidden="true">◐</i> ${T.edCompare}</button>` +
+    `<button type="button" class="chip plain" data-ed-share><i aria-hidden="true">↗</i> ${T.edShare}</button>`;
 }
 // ---------------------------------------------------------------- composer: one wall seen from the front at real scale, pieces of any
 // model laid freely (tap to lay, drag to move, edges snap together), mixed models, exact count per model. The composition is drawn
 // into a canvas (metres -> pixels) that the edit shader lays on the wall in perspective; empty parts show the photo.
-const CP = { open: false, wall: -1, tool: null, sel: -1, ms: new Set(), selMode: false, zoom: 1, pan: [0, 0], undo: [], redo: [], drag: null, q: '' };
+const CP = { open: false, wall: -1, tool: null, sel: -1, ms: new Set(), selMode: false, zoom: 1, pan: [0, 0], undo: [], redo: [], drag: null, q: '', cat: 'all', wf: 0, tab: 'models', alpha: 1, min: false };
 // selection (Raphael 8/12/2026: "faire une selection des plaques pour les supprimer [...] ou alors je les deplace"): CP.ms holds
 // every selected piece, CP.sel the last one touched (its size is shown)
 const selIdx = () => (CP.ms.size ? [...CP.ms].filter((i) => cpWall() && cpWall().comp[i]) : []);
@@ -882,10 +883,29 @@ const cpEl = $('#cp'), cpCv = $('#cpCv'), cpG = cpCv.getContext('2d');
 const SNAP = 0.03;   // metres: edges closer than 3 cm stick together
 const KERF = 0.003;   // metres lost per saw cut when an offcut is re-used
 const pieceSize = (p) => { const it = BYID[p.id]; const w = it.w / 100, h = it.h / 100; return p.rot ? [h, w] : [w, h]; };
+// layers (Raphael 8/12/2026: "une sorte de calque"): each wall holds layers, bottom first, and every piece belongs to one (p.l).
+// Pieces only collide with pieces of their own layer, so slats can go over a background panel; a locked layer cannot be touched;
+// a hidden layer is neither on the photo nor in the quote, so two layers make two variants of the same wall.
+function cpLayers(wl) {
+  if (!wl.layers || !wl.layers.length) { wl.layers = [{ id: 1, name: fill(T.cpLayerN, { n: 1 }), on: true, lock: false }]; wl.layer = 1; }
+  if (!wl.layers.some((L) => L.id === wl.layer)) wl.layer = wl.layers[wl.layers.length - 1].id;
+  return wl.layers;
+}
+const lid = (p) => p.l || 1;
+const layOf = (wl, p) => (wl.layers || []).find((L) => L.id === lid(p));
+const lyOn = (wl, p) => { const L = layOf(wl, p); return !L || L.on; };
+const lyFree = (wl, p) => { const L = layOf(wl, p); return !L || (L.on && !L.lock); };   // visible and not locked: can be picked
+const lyRank = (wl, p) => { const k = (wl.layers || []).findIndex((L) => L.id === lid(p)); return k < 0 ? 0 : k; };
+const inAct = (wl, p) => lid(p) === (wl.layer || 1);   // the active layer: new pieces go there and only collide with its pieces
+const actLock = (wl) => { const L = (wl.layers || []).find((x) => x.id === (wl.layer || 1)); return !!(L && (L.lock || !L.on)); };
+function drawOrder(wl) { return wl.comp.map((p, i) => i).filter((i) => lyOn(wl, wl.comp[i])).sort((a, b) => lyRank(wl, wl.comp[a]) - lyRank(wl, wl.comp[b]) || a - b); }
+// undo snapshots carry the layers too; old snapshots (a bare list of pieces) still restore
+const cpState = (wl) => JSON.stringify({ c: wl.comp, L: wl.layers || null, a: wl.layer || 1 });
+function cpRestore(wl, js) { const o = JSON.parse(js); if (Array.isArray(o)) { wl.comp = o; return; } wl.comp = o.c; if (o.L) wl.layers = o.L; wl.layer = o.a; }
 function compCount(wl) {
   const d = dimsOf(wl), out = {};
   for (const p of wl.comp) {
-    const it = BYID[p.id]; if (!it) continue;
+    const it = BYID[p.id]; if (!it || !lyOn(wl, p)) continue;   // a hidden layer is not ordered
     const [w, h] = pieceSize(p);
     if (p.x >= d.w || p.x + w <= 0 || p.y >= d.h) continue;   // entirely off the wall: not ordered
     const cut = p.x < -1e-3 || p.x + w > d.w + 1e-3 || p.y + h > d.h + 1e-3;
@@ -909,8 +929,8 @@ function compTexOf(wl) {   // repaint the wall's composition picture (transparen
   c.width = Math.max(2, Math.round(d.w * sc)); c.height = Math.max(2, Math.round(d.h * sc));
   const g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height);
   g.save(); g.beginPath(); g.rect(0, 0, c.width, c.height); g.clip();
-  for (const p of wl.comp) {
-    const tx = faceTex[p.id], img = tx && tx.image; if (!img) continue;
+  for (const i of drawOrder(wl)) {
+    const p = wl.comp[i], tx = faceTex[p.id], img = tx && tx.image; if (!img) continue;
     const [w, h] = pieceSize(p), X = p.x * sc, Y = c.height - (p.y + h) * sc;
     if (!p.rot) g.drawImage(img, X, Y, w * sc, h * sc);
     else { g.save(); g.translate(X + w * sc / 2, Y + h * sc / 2); g.rotate(Math.PI / 2); g.drawImage(img, -h * sc / 2, -w * sc / 2, h * sc, w * sc); g.restore(); }
@@ -922,8 +942,8 @@ function compTexOf(wl) {   // repaint the wall's composition picture (transparen
   wl.compTex.needsUpdate = true;
 }
 const cpWall = () => (ED.room && CP.wall >= 0 ? ED.room.walls[CP.wall] : null);
-function cpPush() { const wl = cpWall(); CP.undo.push(JSON.stringify(wl.comp)); if (CP.undo.length > 80) CP.undo.shift(); CP.redo = []; }
-function cpCommit() { const wl = cpWall(); wl.compOn = wl.comp.length > 0; compTexOf(wl); edUniforms(); edUI(); cpDraw(); cpUI(); }
+function cpPush() { const wl = cpWall(); CP.undo.push(cpState(wl)); if (CP.undo.length > 80) CP.undo.shift(); CP.redo = []; }
+function cpCommit() { const wl = cpWall(); wl.compOn = wl.comp.length > 0; compTexOf(wl); edUniforms(); edUI(); cpDraw(); cpUI(); compSave(); }
 async function cpLoadFaces(ids) { await Promise.all([...new Set(ids)].map((id) => faceOf(id).catch(() => null))); }
 // geometry of the drawing: wall rectangle fitted in the stage with a margin, y up
 function cpView() {   // the wall fills the stage (small margin for the metre marks), then the visitor's zoom and pan
@@ -962,7 +982,7 @@ function cpBack(wl) {
 }
 // empty widths along the wall (no piece at all at that x): shown on the drawing so a gap never goes unseen
 function cpGaps(wl) {
-  const d = dimsOf(wl), iv = wl.comp.map((o) => { const [w] = pieceSize(o); return [Math.max(0, o.x), Math.min(d.w, o.x + w)]; }).filter((v) => v[1] > v[0]).sort((a, b) => a[0] - b[0]);
+  const d = dimsOf(wl), iv = wl.comp.filter((o) => lyOn(wl, o)).map((o) => { const [w] = pieceSize(o); return [Math.max(0, o.x), Math.min(d.w, o.x + w)]; }).filter((v) => v[1] > v[0]).sort((a, b) => a[0] - b[0]);
   if (!iv.length) return [];
   const out = []; let x = 0;
   for (const [a, b] of iv) { if (a > x + 0.005) out.push([x, a]); x = Math.max(x, b); }
@@ -986,12 +1006,14 @@ function cpDraw() {
   for (let x = 0; x <= d.w + 1e-6; x += 0.5) { g.fillRect(ox + x * s - 0.5, oy, 1, 6 * dpr); if (Math.abs(x % 1) < 1e-6 || s > 160 * dpr) g.fillText(fmt(x, x % 1 ? 1 : 0) + ' m', ox + x * s, oy + 18 * dpr); }
   const sel = new Set(selIdx());
   g.save(); g.beginPath(); g.rect(WX, WY, WW, WH); g.clip();
-  wl.comp.forEach((p, i) => {
-    const [w, h] = pieceSize(p), X = ox + p.x * s, Y = oy - (p.y + h) * s, img = faceTex[p.id] && faceTex[p.id].image;
+  g.globalAlpha = CP.alpha;   // "see the wall through" (layers tab): the real wall shows under the pieces while laying them
+  drawOrder(wl).forEach((i) => {
+    const p = wl.comp[i], [w, h] = pieceSize(p), X = ox + p.x * s, Y = oy - (p.y + h) * s, img = faceTex[p.id] && faceTex[p.id].image;
     if (img) { if (!p.rot) g.drawImage(img, X, Y, w * s, h * s); else { g.save(); g.translate(X + w * s / 2, Y + h * s / 2); g.rotate(Math.PI / 2); g.drawImage(img, -h * s / 2, -w * s / 2, h * s, w * s); g.restore(); } }
     else { g.fillStyle = '#6b5a45'; g.fillRect(X, Y, w * s, h * s); }
     g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 1; g.strokeRect(X + 0.5, Y + 0.5, w * s - 1, h * s - 1);
   });
+  g.globalAlpha = 1;
   if (bk) { g.globalAlpha = 0.55; g.drawImage(bk.fg, ox - d.w * CPM * s, oy - (d.h + d.h * CPM) * s, bk.ew * s, bk.eh * s); g.globalAlpha = 1; }   // furniture in front, faded
   // empty widths: hatched, with their size
   if (wl.comp.length) for (const [a, b] of cpGaps(wl)) {
@@ -1008,7 +1030,7 @@ function cpDraw() {
   // parts outside the wall (will be cut): drawn faded
   g.save(); g.beginPath(); g.rect(0, 0, cpCv.width, cpCv.height); g.rect(ox, oy - d.h * s, d.w * s, d.h * s); g.clip('evenodd');
   wl.comp.forEach((p) => {
-    const [w, h] = pieceSize(p); if (!(p.x < 0 || p.x + w > d.w || p.y + h > d.h)) return;
+    const [w, h] = pieceSize(p); if (!lyOn(wl, p) || !(p.x < 0 || p.x + w > d.w || p.y + h > d.h)) return;
     const X = ox + p.x * s, Y = oy - (p.y + h) * s, img = faceTex[p.id] && faceTex[p.id].image;
     g.globalAlpha = 0.22; if (img && !p.rot) g.drawImage(img, X, Y, w * s, h * s); else { g.fillStyle = '#8a7a66'; g.fillRect(X, Y, w * s, h * s); }
     g.globalAlpha = 0.7; g.setLineDash([4 * dpr, 4 * dpr]); g.strokeStyle = '#e8a090'; g.lineWidth = 1; g.strokeRect(X + 0.5, Y + 0.5, w * s - 1, h * s - 1); g.setLineDash([]);
@@ -1032,7 +1054,7 @@ function cpSnap(i, x, y, skip) {   // skip: the other pieces moving with it (a d
   const wl = cpWall(), d = dimsOf(wl), p = wl.comp[i], [w, h] = pieceSize(p);
   let bx = x, by = y, dx = SNAP, dy = SNAP;
   const xs = [0, d.w], ys = [0];
-  wl.comp.forEach((o, j) => { if (j === i || (skip && skip.has(j))) return; const [ow, oh] = pieceSize(o); xs.push(o.x, o.x + ow); if (x + w > o.x + 0.01 && x < o.x + ow - 0.01) ys.push(o.y + oh); });
+  wl.comp.forEach((o, j) => { if (j === i || (skip && skip.has(j)) || !lyOn(wl, o)) return; const [ow, oh] = pieceSize(o); xs.push(o.x, o.x + ow); if (x + w > o.x + 0.01 && x < o.x + ow - 0.01) ys.push(o.y + oh); });
   for (const e of xs) { for (const v of [e, e - w]) if (Math.abs(x - v) < dx) { dx = Math.abs(x - v); bx = v; } }
   for (const e of ys) if (Math.abs(y - e) < dy) { dy = Math.abs(y - e); by = e; }
   return [bx, Math.max(0, by)];
@@ -1047,7 +1069,7 @@ function cpAdd(id, x, y) {
   const wl = cpWall(), it = BYID[id]; if (!it) return;
   cpPush();
   const d = dimsOf(wl), w = it.w / 100;
-  const p = { id, x: Math.max(0, Math.min(d.w - w, x - w / 2)), y: 0, rot: 0 }; wl.comp.push(p);   // lands inside the wall
+  const p = { id, x: Math.max(0, Math.min(d.w - w, x - w / 2)), y: 0, rot: 0, l: wl.layer || 1 }; wl.comp.push(p);   // lands inside the wall
   const i = wl.comp.length - 1;
   [p.x] = cpSnap(i, p.x, 0); cpRest(i); selSet([i]);
   cpLoadFaces([id]).then(cpCommit); cpCommit(); tap(0.35);
@@ -1066,9 +1088,10 @@ function cpInsert(idxs, times) {
   cpPush();
   const grp = idxs.map((i) => wl.comp[i]), x0 = Math.min(...grp.map((o) => o.x)), x1 = Math.max(...grp.map((o) => o.x + pieceSize(o)[0])), span = x1 - x0;
   const y0 = Math.min(...grp.map((o) => o.y)), y1 = Math.max(...grp.map((o) => o.y + pieceSize(o)[1])), gs = new Set(grp);
-  for (const o of wl.comp) if (!gs.has(o) && o.x >= x1 - 0.005 && o.y < y1 - 0.005 && o.y + pieceSize(o)[1] > y0 + 0.005) o.x = r3(o.x + span * times);
+  const gl = new Set(grp.map(lid));
+  for (const o of wl.comp) if (!gs.has(o) && gl.has(lid(o)) && o.x >= x1 - 0.005 && o.y < y1 - 0.005 && o.y + pieceSize(o)[1] > y0 + 0.005) o.x = r3(o.x + span * times);
   const fresh = [];
-  for (let k = 1; k <= times; k++) for (const o of grp) { const c = { id: o.id, x: r3(o.x + span * k), y: o.y, rot: o.rot }; wl.comp.push(c); fresh.push(c); }
+  for (let k = 1; k <= times; k++) for (const o of grp) { const c = { id: o.id, x: r3(o.x + span * k), y: o.y, rot: o.rot, l: lid(o) }; wl.comp.push(c); fresh.push(c); }
   const out = cpDropOut(wl);
   selSet(fresh.map((c) => wl.comp.indexOf(c)).filter((i) => i >= 0));
   if (out) toast(fill(T.cpOut, { n: fmt(out) }));
@@ -1080,7 +1103,7 @@ function cpAddN(id, n) {   // n pieces of the model in hand, next in line along 
   for (const o of rowAt(wl, 0, 0.05)) x = Math.max(x, o.x + pieceSize(o)[0]);
   if (x >= d.w - 0.005) { toast(T.cpNoRoom); return; }
   cpPush(); const fresh = [];
-  for (let k = 0; k < n && x < d.w - 0.005; k++, x = r3(x + w)) { const c = { id, x: r3(x), y: 0, rot: 0 }; wl.comp.push(c); fresh.push(c); }
+  for (let k = 0; k < n && x < d.w - 0.005; k++, x = r3(x + w)) { const c = { id, x: r3(x), y: 0, rot: 0, l: wl.layer || 1 }; wl.comp.push(c); fresh.push(c); }
   selSet(fresh.map((c) => wl.comp.indexOf(c)));
   if (fresh.length < n) toast(fill(T.cpOnly, { n: fmt(fresh.length) }));
   cpLoadFaces([id]).then(cpCommit); cpCommit(); tap(0.4);
@@ -1090,42 +1113,41 @@ function cpMoveSel(dx) {   // the whole selection along the wall
   cpPush(); for (const i of idx) wl.comp[i].x = r3(wl.comp[i].x + dx); cpCommit();
 }
 function cpRepeat() {   // the pieces laid so far are the pattern (e.g. 120 + 40 + 20): repeated side by side to the end of the wall
-  const wl = cpWall(), d = dimsOf(wl); if (!wl.comp.length) return;
-  const x0 = Math.min(...wl.comp.map((o) => o.x)), x1 = Math.max(...wl.comp.map((o) => o.x + pieceSize(o)[0])), span = x1 - x0;
+  const wl = cpWall(), d = dimsOf(wl), pat = wl.comp.filter((o) => inAct(wl, o)); if (!pat.length) return;
+  const x0 = Math.min(...pat.map((o) => o.x)), x1 = Math.max(...pat.map((o) => o.x + pieceSize(o)[0])), span = x1 - x0;
   if (span < 0.01 || x1 >= d.w - 0.005) { toast(T.cpNoRoom); return; }
   cpPush();
-  const pat = wl.comp.slice();
-  for (let k = 1; x0 + k * span < d.w - 0.005; k++) for (const o of pat) { const x = Math.round((o.x + k * span) * 1000) / 1000; if (x < d.w - 0.005) wl.comp.push({ id: o.id, x, y: o.y, rot: o.rot }); }
+  for (let k = 1; x0 + k * span < d.w - 0.005; k++) for (const o of pat) { const x = Math.round((o.x + k * span) * 1000) / 1000; if (x < d.w - 0.005) wl.comp.push({ id: o.id, x, y: o.y, rot: o.rot, l: lid(o) }); }
   selSet([]); cpCommit(); tap(0.45);
 }
 function cpFill(id) {   // fill the free width along the floor with this model, stacked to the top of the wall
   const wl = cpWall(), d = dimsOf(wl), it = BYID[id]; if (!it) return; cpPush();
-  const w = it.w / 100, h = it.h / 100, busy = wl.comp.map((o) => { const [ow] = pieceSize(o); return [o.x, o.x + ow]; }).sort((a, b) => a[0] - b[0]);
+  const w = it.w / 100, h = it.h / 100, busy = wl.comp.filter((o) => inAct(wl, o)).map((o) => { const [ow] = pieceSize(o); return [o.x, o.x + ow]; }).sort((a, b) => a[0] - b[0]);
   let x = 0;
   const free = (a, b) => !busy.some(([l, r]) => a < r - 0.005 && b > l + 0.005);
   while (x < d.w - 0.005) {
-    if (free(x, x + Math.min(w, d.w - x))) { for (let y = 0; y < d.h - 0.005; y += h) wl.comp.push({ id, x, y, rot: 0 }); x += w; }
+    if (free(x, x + Math.min(w, d.w - x))) { for (let y = 0; y < d.h - 0.005; y += h) wl.comp.push({ id, x, y, rot: 0, l: wl.layer || 1 }); x += w; }
     else { const blk = busy.find(([l, r]) => x < r - 0.005 && x + w > l + 0.005); x = blk ? Math.max(x + 0.01, blk[1]) : x + 0.01; }
   }
   selSet([]); cpLoadFaces([id]).then(cpCommit); cpCommit(); tap(0.45);
 }
 function cpPieceAt(x, y) {
-  const wl = cpWall();
-  for (let i = wl.comp.length - 1; i >= 0; i--) { const p = wl.comp[i], [w, h] = pieceSize(p); if (x >= p.x && x <= p.x + w && y >= p.y && y <= p.y + h) return i; }
+  const wl = cpWall(), ord = drawOrder(wl);
+  for (let k = ord.length - 1; k >= 0; k--) { const i = ord[k], p = wl.comp[i], [w, h] = pieceSize(p); if (inAct(wl, p) && lyFree(wl, p) && x >= p.x && x <= p.x + w && y >= p.y && y <= p.y + h) return i; }   // only the active layer answers the finger
   return -1;
 }
 // laying with the finger: a tap lays one piece glued to its neighbour; dragging along the wall keeps laying pieces edge to
 // edge up to the finger (sideways, or upwards for short pieces); holding the finger still keeps adding them one by one.
 // No gaps: the first piece lines up on the nearest piece (or wall edge) on the left, the others follow it.
 function rowAt(wl, y0, h, skip) {   // pieces that share the height band [y0, y0 + h]
-  return wl.comp.filter((o, j) => { if (skip && skip.has(j)) return false; const [, oh] = pieceSize(o); return o.y < y0 + h - 0.005 && o.y + oh > y0 + 0.005; });
+  return wl.comp.filter((o, j) => { if ((skip && skip.has(j)) || !inAct(wl, o)) return false; const [, oh] = pieceSize(o); return o.y < y0 + h - 0.005 && o.y + oh > y0 + 0.005; });
 }
 function cpAnchor(id, fx, fy) {   // where a new piece lands for a tap at (fx, fy)
   const wl = cpWall(), d = dimsOf(wl), it = BYID[id], w = it.w / 100, h = it.h / 100;
   if (fx < -0.4 || fx > d.w + 0.4 || fy < -0.4 || fy > d.h + 0.4) return null;   // well outside the wall: nothing
   fx = clamp(fx, 0, d.w - 0.001); fy = clamp(fy, 0, d.h - 0.001);   // just outside an edge: lays at that edge
   // height: on the floor or on top of the pieces under the finger column
-  let y = 0, under = -1; wl.comp.forEach((o, j) => { const [ow, oh] = pieceSize(o); if (fx >= o.x - 0.001 && fx <= o.x + ow + 0.001 && o.y + oh <= fy + 0.02 && o.y + oh > y) { y = o.y + oh; under = j; } });
+  let y = 0, under = -1; wl.comp.forEach((o, j) => { if (!inAct(wl, o)) return; const [ow, oh] = pieceSize(o); if (fx >= o.x - 0.001 && fx <= o.x + ow + 0.001 && o.y + oh <= fy + 0.02 && o.y + oh > y) { y = o.y + oh; under = j; } });
   // stacking only where a real piece fits: a thin strip left under the ceiling is a tap on the piece below (Raphael: "ca met les
   // lattes en haut")
   if (y > 0 && d.h - y < Math.max(0.3, h * 0.5)) return { pick: under };
@@ -1139,7 +1161,7 @@ function cpAnchor(id, fx, fy) {   // where a new piece lands for a tap at (fx, f
   if (!hasL && hasR && x < 0) x = 0;
   return { x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000, w, h };
 }
-function cpFree(wl, x, y, w, h, skip) { return x < dimsOf(wl).w - 0.005 && x + w > 0.005 && y < dimsOf(wl).h - 0.005 && !wl.comp.some((o, j) => { if (skip.has(j)) return false; const [ow, oh] = pieceSize(o); return x < o.x + ow - 0.005 && x + w > o.x + 0.005 && y < o.y + oh - 0.005 && y + h > o.y + 0.005; }); }
+function cpFree(wl, x, y, w, h, skip) { return x < dimsOf(wl).w - 0.005 && x + w > 0.005 && y < dimsOf(wl).h - 0.005 && !wl.comp.some((o, j) => { if (skip.has(j) || !inAct(wl, o)) return false; const [ow, oh] = pieceSize(o); return x < o.x + ow - 0.005 && x + w > o.x + 0.005 && y < o.y + oh - 0.005 && y + h > o.y + 0.005; }); }
 function cpStrokeTo(st, n, axis, dir) {   // the stroke holds its anchor + n more pieces along axis / dir
   const wl = cpWall(), a = st.a;
   wl.comp.length = st.base + 1;   // keep the anchor, rebuild the rest
@@ -1147,7 +1169,7 @@ function cpStrokeTo(st, n, axis, dir) {   // the stroke holds its anchor + n mor
   while (k < n) {
     if (axis === 'x') x += dir * a.w; else y += a.h;
     if (!cpFree(wl, x, y, a.w, a.h, own)) break;
-    wl.comp.push({ id: st.id, x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000, rot: 0 }); own.add(wl.comp.length - 1); k++;
+    wl.comp.push({ id: st.id, x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000, rot: 0, l: wl.layer || 1 }); own.add(wl.comp.length - 1); k++;
   }
   if (k > st.n) { tap(0.25); if (navigator.vibrate) try { navigator.vibrate(6); } catch (er) { /* fine */ } }
   st.n = k; st.axis = axis; st.dir = dir;
@@ -1196,17 +1218,19 @@ cpCv.addEventListener('pointerdown', (e) => {
   if (i >= 0) {
     if (!CP.ms.has(i)) selSet([i]); else CP.sel = i;
     const grp = selIdx(), p = wl.comp[i];
-    CP.drag = { i, grp, start: grp.map((j) => [wl.comp[j].x, wl.comp[j].y]), x0: p.x, y0: p.y, dx: x - p.x, dy: y - p.y, moved: false, sx: e.clientX, sy: e.clientY, snap: JSON.stringify(wl.comp) };
+    CP.drag = { i, grp, start: grp.map((j) => [wl.comp[j].x, wl.comp[j].y]), x0: p.x, y0: p.y, dx: x - p.x, dy: y - p.y, moved: false, sx: e.clientX, sy: e.clientY, snap: cpState(wl) };
+    const dr0 = CP.drag; dr0.timer = setTimeout(() => { if (CP.drag === dr0 && !dr0.moved) { CP.tool = p.id; tap(0.3); if (navigator.vibrate) try { navigator.vibrate(12); } catch (er) { /* fine */ } toast(fill(T.cpPicked, { r: BYID[p.id].r })); cpUI(); } }, 550);   // long press = pipette
     cpDraw(); cpUI(); return;
   }
   if (CP.ms.size) selSet([]);   // a tap on the empty wall lets the selection go and lays there
+  if (actLock(wl)) { toast(T.cpLayLocked); cpDraw(); cpUI(); return; }
   if (!CP.tool || !BYID[CP.tool]) { toast(T.cpPick); cpDraw(); cpUI(); return; }
   const a = cpAnchor(CP.tool, x, y);
   if (a && a.pick != null) { if (a.pick >= 0) selSet([a.pick]); cpDraw(); cpUI(); return; }
   if (a && a.gap != null) { toast(fill(T.cpNarrow, { g: fmt(Math.round(a.gap * 100)), w: fmt(Math.round(a.w * 100)) })); cpDraw(); cpUI(); return; }
   if (!a) { toast(T.cpNoRoom); cpDraw(); cpUI(); return; }
-  const snap = JSON.stringify(wl.comp);
-  wl.comp.push({ id: CP.tool, x: a.x, y: a.y, rot: 0 });
+  const snap = cpState(wl);
+  wl.comp.push({ id: CP.tool, x: a.x, y: a.y, rot: 0, l: wl.layer || 1 });
   const st = { i: -2, id: CP.tool, a, base: wl.comp.length - 1, n: 0, axis: null, dir: 0, sx: e.clientX, sy: e.clientY, fx: x, snap, moved: false };
   CP.drag = st; cpLoadFaces([CP.tool]).then(() => { if (CP.drag !== st) cpCommit(); else cpDraw(); });
   tap(0.3); cpHold(st); cpDraw(); cpUI();
@@ -1225,7 +1249,7 @@ cpCv.addEventListener('pointermove', (e) => {
     if (!dr.box) dr.box = [dr.b0[0], dr.b0[1], x, y];
     dr.box[2] = x; dr.box[3] = y;
     const [x0, x1] = [Math.min(dr.box[0], x), Math.max(dr.box[0], x)], [y0, y1] = [Math.min(dr.box[1], y), Math.max(dr.box[1], y)], s = new Set(dr.base);
-    wl.comp.forEach((o, j) => { const [w, h] = pieceSize(o); if (o.x < x1 && o.x + w > x0 && o.y < y1 && o.y + h > y0) s.add(j); });
+    wl.comp.forEach((o, j) => { const [w, h] = pieceSize(o); if (inAct(wl, o) && lyFree(wl, o) && o.x < x1 && o.x + w > x0 && o.y < y1 && o.y + h > y0) s.add(j); });
     selSet([...s]); cpDraw(); return;
   }
   if (dr.i === -2) {   // laying stroke: as many pieces as it takes to reach the finger
@@ -1252,27 +1276,90 @@ function cpUp(e, cancel) {
     cpDraw(); cpUI(); return;
   }
   if (dr.i === -2) {
-    if (cancel) { cpWall().comp = JSON.parse(dr.snap); cpCommit(); return; }
+    if (cancel) { cpRestore(cpWall(), dr.snap); cpCommit(); return; }
     CP.undo.push(dr.snap); if (CP.undo.length > 80) CP.undo.shift(); CP.redo = []; selSet([]); cpCommit(); return;
   }
   if (dr.i >= 0) {
-    if (dr.moved && cancel) { cpWall().comp = JSON.parse(dr.snap); cpCommit(); return; }
+    if (dr.moved && cancel) { cpRestore(cpWall(), dr.snap); cpCommit(); return; }
     if (dr.moved) { CP.undo.push(dr.snap); CP.redo = []; const out = cpDropOut(cpWall()); if (out) { selSet([]); toast(fill(T.cpOut, { n: fmt(out) })); } cpCommit(); tap(0.3); }
   }
 }
 cpCv.addEventListener('pointerup', (e) => cpUp(e, false));
 cpCv.addEventListener('pointercancel', (e) => cpUp(e, true));
+// the models: search, then groups (all, my selection, used on this wall, each category) and widths (Raphael 8/12/2026: "pas
+// oblige de defiler un par un tous les modeles [...] des categories"); a grid of pictures with reference, size and price
 function cpPalette() {
   const q = CP.q.trim().toLowerCase(), wl = cpWall();
   const used = [...new Set(wl.comp.map((p) => p.id))].map((id) => BYID[id]).filter(Boolean);
-  const base = q ? ITEMS.filter((it) => (it.r + ' ' + it.n).toLowerCase().includes(q)) : [...used, ...MYSEL, ...E.quick.map((x) => BYID[x.id]).filter(Boolean), ...ITEMS];
-  const list = [...new Set(base)].slice(0, 40);
-  $('#cpPal').innerHTML = list.length ? list.map((it) => `<button type="button" class="cp-it" data-cp-tool="${it.id}" aria-pressed="${CP.tool === it.id}"><img src="${it.th}" alt="" loading="lazy"><span><b>${it.r}</b><small>${fmt(it.w, 0)} × ${fmt(it.h, 0)} cm</small></span></button>`).join('') : `<p class="cp-none">${T.cpNone}</p>`;
+  const quick = E.quick.map((x) => BYID[x.id]).filter(Boolean);
+  const groups = [['all', T.cpCatAll, [...new Set([...quick, ...ITEMS])]]];
+  if (MYSEL.length) groups.push(['sel', T.cpCatSel, MYSEL]);
+  if (used.length) groups.push(['used', T.cpCatUsed, used]);
+  for (const c of E.cats) { const l = ITEMS.filter((it) => it.c === c.c); if (l.length) groups.push([c.c, c.n, l]); }
+  if (!groups.some((g) => g[0] === CP.cat)) CP.cat = 'all';
+  let list = q ? ITEMS.filter((it) => (it.r + ' ' + it.n).toLowerCase().includes(q)) : groups.find((g) => g[0] === CP.cat)[2];
+  const widths = [...new Set(list.map((it) => it.w))].sort((a, b) => a - b);
+  if (CP.wf && !widths.includes(CP.wf)) CP.wf = 0;
+  if (CP.wf) list = list.filter((it) => it.w === CP.wf);
+  $('#cpCats').innerHTML = `<button type="button" class="cp-chip cp-qchip" data-cp="q" aria-label="${T.cpSearch}">⌕</button>` + (q ? '' : groups.map(([k, n, l]) => `<button type="button" class="cp-chip" data-cp-cat="${k}" aria-pressed="${k === CP.cat}">${k === 'sel' ? '★ ' : ''}${n}<i>${fmt(l.length)}</i></button>`).join(''));
+  $('#cpWidths').innerHTML = widths.length > 1 ? `<button type="button" class="cp-chip" data-cp-wf="0" aria-pressed="${!CP.wf}">${T.cpWidthAll}</button>` + widths.map((w) => `<button type="button" class="cp-chip" data-cp-wf="${w}" aria-pressed="${w === CP.wf}">${fmt(w, 0)} cm</button>`).join('') : '';
+  $('#cpPal').innerHTML = list.length ? list.map((it) => `<button type="button" class="cp-it" data-cp-tool="${it.id}" aria-pressed="${CP.tool === it.id}" title="${it.n.replace(/"/g, '&quot;')}"><img src="${it.th}" alt="" loading="lazy"><b>${it.r}</b><small>${fmt(it.w, 0)} × ${fmt(it.h, 0)} cm</small><small class="cp-pr">${it.p != null ? fmt(it.p) + ' ₪' : T.cpOnReq}</small></button>`).join('') : `<p class="cp-none">${T.cpNone}</p>`;
+}
+// layers list, top layer first like in drawing apps: pick (where new pieces go), name, count, show, lock, up, down, delete
+const icoEye = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+const icoLock = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+function cpLayersUI() {
+  const wl = cpWall(), Ls = cpLayers(wl), esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  $('#cpLays').innerHTML = Ls.slice().reverse().map((L) => {
+    const n = wl.comp.filter((p) => lid(p) === L.id).length, k = Ls.indexOf(L);
+    return `<div class="cp-lay${L.id === wl.layer ? ' on' : ''}${L.on ? '' : ' off'}"><button type="button" class="cp-lpick" data-lay="pick" data-id="${L.id}" aria-pressed="${L.id === wl.layer}" aria-label="${T.cpLayAct}"></button>` +
+      `<input class="cp-lname" data-lay-name="${L.id}" value="${esc(L.name)}" aria-label="${T.cpLayName}" maxlength="30"><span class="cp-lnum">${fmt(n)}</span>` +
+      `<button type="button" class="cp-lb" data-lay="on" data-id="${L.id}" aria-pressed="${L.on}" aria-label="${T.cpLayShow}">${icoEye}</button>` +
+      `<button type="button" class="cp-lb" data-lay="lock" data-id="${L.id}" aria-pressed="${!!L.lock}" aria-label="${T.cpLayLock}">${icoLock}</button>` +
+      `<button type="button" class="cp-lb" data-lay="up" data-id="${L.id}" aria-label="${T.cpLayUp}"${k === Ls.length - 1 ? ' disabled' : ''}>↑</button>` +
+      `<button type="button" class="cp-lb" data-lay="down" data-id="${L.id}" aria-label="${T.cpLayDown}"${k === 0 ? ' disabled' : ''}>↓</button>` +
+      `<button type="button" class="cp-lb" data-lay="del" data-id="${L.id}" aria-label="${T.cpLayDel}"${Ls.length < 2 ? ' disabled' : ''}>✕</button></div>`;
+  }).join('');
+  $('#cpLayN').textContent = Ls.length > 1 ? fmt(Ls.length) : '';
+}
+function cpTabs() {
+  for (const b of cpEl.querySelectorAll('[data-cp-tab]')) b.setAttribute('aria-selected', String(b.dataset.cpTab === CP.tab));
+  for (const pn of cpEl.querySelectorAll('[data-pane]')) pn.hidden = pn.dataset.pane !== CP.tab;
+  cpEl.classList.toggle('cp-min', CP.min);
+}
+// compositions are kept in this browser per prepared room and wall, so a reload or a visit later finds them again (not for a
+// visitor's own photo, which is not kept)
+const CKEY = 'kir-comp-v1';
+let compSaveT = 0;
+function compSave() {
+  clearTimeout(compSaveT);
+  compSaveT = setTimeout(() => {
+    const r = ED.room; if (!r || r.id === 'mine') return;
+    try {
+      const all = JSON.parse(localStorage.getItem(CKEY) || '{}');
+      all[r.id] = r.walls.map((wl) => (wl.comp && wl.comp.length ? { c: wl.comp, L: wl.layers || null, a: wl.layer || 1, mw: wl.mw || null } : null));
+      localStorage.setItem(CKEY, JSON.stringify(all));
+    } catch (er) { /* storage full or off: the composition simply lasts the visit */ }
+  }, 400);
+}
+function compRestore(r) {
+  if (!r || r.id === 'mine' || r.compRestored) return;
+  r.compRestored = true;
+  let saved = null; try { saved = (JSON.parse(localStorage.getItem(CKEY) || '{}'))[r.id]; } catch (er) { saved = null; }
+  if (!saved) return;
+  const ids = [];
+  r.walls.forEach((wl, i) => {
+    const sv = saved[i]; if (!sv || wl.comp && wl.comp.length) return;
+    wl.comp = (sv.c || []).filter((p) => BYID[p.id]); if (!wl.comp.length) return;
+    wl.layers = sv.L || null; wl.layer = sv.a || 1; if (sv.mw) wl.mw = sv.mw; wl.compOn = true; ids.push(...wl.comp.map((p) => p.id));
+  });
+  if (ids.length) cpLoadFaces(ids).then(() => { for (const wl of r.walls) if (wl.compOn) compTexOf(wl); if (ED.room === r) { edUniforms(); edUI(); } toast(T.cpRestored); });
 }
 function cpUI() {
   const wl = cpWall(); if (!wl) return;
   const d = dimsOf(wl), idx = selIdx(), p = idx.length ? wl.comp[CP.sel] || wl.comp[idx[0]] : null;
   $('#cpTitle').textContent = fill(T.cpTitle, { w: wl.name });
+  cpLayers(wl);
   if (document.activeElement !== $('#cpW')) $('#cpW').value = (wl.mw || Math.round(wl.w * 100) / 100).toFixed(2);
   if (document.activeElement !== $('#cpH')) $('#cpH').value = (ED.room.mh || Math.round(wl.h * 100) / 100).toFixed(2);
   $('#cpWT').textContent = wl.mw ? T.cpExact : T.cpEst; $('#cpWT').classList.toggle('ok', !!wl.mw);
@@ -1285,7 +1372,9 @@ function cpUI() {
   const gaps = wl.comp.length ? cpGaps(wl) : [], gw = gaps.reduce((t, g) => t + g[1] - g[0], 0);
   $('#cpHint').textContent = CP.selMode ? T.cpSelModeHint : idx.length > 1 ? T.cpGrpHint : p ? T.cpSelHint : gw >= 0.005 ? fill(T.cpGapHint, { c: fmt(Math.round(gw * 100)) }) : T.cpTapWall;
   $('#cpSum').innerHTML = cnt.length ? cnt.map((c) => `<span><b>${fmt(c.plates)}</b> × ${c.it.r} · ${fmt(c.it.w, 0)} cm${c.plates < c.n ? ' <small>' + fill(T.cpReuse, { n: fmt(c.n) }) + '</small>' : ''}${c.cut ? ' <small>' + fill(T.cpCut, { c: fmt(c.cut) }) + '</small>' : ''}</span>`).join('') + `<span class="cp-dim">${fill(T.edDims, { w: fmt(d.w, 2), h: fmt(d.h, 2) })} · ${d.exact ? T.edExactS : T.edEstS}</span>` : '';
-  cpPalette();
+  let tot = 0, ask = false; for (const c of cnt) { if (c.it.p != null) tot += c.plates * c.it.p; else ask = true; }
+  $('#cpTotal').textContent = cnt.length ? fmt(Math.round(tot)) + ' ₪' + (ask ? ' ' + T.cpTotalQ : '') : '';
+  cpPalette(); cpLayersUI(); cpTabs();
 }
 async function cpOpen() {
   const ws = wallSel(); if (ws.length !== 1) return;
@@ -1294,16 +1383,36 @@ async function cpOpen() {
   // always a model in hand (no blank taps): the wall's model, the last one used, else the first quick model
   if (wl.item) CP.tool = wl.item.id;
   else if (!CP.tool || !BYID[CP.tool]) CP.tool = (wl.comp[wl.comp.length - 1] || {}).id || (MYSEL[0] && MYSEL[0].id) || (ED.recent[0] && ED.recent[0].id) || (E.quick[0] && E.quick[0].id) || ITEMS[0].id;
+  cpLayers(wl);
   selSet([]); CP.selMode = false; CP.zoom = 1; CP.pan = [0, 0]; CP.undo = []; CP.redo = []; CP.open = true; cpEl.hidden = false;
   cpUI(); requestAnimationFrame(cpDraw);
   await cpLoadFaces(wl.comp.map((p) => p.id).concat(CP.tool ? [CP.tool] : [])); cpDraw();
 }
-function cpClose() { CP.open = false; cpEl.hidden = true; CP.drag = null; const wl = cpWall(); if (wl) { wl.compOn = wl.comp.length > 0; compTexOf(wl); } edUniforms(); edUI(); }
+function cpClose() { CP.open = false; cpEl.hidden = true; CP.drag = null; const wl = cpWall(); if (wl) { wl.compOn = wl.comp.length > 0; compTexOf(wl); } edUniforms(); edUI(); compSave(); }
 $('#edCompBtn').addEventListener('click', cpOpen);
 $('#cpBack').addEventListener('click', cpClose);
 $('#cpQ').addEventListener('input', (e) => { CP.q = e.target.value; cpPalette(); });
+$('#cpLays').addEventListener('change', (e) => { const el = e.target.closest('[data-lay-name]'); if (!el) return; const wl = cpWall(), L = cpLayers(wl).find((x) => x.id === +el.dataset.layName); if (!L) return; const v = el.value.trim().slice(0, 30); if (v && v !== L.name) { cpPush(); L.name = v; cpCommit(); } else el.value = L.name; });
+$('#cpAlpha').addEventListener('input', (e) => { CP.alpha = clamp(+e.target.value / 100, 0.2, 1); cpDraw(); });
 addEventListener('resize', () => { if (CP.open) cpDraw(); });
 cpEl.addEventListener('click', (e) => {
+  const cat = e.target.closest('[data-cp-cat]'); if (cat) { CP.cat = cat.dataset.cpCat; CP.wf = 0; cpPalette(); $('#cpPal').scrollTop = 0; return; }
+  const wf = e.target.closest('[data-cp-wf]'); if (wf) { CP.wf = +wf.dataset.cpWf; cpPalette(); return; }
+  const tb = e.target.closest('[data-cp-tab]');
+  if (tb) { const k = tb.dataset.cpTab; if (k === CP.tab) CP.min = !CP.min; else { CP.tab = k; CP.min = false; } cpTabs(); requestAnimationFrame(cpDraw); return; }   // the open tab again folds the panel (bigger wall)
+  const ly = e.target.closest('[data-lay]');
+  if (ly && !ly.disabled) {
+    const wl = cpWall(), Ls = cpLayers(wl), id = +ly.dataset.id, L = Ls.find((x) => x.id === id), k = Ls.indexOf(L), op = ly.dataset.lay; if (!L) return;
+    if (op === 'pick') { wl.layer = id; selSet([]); cpUI(); cpDraw(); toast(fill(T.cpLayNow, { n: L.name })); return; }
+    if (op === 'del') { const n = wl.comp.filter((p) => lid(p) === id).length; if (n && !confirm(fill(T.cpLayDelQ, { n: L.name, c: fmt(n) }))) return; }
+    cpPush();
+    if (op === 'on') { L.on = !L.on; selSet([]); }
+    else if (op === 'lock') { L.lock = !L.lock; selSet([]); }
+    else if (op === 'up' && k < Ls.length - 1) { Ls.splice(k, 1); Ls.splice(k + 1, 0, L); }
+    else if (op === 'down' && k > 0) { Ls.splice(k, 1); Ls.splice(k - 1, 0, L); }
+    else if (op === 'del') { Ls.splice(k, 1); wl.comp = wl.comp.filter((p) => lid(p) !== id); selSet([]); if (wl.layer === id) wl.layer = Ls[Ls.length - 1].id; toast(fill(T.cpLayGone, { n: L.name })); }
+    cpCommit(); return;
+  }
   const t = e.target.closest('[data-cp-tool]');
   if (t) {   // a model: in hand; with a selection, every selected piece takes it
     const id = t.dataset.cpTool, wl0 = cpWall(), idx = selIdx().filter((i) => wl0.comp[i].id !== id);
@@ -1313,22 +1422,35 @@ cpEl.addEventListener('click', (e) => {
   }
   const b = e.target.closest('[data-cp]'); if (!b || b.disabled) return;
   const wl = cpWall(), a = b.dataset.cp, idx = selIdx();
-  if (a === 'undo' && CP.undo.length) { CP.redo.push(JSON.stringify(wl.comp)); wl.comp = JSON.parse(CP.undo.pop()); selSet([]); cpCommit(); }
-  else if (a === 'redo' && CP.redo.length) { CP.undo.push(JSON.stringify(wl.comp)); wl.comp = JSON.parse(CP.redo.pop()); selSet([]); cpCommit(); }
+  if (a === 'undo' && CP.undo.length) { CP.redo.push(cpState(wl)); cpRestore(wl, CP.undo.pop()); selSet([]); cpCommit(); }
+  else if (a === 'redo' && CP.redo.length) { CP.undo.push(cpState(wl)); cpRestore(wl, CP.redo.pop()); selSet([]); cpCommit(); }
   else if (a === 'clear' && wl.comp.length) { if (!confirm(T.cpConfirmClear)) return; cpPush(); wl.comp = []; selSet([]); cpCommit(); toast(T.cpCleared); }
   else if (a === 'fill' && CP.tool) cpFill(CP.tool);
   else if (a === 'repeat') cpRepeat();
   else if (a === 'addn') cpAddN(CP.tool, clamp(parseInt($('#cpN').value, 10) || 1, 1, 200));
   else if (a === 'selmode') { CP.selMode = !CP.selMode; tap(0.25); cpUI(); }
-  else if (a === 'all') { selSet(wl.comp.map((_, i) => i)); cpDraw(); cpUI(); }
+  else if (a === 'all') { selSet(wl.comp.map((_, i) => i).filter((i) => inAct(wl, wl.comp[i]) && lyFree(wl, wl.comp[i]))); cpDraw(); cpUI(); }
   else if (a === 'none') { selSet([]); CP.selMode = false; cpDraw(); cpUI(); }
   else if (a === 'q') { cpEl.classList.toggle('q-on'); if (cpEl.classList.contains('q-on')) $('#cpQ').focus(); else { $('#cpQ').value = ''; CP.q = ''; cpPalette(); } }
   else if (a === 'zin') cpZoom(1.4);
   else if (a === 'zout') cpZoom(1 / 1.4);
   else if (a === 'zfit') { CP.zoom = 1; CP.pan = [0, 0]; cpDraw(); }
+  else if (a === 'laynew' || a === 'laydup') {   // a new empty layer on top, or a copy of the active one (a variant to compare)
+    const Ls = cpLayers(wl), id = Math.max(...Ls.map((x) => x.id)) + 1, src = Ls.find((x) => x.id === wl.layer);
+    cpPush();
+    const L = { id, name: a === 'laydup' ? fill(T.cpLayCopy, { n: src.name }) : fill(T.cpLayerN, { n: Ls.length + 1 }), on: true, lock: false };
+    Ls.push(L);
+    if (a === 'laydup') { for (const p of wl.comp.filter((o) => lid(o) === src.id)) wl.comp.push(Object.assign({}, p, { l: id })); src.on = false; toast(T.cpLayDupDone); }
+    wl.layer = id; selSet([]); cpCommit();
+  }
   else if (!idx.length) return;
   else if (a === 'dup') cpInsert(idx, 1);
   else if (a === 'x4') cpInsert(idx, 4);
+  else if (a === 'center') {   // the selection centred along the wall
+    const d = dimsOf(wl), x0 = Math.min(...idx.map((i) => wl.comp[i].x)), x1 = Math.max(...idx.map((i) => wl.comp[i].x + pieceSize(wl.comp[i])[0]));
+    cpMoveSel(r3((d.w - (x1 - x0)) / 2 - x0)); toast(T.cpCentered);
+  }
+  else if (a === 'take') { const p = wl.comp[CP.sel] || wl.comp[idx[0]]; CP.tool = p.id; toast(fill(T.cpPicked, { r: BYID[p.id].r })); cpUI(); }
   else if (a === 'rot') { cpPush(); for (const i of idx) wl.comp[i].rot = wl.comp[i].rot ? 0 : 1; cpCommit(); }
   else if (a === 'del') {
     if (idx.length > 3 && !confirm(fill(T.cpDelQ, { n: fmt(idx.length) }))) return;
@@ -1476,7 +1598,7 @@ function edOpen(push = true) {
   for (const wl of ED.room.walls) if (wl.item) faceOf(wl.item.id).then(() => ED.open && edUniforms()).catch(() => {});
   const fromStory = roomPass.enabled && RU.uMix.value > 0.5;
   ED.open = true; edEl.hidden = false; document.documentElement.classList.add('ed-on');
-  ED.sel = new Set([mainWall(ED.room)]); ED.applied = false; ED.t0 = clock.elapsedTime;
+  ED.sel = new Set([mainWall(ED.room)]); ED.applied = false; ED.t0 = clock.elapsedTime; compRestore(ED.room);
   if (!ED.c[0]) ED.c = [ED.room.W / 2, ED.room.H / 2];
   edUniforms(); edUI(); edView();
   ED.win.copy(fromStory ? RU.uWin.value : ED.goal);
@@ -1603,7 +1725,7 @@ function mainWall(room) {
 function edSetRoom(room) {
   if (ED.fix >= 0) fixEnd();
   cutEnd();
-  ED.room = room; ED.sel = new Set([mainWall(room)]); ED.applied = false; ED.t0 = clock.elapsedTime; ED.c = [room.W / 2, room.H / 2];
+  ED.room = room; ED.sel = new Set([mainWall(room)]); ED.applied = false; compRestore(room); ED.t0 = clock.elapsedTime; ED.c = [room.W / 2, room.H / 2];
   if (!room.inited) { room.inited = true; if (room !== ED.def) room.walls.forEach((wl) => { wl.item = cur; }); }
   for (const wl of room.walls) if (wl.item) faceOf(wl.item.id).then(() => ED.open && edUniforms()).catch(() => {});
   edUniforms(); edUI(); roomsOpen(false);

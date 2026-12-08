@@ -149,6 +149,9 @@ html.ed-on .story, html.ed-on .top, html.ed-on .dock, html.ed-on #labels, html.e
 .ed-top { position: absolute; top: 0; inset-inline: 0; display: flex; align-items: center; gap: 10px; padding: calc(env(safe-area-inset-top, 0px) + 12px) max(16px, env(safe-area-inset-right, 0px)) 22px max(16px, env(safe-area-inset-left, 0px)); background: linear-gradient(to bottom, rgba(var(--bg-rgb), .78), rgba(var(--bg-rgb), 0)); pointer-events: none; }
 .ed-top > * { pointer-events: auto; }
 .ed-title { flex: 1; font: 500 1.15rem/1.15 var(--serif); }
+.ed-seg { display: inline-flex; flex: none; padding: 3px; gap: 2px; border-radius: 999px; border: 1px solid var(--line); background: rgba(255,255,255,.04); }
+.ed-seg button { display: inline-flex; align-items: center; gap: 5px; min-height: 34px; padding: 6px 11px; border: 0; border-radius: 999px; background: none; color: var(--ink-2); font: 600 .8rem/1 var(--sans); cursor: pointer; white-space: nowrap; }
+.ed-seg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); } .ed-seg i, .ed-tools .chip i { font-style: normal; opacity: .85; }
 .ed-panel { position: absolute; inset-inline: 0; bottom: 0; display: grid; gap: 10px; padding: 14px max(16px, env(safe-area-inset-right, 0px)) calc(env(safe-area-inset-bottom, 0px) + 14px) max(16px, env(safe-area-inset-left, 0px)); background: var(--panel); border-top: 1px solid var(--line); border-radius: 22px 22px 0 0; }
 .ed-hint { margin: 0; font: 600 .92rem/1.35 var(--sans); color: var(--ink); min-height: 1.35em; }
 .ed-hint.wait { color: var(--oak); }
@@ -174,45 +177,89 @@ html.ed-on .story, html.ed-on .top, html.ed-on .dock, html.ed-on #labels, html.e
 .ed-mf input, .ed-mf select { width: 100%; min-width: 0; min-height: 38px; padding: 4px 8px; border-radius: 10px; border: 1px solid var(--line); background: rgba(0,0,0,.25); color: var(--ink); font: 600 .95rem/1 var(--sans); }
 .ed-mnote { grid-column: 1 / -1; margin: 0; font-size: .7rem; line-height: 1.3; color: var(--muted); }
 .ed-panel.fixing .ed-meas { display: none; }
-.cp { position: fixed; inset: 0; z-index: 60; display: grid; grid-template-rows: auto auto auto auto minmax(0, 1fr) auto auto auto auto; gap: 8px; padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); background: rgb(var(--panel-rgb, 23, 20, 16)); color: var(--ink); }
+.cp { position: fixed; inset: 0; z-index: 60; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 8px; overflow: hidden; padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); background: rgb(var(--panel-rgb, 23, 20, 16)); color: var(--ink); }
 .cp[hidden] { display: none; }
-.cp-top { display: flex; align-items: center; gap: 12px; } .cp-top b { font: 500 1.1rem/1.2 var(--serif); }
-.cp-dims { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 10px; } .cp-dims .ed-mf { width: 118px; font-size: .78rem; color: var(--ink-2); }
-.cp-dims .ed-mf input { min-height: 44px; font: 600 1.15rem/1 var(--sans); color: var(--ink); background: rgba(255,255,255,.06); border-color: rgba(205,165,107,.45); }
-.cp-tag { font-style: normal; font-weight: 600; font-size: .66rem; padding: 1px 6px; border-radius: 99px; background: rgba(255,255,255,.08); color: var(--muted); } .cp-tag.ok { background: rgba(120,190,120,.18); color: #b8e0b0; }
+.cp button[disabled] { opacity: .35; }
+.cp-bar { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.cp-bar b { flex: 1; min-width: 0; font: 500 1.1rem/1.2 var(--serif); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cp-total { font: 700 1.02rem/1 var(--sans); color: var(--oak); white-space: nowrap; } .cp-total:empty { display: none; }
+.cp-ur { display: flex; gap: 6px; }
+.cp-main { display: grid; grid-template-columns: minmax(0, 1fr) clamp(300px, 30vw, 380px); gap: 12px; min-height: 0; }
+.cp-left { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 6px; min-height: 0; min-width: 0; }
 .cp-now { display: flex; align-items: center; gap: 10px; min-width: 0; } .cp-tool { flex: none; display: flex; align-items: center; gap: 6px; font-size: .8rem; color: var(--ink-2); } .cp-tool:empty { display: none; }
 .cp-tool img { width: 22px; height: 30px; object-fit: cover; border-radius: 4px; outline: 2px solid var(--oak); } .cp-tool b { color: var(--ink); }
-.cp-tools, .cp-sel { display: flex; flex-wrap: wrap; gap: 6px; } .cp-tools { margin-inline-start: auto; }
-.cp-tools button[disabled] { opacity: .35; }
-.cp-hint { margin: 0; font-size: .8rem; color: var(--ink-2); min-height: 1.2em; }
-.cp-stage { position: relative; min-height: 200px; border-radius: 14px; overflow: hidden; background: rgba(0,0,0,.35); }
-.cp { overflow: hidden; } .cp-stage { min-height: 140px; }
-.cp-palrow { display: flex; gap: 8px; align-items: center; min-width: 0; } .cp-palrow .cp-pal { flex: 1; min-width: 0; } .cp-qbtn { display: none; font-size: 1.1rem; }
-@media (max-width: 760px) {
-  .cp { gap: 6px; }
-  .cp-dims .ed-mf { width: 96px; } .cp-dims .ed-mf input { min-height: 38px; font-size: 1rem; }
-  .cp-tools { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; width: 100%; margin-inline-start: 0; } .cp-tools::-webkit-scrollbar { display: none; }
-  .cp-tools > * { flex: none; }
-  .cp-sel { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .cp-sel > * { flex: none; }
-  .cp-q { display: none; } .cp.q-on .cp-q { display: block; } .cp-qbtn { display: inline-flex; }
-  .cp-hint { font-size: .74rem; }
-}
+.cp-fillq { flex: none; min-height: 32px; padding: 5px 12px; font-size: .78rem; }
+.cp-hint { margin: 0; font-size: .8rem; color: var(--ink-2); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cp-stage { position: relative; min-height: 160px; border-radius: 14px; overflow: hidden; background: rgba(0,0,0,.35); }
+.cp-stage canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+.cp-stools { position: absolute; inset-inline-start: 8px; top: 8px; display: flex; gap: 6px; }
+.cp-stools .chip { background: rgba(16,14,11,.72); border-color: rgba(255,255,255,.25); padding: 8px 12px; }
+.cp-stools .chip[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 .cp-zoom { position: absolute; inset-inline-end: 8px; top: 8px; display: flex; gap: 6px; }
 .cp-zoom button { width: 40px; height: 40px; border-radius: 50%; border: 1px solid rgba(255,255,255,.25); background: rgba(16,14,11,.72); color: #fff; font: 700 1.1rem/1 var(--sans); cursor: pointer; }
-.cp-tools2 { margin-inline-start: 0; align-items: center; }
-.cp-tools2 .chip[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
-.cp-tools2 .chip[disabled] { opacity: .35; }
+.cp-sel { position: absolute; inset-inline: 8px; bottom: 8px; display: flex; align-items: center; gap: 6px; padding: 6px; border-radius: 14px; background: rgba(16,14,11,.86); border: 1px solid rgba(205,165,107,.45); overflow-x: auto; scrollbar-width: none; }
+.cp-sel[hidden] { display: none; } .cp-sel::-webkit-scrollbar { display: none; } .cp-sel > * { flex: none; }
+.cp-sel b { font-size: .82rem; color: var(--oak); margin-inline: 4px; }
+.cp-sum { display: flex; gap: 4px 12px; font-size: .82rem; overflow-x: auto; scrollbar-width: none; white-space: nowrap; min-height: 1.2em; } .cp-sum::-webkit-scrollbar { display: none; } .cp-sum small { color: var(--muted); } .cp-sum .cp-dim { color: var(--muted); }
+.cp-side { display: flex; flex-direction: column; min-height: 0; border: 1px solid var(--line); border-radius: 16px; background: rgba(255,255,255,.03); overflow: hidden; }
+.cp-tabs { display: flex; flex: none; border-bottom: 1px solid var(--line); }
+.cp-tabs button { flex: 1; min-height: 44px; padding: 8px 6px; background: none; border: 0; border-bottom: 2px solid transparent; color: var(--ink-2); font: 600 .86rem/1 var(--sans); cursor: pointer; }
+.cp-tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--oak); }
+.cp-tabs i { font-style: normal; font-size: .7rem; padding: 1px 6px; border-radius: 99px; background: rgba(205,165,107,.25); color: var(--oak); } .cp-tabs i:empty { display: none; }
+.cp-pane { flex: 1; min-height: 0; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+.cp-pane[hidden] { display: none; }
+.cp-q { flex: none; min-height: 40px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line); background: rgba(0,0,0,.25); color: var(--ink); font: inherit; }
+.cp-chips { flex: none; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; } .cp-chips::-webkit-scrollbar { display: none; } .cp-chips:empty { display: none; }
+.cp-chip { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: rgba(255,255,255,.04); color: var(--ink-2); font: 600 .78rem/1 var(--sans); cursor: pointer; white-space: nowrap; }
+.cp-qchip { display: none !important; }
+.cp-chip i { font-style: normal; font-weight: 500; color: var(--muted); }
+.cp-chip[aria-pressed="true"] { background: var(--oak); border-color: var(--oak); color: #1b1611; } .cp-chip[aria-pressed="true"] i { color: rgba(27,22,17,.7); }
+.cp-wfs .cp-chip { min-height: 30px; padding: 4px 10px; font-size: .74rem; }
+.cp-pal { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 8px; align-content: start; }
+.cp-side #cpCats { flex-wrap: wrap; overflow: visible; }   /* every group in view on a tablet / computer; widths stay on one sliding line */
+.cp-it { display: flex; flex-direction: column; align-items: stretch; gap: 2px; padding: 5px 5px 7px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255,255,255,.04); color: var(--ink); font: inherit; text-align: center; cursor: pointer; min-width: 0; }
+.cp-it[aria-pressed="true"] { border-color: var(--oak); background: rgba(205,165,107,.18); box-shadow: 0 0 0 1px var(--oak) inset; }
+.cp-it img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; margin-bottom: 3px; background: rgba(255,255,255,.06); }
+.cp-it b { font-size: .76rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .cp-it small { color: var(--muted); font-size: .68rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .cp-it .cp-pr { color: var(--oak); font-weight: 600; }
+.cp-none { margin: 0; color: var(--muted); font-size: .8rem; }
+.cp-dims { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 10px; } .cp-dims .ed-mf { width: 130px; font-size: .78rem; color: var(--ink-2); }
+.cp-dims .ed-mf input { min-height: 44px; font: 600 1.15rem/1 var(--sans); color: var(--ink); background: rgba(255,255,255,.06); border-color: rgba(205,165,107,.45); }
+.cp-tag { font-style: normal; font-weight: 600; font-size: .66rem; padding: 1px 6px; border-radius: 99px; background: rgba(255,255,255,.08); color: var(--muted); } .cp-tag.ok { background: rgba(120,190,120,.18); color: #b8e0b0; }
+.cp-acts, .cp-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .cp-addn { display: inline-flex; align-items: center; gap: 6px; font-size: .8rem; color: var(--ink-2); }
 .cp-addn input { width: 58px; min-height: 38px; padding: 4px 8px; border-radius: 10px; border: 1px solid var(--line); background: rgba(0,0,0,.25); color: var(--ink); font: 600 .95rem/1 var(--sans); }
-.cp-sel { align-items: center; } .cp-sel b { font-size: .82rem; color: var(--oak); margin-inline-end: 4px; }
-.cp-stage canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
-.cp-sum { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: .82rem; } .cp-sum small { color: var(--muted); } .cp-sum .cp-dim { color: var(--muted); }
-.cp-q { min-height: 38px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: rgba(0,0,0,.25); color: var(--ink); font: inherit; }
-.cp-pal { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
-.cp-it { flex: none; display: flex; align-items: center; gap: 8px; padding: 5px 10px 5px 5px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255,255,255,.04); color: var(--ink); font: inherit; cursor: pointer; }
-.cp-it[aria-pressed="true"] { border-color: var(--oak); background: rgba(205,165,107,.18); }
-.cp-it img { width: 34px; height: 42px; object-fit: cover; border-radius: 6px; } .cp-it b { display: block; font-size: .78rem; } .cp-it small { color: var(--muted); font-size: .7rem; white-space: nowrap; }
-.cp-none { margin: 0; color: var(--muted); font-size: .8rem; }
+.cp-note { margin: 0; font-size: .74rem; line-height: 1.4; color: var(--muted); }
+.cp-alpha { display: grid; gap: 4px; font-size: .78rem; color: var(--ink-2); } .cp-alpha input { width: 100%; accent-color: var(--oak); }
+.cp-lays { display: grid; gap: 6px; }
+.cp-lay { display: flex; align-items: center; gap: 6px; padding: 6px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255,255,255,.03); }
+.cp-lay.on { border-color: var(--oak); background: rgba(205,165,107,.12); } .cp-lay.off .cp-lname { opacity: .5; text-decoration: line-through; }
+.cp-lpick { flex: none; width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--ink-2); background: none; cursor: pointer; } .cp-lpick[aria-pressed="true"] { border-color: var(--oak); background: radial-gradient(var(--oak) 45%, transparent 50%); }
+.cp-lname { flex: 1; min-width: 0; width: 0; min-height: 34px; padding: 4px 8px; border-radius: 8px; border: 1px solid transparent; background: transparent; color: var(--ink); font: 600 .84rem/1 var(--sans); } .cp-lname:focus { border-color: var(--line); background: rgba(0,0,0,.25); }
+.cp-lnum { flex: none; font-size: .72rem; color: var(--muted); min-width: 1.6em; text-align: center; }
+.cp-lb { flex: none; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 8px; border: 1px solid var(--line); background: none; color: var(--ink-2); font: 700 .9rem/1 var(--sans); cursor: pointer; }
+.cp-lb svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+.cp-lb[data-lay="on"][aria-pressed="false"] { color: var(--muted); opacity: .55; } .cp-lb[data-lay="lock"][aria-pressed="true"] { color: var(--oak); border-color: var(--oak); }
+@media (max-width: 860px), (orientation: portrait) and (max-width: 1100px) {
+  .cp { gap: 6px; }
+  .cp-main { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 44%); gap: 8px; }
+  .cp.cp-min .cp-main { grid-template-rows: minmax(0, 1fr) auto; } .cp.cp-min .cp-pane { display: none; }
+  .cp-pal { grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 6px; }
+  .cp-side #cpCats { flex-wrap: nowrap; overflow-x: auto; }
+  .cp-q { display: none; min-height: 36px; } .cp.q-on .cp-q { display: block; } .cp-qchip { display: inline-flex !important; font-size: 1rem; }   /* phone: search behind a chip, more room for the models */
+  .cp-it .cp-pr { display: none; } .cp-it { padding: 4px 4px 6px; } .cp-it b { font-size: .72rem; }
+  .cp-it img { aspect-ratio: 1; }
+  .cp-bar b { font-size: 1rem; }
+  .cp-hint { font-size: .74rem; }
+  .cp-pane { padding: 8px; gap: 6px; }
+}
+@media (max-width: 520px) {
+  .cp-lay { gap: 3px; padding: 4px; } .cp-lb { width: 27px; height: 30px; } .cp-lb svg { width: 15px; height: 15px; } .cp-lname { padding: 4px; font-size: .8rem; } .cp-lnum { min-width: 1.2em; }
+}
+@media (max-width: 420px) {
+  .cp-bar .pill { padding-inline: 12px; font-size: .8rem; }
+  .cp-ur .chip { padding: 8px 10px; }
+  .cp-dims .ed-mf { width: 110px; }
+}
 .ed-fixbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font: 600 .84rem/1 var(--sans); color: var(--ink-2); }
 .ed-fixbar b { min-width: 4.2em; text-align: center; color: var(--ink); font: 600 .95rem/1 var(--sans); }
 .ed-fixbar .go { margin-inline-start: auto; }
@@ -254,7 +301,8 @@ html.ed-on .story, html.ed-on .top, html.ed-on .dock, html.ed-on #labels, html.e
 .toast { position: absolute; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 72px); transform: translateX(-50%); padding: 9px 16px; border-radius: 999px; background: rgba(var(--bg-rgb), .8); border: 1px solid var(--line); font: 600 .86rem/1.2 var(--sans); pointer-events: none; opacity: 0; transition: opacity .35s; white-space: nowrap; }
 .toast.on { opacity: 1; }
 @media (min-width: 900px) {
-  .ed-panel { inset-inline-start: auto; inset-inline-end: 20px; bottom: 20px; width: 390px; border: 1px solid var(--line); border-radius: 20px; background: rgba(var(--panel-rgb), .9); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); padding: 18px 18px 16px; }
+  .ed-panel { inset-inline-start: auto; inset-inline-end: 20px; bottom: 20px; width: 390px; max-height: calc(100% - 92px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; border: 1px solid var(--line); border-radius: 20px; background: rgba(var(--panel-rgb), .9); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); padding: 18px 18px 16px; }
+  .ed-sum { position: sticky; bottom: -16px; z-index: 2; margin: 0 -18px -16px; padding: 12px 18px 16px; background: rgb(var(--panel-rgb)); border-radius: 0 0 20px 20px; }   /* the total and the WhatsApp button stay in view when the panel scrolls */
   .ed-row { flex-wrap: wrap; overflow: visible; }
 }
 
@@ -417,16 +465,20 @@ html.ed-on .story, html.ed-on .top, html.ed-on .dock, html.ed-on #labels, html.e
   <div class="ed-busy" id="edBusy" hidden><div class="ed-busy-in"><b id="edBusyT"></b><div class="meter"><i id="edBusyBar"></i></div><small>{{edPrivacy}}</small></div></div>
   <div class="ed-split" id="edSplit" hidden aria-hidden="true"><i></i><b class="ed-split-a">{{teaserAfter}}</b><b class="ed-split-b">{{teaserBefore}}</b></div>
   <div class="cp" id="cp" hidden role="dialog" aria-modal="true" aria-labelledby="cpTitle">
-<div class="cp-top"><button class="pill" type="button" id="cpBack">{{cpBack}}</button><b id="cpTitle"></b></div>
-<div class="cp-dims"><label class="ed-mf"><span>{{cpW}} <i class="cp-tag" id="cpWT"></i></span><span class="ed-mi"><input type="number" id="cpW" min="0.3" max="40" step="0.01" inputmode="decimal" dir="ltr"> m</span></label><label class="ed-mf"><span>{{cpH}} <i class="cp-tag" id="cpHT"></i></span><span class="ed-mi"><input type="number" id="cpH" min="1.8" max="8" step="0.01" inputmode="decimal" dir="ltr"> m</span></label>
-<div class="cp-tools"><button class="chip plain" type="button" data-cp="undo" id="cpUndo" aria-label="{{cpUndo}}">↶</button><button class="chip plain" type="button" data-cp="redo" id="cpRedo" aria-label="{{cpRedo}}">↷</button><button class="chip plain" type="button" data-cp="fill" id="cpFill">{{cpFill}}</button><button class="chip plain" type="button" data-cp="repeat" id="cpRepeat">{{cpRepeat}}</button><button class="chip plain" type="button" data-cp="clear" id="cpClear">{{cpClear}}</button></div></div>
-<div class="cp-tools cp-tools2" id="cpTools2"><button class="chip plain" type="button" data-cp="selmode" id="cpSelMode" aria-pressed="false">{{cpSelMode}}</button><button class="chip plain" type="button" data-cp="all" id="cpAll">{{cpAll}}</button><span class="cp-addn"><label><span>{{cpAddL}}</span> <input type="number" id="cpN" min="1" max="200" value="4" inputmode="numeric" dir="ltr" aria-label="{{cpAddL}}"></label><button class="chip plain" type="button" data-cp="addn" id="cpAddN">{{cpAddBtn}}</button></span></div>
-<div class="cp-now"><span class="cp-tool" id="cpTool"></span><p class="cp-hint" id="cpHint" aria-live="polite"></p></div>
-<div class="cp-stage"><canvas id="cpCv"></canvas><div class="cp-zoom"><button type="button" data-cp="zout" aria-label="{{edZoomOut}}">−</button><button type="button" data-cp="zfit" aria-label="{{cpFit}}">⤢</button><button type="button" data-cp="zin" aria-label="{{edZoomIn}}">+</button></div></div>
-<div class="cp-sel" id="cpSel" hidden><b id="cpSelN"></b><button class="chip plain" type="button" data-cp="left10" aria-label="−10 cm">◀◀</button><button class="chip plain" type="button" data-cp="left" aria-label="−1 cm">◀</button><button class="chip plain" type="button" data-cp="right" aria-label="+1 cm">▶</button><button class="chip plain" type="button" data-cp="right10" aria-label="+10 cm">▶▶</button><button class="chip plain" type="button" data-cp="dup">{{cpDup}}</button><button class="chip plain" type="button" data-cp="x4">{{cpX4}}</button><button class="chip plain" type="button" data-cp="rot">{{cpRot}}</button><button class="chip plain" type="button" data-cp="del">{{cpDel}}</button><button class="chip plain" type="button" data-cp="none" aria-label="{{cpNone2}}">✕</button></div>
+<div class="cp-bar"><button class="pill" type="button" id="cpBack">{{cpBack}}</button><b id="cpTitle"></b><span class="cp-total" id="cpTotal" aria-live="polite"></span><span class="cp-ur"><button class="chip plain" type="button" data-cp="undo" id="cpUndo" aria-label="{{cpUndo}}">↶</button><button class="chip plain" type="button" data-cp="redo" id="cpRedo" aria-label="{{cpRedo}}">↷</button></span></div>
+<div class="cp-main">
+<div class="cp-left">
+<div class="cp-now"><span class="cp-tool" id="cpTool"></span><button class="chip plain cp-fillq" type="button" data-cp="fill">{{cpFill}}</button><p class="cp-hint" id="cpHint" aria-live="polite"></p></div>
+<div class="cp-stage"><canvas id="cpCv"></canvas><div class="cp-stools"><button class="chip plain" type="button" data-cp="selmode" id="cpSelMode" aria-pressed="false">{{cpSelMode}}</button><button class="chip plain" type="button" data-cp="all" id="cpAll">{{cpAll}}</button></div><div class="cp-zoom"><button type="button" data-cp="zout" aria-label="{{edZoomOut}}">−</button><button type="button" data-cp="zfit" aria-label="{{cpFit}}">⤢</button><button type="button" data-cp="zin" aria-label="{{edZoomIn}}">+</button></div><div class="cp-sel" id="cpSel" hidden><b id="cpSelN"></b><button class="chip plain" type="button" data-cp="left10" aria-label="−10 cm">◀◀</button><button class="chip plain" type="button" data-cp="left" aria-label="−1 cm">◀</button><button class="chip plain" type="button" data-cp="right" aria-label="+1 cm">▶</button><button class="chip plain" type="button" data-cp="right10" aria-label="+10 cm">▶▶</button><button class="chip plain" type="button" data-cp="dup">{{cpDup}}</button><button class="chip plain" type="button" data-cp="x4">{{cpX4}}</button><button class="chip plain" type="button" data-cp="center">{{cpCenter}}</button><button class="chip plain" type="button" data-cp="take">{{cpTake}}</button><button class="chip plain" type="button" data-cp="rot">{{cpRot}}</button><button class="chip plain" type="button" data-cp="del">{{cpDel}}</button><button class="chip plain" type="button" data-cp="none" aria-label="{{cpNone2}}">✕</button></div></div>
 <div class="cp-sum" id="cpSum" aria-live="polite"></div>
-<input class="cp-q" type="search" id="cpQ" placeholder="{{cpSearch}}" autocomplete="off">
-<div class="cp-palrow"><button class="chip plain cp-qbtn" type="button" data-cp="q" aria-label="{{cpSearch}}">⌕</button><div class="cp-pal" id="cpPal"></div></div>
+</div>
+<div class="cp-side">
+<div class="cp-tabs" role="tablist"><button type="button" role="tab" data-cp-tab="models" aria-selected="true">{{cpTabModels}}</button><button type="button" role="tab" data-cp-tab="layers" aria-selected="false">{{cpTabLayers}} <i id="cpLayN"></i></button><button type="button" role="tab" data-cp-tab="wall" aria-selected="false">{{cpTabWall}}</button></div>
+<div class="cp-pane" data-pane="models"><input class="cp-q" type="search" id="cpQ" placeholder="{{cpSearch}}" autocomplete="off"><div class="cp-chips" id="cpCats"></div><div class="cp-chips cp-wfs" id="cpWidths"></div><div class="cp-pal" id="cpPal"></div></div>
+<div class="cp-pane" data-pane="layers" hidden><label class="cp-alpha"><span>{{cpAlpha}}</span><input type="range" id="cpAlpha" min="20" max="100" value="100"></label><div class="cp-lays" id="cpLays"></div><div class="cp-row"><button class="chip plain" type="button" data-cp="laynew">{{cpLayNew}}</button><button class="chip plain" type="button" data-cp="laydup">{{cpLayDup}}</button></div><p class="cp-note">{{cpLayNote}}</p></div>
+<div class="cp-pane" data-pane="wall" hidden><div class="cp-dims"><label class="ed-mf"><span>{{cpW}} <i class="cp-tag" id="cpWT"></i></span><span class="ed-mi"><input type="number" id="cpW" min="0.3" max="40" step="0.01" inputmode="decimal" dir="ltr"> m</span></label><label class="ed-mf"><span>{{cpH}} <i class="cp-tag" id="cpHT"></i></span><span class="ed-mi"><input type="number" id="cpH" min="1.8" max="8" step="0.01" inputmode="decimal" dir="ltr"> m</span></label></div><div class="cp-acts"><button class="chip plain" type="button" data-cp="fill" id="cpFill">{{cpFill}}</button><button class="chip plain" type="button" data-cp="repeat" id="cpRepeat">{{cpRepeat}}</button><span class="cp-addn"><label><span>{{cpAddL}}</span> <input type="number" id="cpN" min="1" max="200" value="4" inputmode="numeric" dir="ltr" aria-label="{{cpAddL}}"></label><button class="chip plain" type="button" data-cp="addn" id="cpAddN">{{cpAddBtn}}</button></span><button class="chip plain" type="button" data-cp="clear" id="cpClear">{{cpClear}}</button></div><p class="cp-note">{{cpWallNote}}</p></div>
+</div>
+</div>
 </div>
 <div class="toast" id="edToast" role="status"></div>
   <div class="ed-panel" id="edPanel">
