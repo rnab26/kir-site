@@ -174,7 +174,7 @@ html.ed-on .story, html.ed-on .top, html.ed-on .dock, html.ed-on #labels, html.e
 .ed-mf input, .ed-mf select { width: 100%; min-width: 0; min-height: 38px; padding: 4px 8px; border-radius: 10px; border: 1px solid var(--line); background: rgba(0,0,0,.25); color: var(--ink); font: 600 .95rem/1 var(--sans); }
 .ed-mnote { grid-column: 1 / -1; margin: 0; font-size: .7rem; line-height: 1.3; color: var(--muted); }
 .ed-panel.fixing .ed-meas { display: none; }
-.cp { position: fixed; inset: 0; z-index: 60; display: grid; grid-template-rows: auto auto auto minmax(0, 1fr) auto auto auto auto; gap: 8px; padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); background: rgb(var(--panel-rgb, 23, 20, 16)); color: var(--ink); }
+.cp { position: fixed; inset: 0; z-index: 60; display: grid; grid-template-rows: auto auto auto auto minmax(0, 1fr) auto auto auto auto; gap: 8px; padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); background: rgb(var(--panel-rgb, 23, 20, 16)); color: var(--ink); }
 .cp[hidden] { display: none; }
 .cp-top { display: flex; align-items: center; gap: 12px; } .cp-top b { font: 500 1.1rem/1.2 var(--serif); }
 .cp-dims { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 10px; } .cp-dims .ed-mf { width: 118px; font-size: .78rem; color: var(--ink-2); }
@@ -185,7 +185,26 @@ html.ed-on .story, html.ed-on .top, html.ed-on .dock, html.ed-on #labels, html.e
 .cp-tools, .cp-sel { display: flex; flex-wrap: wrap; gap: 6px; } .cp-tools { margin-inline-start: auto; }
 .cp-tools button[disabled] { opacity: .35; }
 .cp-hint { margin: 0; font-size: .8rem; color: var(--ink-2); min-height: 1.2em; }
-.cp-stage { min-height: 160px; border-radius: 14px; overflow: hidden; background: rgba(0,0,0,.25); }
+.cp-stage { position: relative; min-height: 200px; border-radius: 14px; overflow: hidden; background: rgba(0,0,0,.35); }
+.cp { overflow: hidden; } .cp-stage { min-height: 140px; }
+.cp-palrow { display: flex; gap: 8px; align-items: center; min-width: 0; } .cp-palrow .cp-pal { flex: 1; min-width: 0; } .cp-qbtn { display: none; font-size: 1.1rem; }
+@media (max-width: 760px) {
+  .cp { gap: 6px; }
+  .cp-dims .ed-mf { width: 96px; } .cp-dims .ed-mf input { min-height: 38px; font-size: 1rem; }
+  .cp-tools { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; width: 100%; margin-inline-start: 0; } .cp-tools::-webkit-scrollbar { display: none; }
+  .cp-tools > * { flex: none; }
+  .cp-sel { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .cp-sel > * { flex: none; }
+  .cp-q { display: none; } .cp.q-on .cp-q { display: block; } .cp-qbtn { display: inline-flex; }
+  .cp-hint { font-size: .74rem; }
+}
+.cp-zoom { position: absolute; inset-inline-end: 8px; top: 8px; display: flex; gap: 6px; }
+.cp-zoom button { width: 40px; height: 40px; border-radius: 50%; border: 1px solid rgba(255,255,255,.25); background: rgba(16,14,11,.72); color: #fff; font: 700 1.1rem/1 var(--sans); cursor: pointer; }
+.cp-tools2 { margin-inline-start: 0; align-items: center; }
+.cp-tools2 .chip[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.cp-tools2 .chip[disabled] { opacity: .35; }
+.cp-addn { display: inline-flex; align-items: center; gap: 6px; font-size: .8rem; color: var(--ink-2); }
+.cp-addn input { width: 58px; min-height: 38px; padding: 4px 8px; border-radius: 10px; border: 1px solid var(--line); background: rgba(0,0,0,.25); color: var(--ink); font: 600 .95rem/1 var(--sans); }
+.cp-sel { align-items: center; } .cp-sel b { font-size: .82rem; color: var(--oak); margin-inline-end: 4px; }
 .cp-stage canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
 .cp-sum { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: .82rem; } .cp-sum small { color: var(--muted); } .cp-sum .cp-dim { color: var(--muted); }
 .cp-q { min-height: 38px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: rgba(0,0,0,.25); color: var(--ink); font: inherit; }
@@ -401,12 +420,13 @@ html.ed-on .story, html.ed-on .top, html.ed-on .dock, html.ed-on #labels, html.e
 <div class="cp-top"><button class="pill" type="button" id="cpBack">{{cpBack}}</button><b id="cpTitle"></b></div>
 <div class="cp-dims"><label class="ed-mf"><span>{{cpW}} <i class="cp-tag" id="cpWT"></i></span><span class="ed-mi"><input type="number" id="cpW" min="0.3" max="40" step="0.01" inputmode="decimal" dir="ltr"> m</span></label><label class="ed-mf"><span>{{cpH}} <i class="cp-tag" id="cpHT"></i></span><span class="ed-mi"><input type="number" id="cpH" min="1.8" max="8" step="0.01" inputmode="decimal" dir="ltr"> m</span></label>
 <div class="cp-tools"><button class="chip plain" type="button" data-cp="undo" id="cpUndo" aria-label="{{cpUndo}}">↶</button><button class="chip plain" type="button" data-cp="redo" id="cpRedo" aria-label="{{cpRedo}}">↷</button><button class="chip plain" type="button" data-cp="fill" id="cpFill">{{cpFill}}</button><button class="chip plain" type="button" data-cp="repeat" id="cpRepeat">{{cpRepeat}}</button><button class="chip plain" type="button" data-cp="clear" id="cpClear">{{cpClear}}</button></div></div>
+<div class="cp-tools cp-tools2" id="cpTools2"><button class="chip plain" type="button" data-cp="selmode" id="cpSelMode" aria-pressed="false">{{cpSelMode}}</button><button class="chip plain" type="button" data-cp="all" id="cpAll">{{cpAll}}</button><span class="cp-addn"><label><span>{{cpAddL}}</span> <input type="number" id="cpN" min="1" max="200" value="4" inputmode="numeric" dir="ltr" aria-label="{{cpAddL}}"></label><button class="chip plain" type="button" data-cp="addn" id="cpAddN">{{cpAddBtn}}</button></span></div>
 <div class="cp-now"><span class="cp-tool" id="cpTool"></span><p class="cp-hint" id="cpHint" aria-live="polite"></p></div>
-<div class="cp-stage"><canvas id="cpCv"></canvas></div>
-<div class="cp-sel" id="cpSel" hidden><button class="chip plain" type="button" data-cp="left" aria-label="−1 cm">◀</button><button class="chip plain" type="button" data-cp="right" aria-label="+1 cm">▶</button><button class="chip plain" type="button" data-cp="dup">{{cpDup}}</button><button class="chip plain" type="button" data-cp="x4">{{cpX4}}</button><button class="chip plain" type="button" data-cp="rot">{{cpRot}}</button><button class="chip plain" type="button" data-cp="del">{{cpDel}}</button></div>
+<div class="cp-stage"><canvas id="cpCv"></canvas><div class="cp-zoom"><button type="button" data-cp="zout" aria-label="{{edZoomOut}}">−</button><button type="button" data-cp="zfit" aria-label="{{cpFit}}">⤢</button><button type="button" data-cp="zin" aria-label="{{edZoomIn}}">+</button></div></div>
+<div class="cp-sel" id="cpSel" hidden><b id="cpSelN"></b><button class="chip plain" type="button" data-cp="left10" aria-label="−10 cm">◀◀</button><button class="chip plain" type="button" data-cp="left" aria-label="−1 cm">◀</button><button class="chip plain" type="button" data-cp="right" aria-label="+1 cm">▶</button><button class="chip plain" type="button" data-cp="right10" aria-label="+10 cm">▶▶</button><button class="chip plain" type="button" data-cp="dup">{{cpDup}}</button><button class="chip plain" type="button" data-cp="x4">{{cpX4}}</button><button class="chip plain" type="button" data-cp="rot">{{cpRot}}</button><button class="chip plain" type="button" data-cp="del">{{cpDel}}</button><button class="chip plain" type="button" data-cp="none" aria-label="{{cpNone2}}">✕</button></div>
 <div class="cp-sum" id="cpSum" aria-live="polite"></div>
 <input class="cp-q" type="search" id="cpQ" placeholder="{{cpSearch}}" autocomplete="off">
-<div class="cp-pal" id="cpPal"></div>
+<div class="cp-palrow"><button class="chip plain cp-qbtn" type="button" data-cp="q" aria-label="{{cpSearch}}">⌕</button><div class="cp-pal" id="cpPal"></div></div>
 </div>
 <div class="toast" id="edToast" role="status"></div>
   <div class="ed-panel" id="edPanel">
