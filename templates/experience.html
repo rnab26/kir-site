@@ -166,6 +166,9 @@ html.ed-on .story, html.ed-on .top, html.ed-on .dock, html.ed-on #labels, html.e
 .ed-sum b { display: block; font: 500 1.45rem/1.1 var(--serif); padding-top: 8px; }
 .ed-sum small { display: block; color: var(--muted); font-size: .78rem; }
 .ed-sum .btn { min-height: 46px; padding: 0 18px; font-size: .92rem; flex: none; }
+.ed-sumb { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.ed-cart { border: 1px solid var(--line); background: transparent; color: var(--ink); cursor: pointer; } .ed-cart[disabled] { opacity: .4; cursor: default; }
+@media (max-width: 420px) { .ed-sum .btn { padding: 0 12px; font-size: .84rem; min-height: 42px; } }
 .ed-panel.fixing .ed-label, .ed-panel.fixing .ed-row, .ed-panel.fixing .ed-sum { display: none; }
 .ed-acts { display: flex; flex-wrap: wrap; gap: 6px; } .ed-acts:not(:has(button:not([hidden]))) { display: none; } .ed-main { background: var(--oak); color: #1b1611; border-color: var(--oak); font-weight: 700; }
 .ed-head { display: flex; align-items: center; justify-content: space-between; gap: 8px 10px; flex-wrap: wrap; } .ed-head .ed-hint { flex: 1 1 100%; min-width: 0; }   /* the hint on its own line, the wall tools under it (phones) */
@@ -472,7 +475,7 @@ html.ed-on .story, html.ed-on .top, html.ed-on .dock, html.ed-on #labels, html.e
   <div class="ed-busy" id="edBusy" hidden><div class="ed-busy-in"><b id="edBusyT"></b><div class="meter"><i id="edBusyBar"></i></div><small>{{edPrivacy}}</small></div></div>
   <div class="ed-split" id="edSplit" hidden aria-hidden="true"><i></i><b class="ed-split-a">{{teaserAfter}}</b><b class="ed-split-b">{{teaserBefore}}</b></div>
   <div class="cp" id="cp" hidden role="dialog" aria-modal="true" aria-labelledby="cpTitle">
-<div class="cp-bar"><button class="pill" type="button" id="cpBack">{{cpBack}}</button><b id="cpTitle"></b><span class="cp-total" id="cpTotal" aria-live="polite"></span><span class="cp-ur"><button class="chip plain" type="button" data-cp="plan" aria-label="{{cpPlan}}" title="{{cpPlan}}">⤓</button><button class="chip plain" type="button" data-cp="undo" id="cpUndo" aria-label="{{cpUndo}}">↶</button><button class="chip plain" type="button" data-cp="redo" id="cpRedo" aria-label="{{cpRedo}}">↷</button></span></div>
+<div class="cp-bar"><button class="pill" type="button" id="cpBack">{{cpBack}}</button><b id="cpTitle"></b><span class="cp-total" id="cpTotal" aria-live="polite"></span><span class="cp-ur"><button class="chip plain" type="button" data-cp="cart" aria-label="{{edCart}}" title="{{edCart}}">🛒</button><button class="chip plain" type="button" data-cp="plan" aria-label="{{cpPlan}}" title="{{cpPlan}}">⤓</button><button class="chip plain" type="button" data-cp="undo" id="cpUndo" aria-label="{{cpUndo}}">↶</button><button class="chip plain" type="button" data-cp="redo" id="cpRedo" aria-label="{{cpRedo}}">↷</button></span></div>
 <div class="cp-main">
 <div class="cp-left">
 <div class="cp-now"><span class="cp-tool" id="cpTool"></span><button class="chip plain cp-fillq" type="button" data-cp="fill">{{cpFill}}</button><p class="cp-hint" id="cpHint" aria-live="polite"></p></div>
@@ -503,7 +506,7 @@ html.ed-on .story, html.ed-on .top, html.ed-on .dock, html.ed-on #labels, html.e
     <div class="ed-label">{{edMatsL}}</div>
     <div class="ed-row" id="edMats"></div>
     <div class="ed-row ed-tools" id="edTools"></div>
-    <div class="ed-sum"><div><b id="edTotal"></b><small id="edMeta"></small></div><a class="btn btn-main" id="edWa" href="https://wa.me/{{waNum}}" target="_blank" rel="noopener">{{edSend}}</a></div>
+    <div class="ed-sum"><div><b id="edTotal"></b><small id="edMeta"></small></div><span class="ed-sumb"><button class="btn ed-cart" type="button" id="edCart">{{edCart}}</button><a class="btn btn-main" id="edWa" href="https://wa.me/{{waNum}}" target="_blank" rel="noopener">{{edSend}}</a></span></div>
   </div>
 </div>
 

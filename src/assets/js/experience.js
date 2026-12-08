@@ -863,6 +863,7 @@ function edUI() {
   const msg = [T.edMsg, ...lines, lines.length ? fill(T.edMsgWaste, { p: wasteOf() }) + (exact ? '' : ' · ' + T.edMsgEst) : '', total ? fill(T.edMsgTotal, { t: fmt(total) + ' ₪' }) : ''].filter(Boolean).join('\n');
   if (lines.length) $('#edMeta').textContent += ' · ' + (exact ? T.edExactS : T.edEstS);
   $('#edWa').href = 'https://wa.me/' + E.wa + '?text=' + encodeURIComponent(msg);
+  edCartUI();
   ED.msg = msg;
   // presentation tools: before / after line, light mood, share the picture
   // the light of the picture is one choice of three (one group), the other tools are actions with an icon
@@ -1584,6 +1585,38 @@ const num = (v) => { const x = parseFloat(String(v).replace(',', '.')); return i
   measWaste.addEventListener('change', () => { if (ED.room) { ED.room.waste = +measWaste.value; edUI(); } });
   }
 }
+// the room as a cart (Raphael 8/12/2026: "remplir directement un panier avec tout ca"): every model laid, with the quantity the
+// quote shows (composed walls: plates to order; plain walls: pieces with the cutting margin). The cart (kir-list-v1, slug ->
+// quantity, shared with the shop pages) takes these quantities; then the cart page turns it into a quote request.
+function roomCart() {
+  const r = ED.room, out = new Map(); if (!r) return out;
+  const add = (it, q) => { if (!it || !it.s || !(q > 0)) return; const e = out.get(it.s) || { it, q: 0 }; e.q += q; out.set(it.s, e); };
+  for (const wl of r.walls) {
+    if (wl.compOn && wl.comp && wl.comp.length) { for (const c of compCount(wl)) add(c.it, c.plates); }
+    else if (wl.item) add(wl.item, piecesOf(wl, wl.item));
+  }
+  return out;
+}
+const cartUrl = () => new URL('../cart/', location.href).href;
+function edToCart() {
+  const lines = roomCart(); if (!lines.size) { toast(T.edCartNone); return; }
+  let cart = {}; try { cart = JSON.parse(localStorage.getItem('kir-list-v1')) || {}; } catch (e) { cart = {}; }
+  for (const [slug, e] of lines) cart[slug] = e.q;   // the room's quantity replaces the old one: a second tap never doubles it
+  try { localStorage.setItem('kir-list-v1', JSON.stringify(cart)); } catch (e) { toast(T.error); return; }
+  ED.inCart = JSON.stringify([...lines].map(([k, e]) => [k, e.q]));
+  toast(fill(T.edCartDone, { n: fmt(lines.size) })); tap(0.5); edCartUI();
+}
+function edCartUI() {   // the button turns into "see the cart" while the cart holds exactly this room
+  const b = $('#edCart'); if (!b) return;
+  const lines = roomCart(), now = JSON.stringify([...lines].map(([k, e]) => [k, e.q])), done = ED.inCart === now && lines.size > 0;
+  b.textContent = done ? T.edCartSee : T.edCart; b.dataset.go = done ? '1' : '';
+  b.disabled = !lines.size;
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('#edCart, [data-cp="cart"]'); if (!b) return;
+  if (b.id === 'edCart' && b.dataset.go) { location.href = cartUrl(); return; }
+  edToCart();
+});
 let toastT = 0;
 function toast(s) { const el = $('#edToast'); el.textContent = s; el.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 1800); }
 // view: the photo covers the stage (the screen above the panel on a phone, beside it on a wide screen); drag pans it
