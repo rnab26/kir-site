@@ -77,6 +77,12 @@ Segment Anything (SlimSAM), les bords plafond / sol / angles sont des droites ex
 cadres et écrans deviennent des rectangles en perspective calés sur le bord du cadre. Les pièces préparées se refont avec l'outil
 d'export (SegFormer b5 + SAM), puis copie de `mask.png`, `light.png`, `thumb.jpg`, `room.json` dans `rooms/<id>/` (garder la clé
 `floor` existante de `room.json`).
+Depuis le 8/12/2026 les bords sont aussi recalés sur la couleur locale mur / objet (`snapEdges` dans `experience-detect.js`,
+`data/experience.json > detect` : `snap: false` pour l'éteindre). Banc sur 8 pièces : bords sur un vrai contour 59-86 % → 64-90 %.
+Retouche (« Affiner le détourage ») : en plus des pinceaux, « Toucher un objet » le détoure d'un toucher (Segment Anything,
+~10 Mo téléchargés une fois sur les pièces de la galerie, déjà prêt sur la photo du visiteur) ; ↶ annule.
+Composeur : « Répéter le motif » répète les plaques posées (ex. 120 + 40 + 20) jusqu'au bout du mur ; les quantités sont les
+plaques à commander par modèle, chutes de longueur réutilisées pour une plaque plus courte du même modèle (3 mm par trait de scie).
 
 **Mode démo (fonctions cachées du site public)** : ouvrir une page du studio avec `?demo=1` (ex. `experience/?demo=1#walls`)
 active le mode démo **sur cet appareil** (mémorisé dans le navigateur, `localStorage['hipui-demo']`) ; `?demo=0` le retire. Une

@@ -601,7 +601,7 @@ function photoRoom(img, r) {
   const names = wallNames(r.walls.length);
   return makeRoom({
     id: 'mine', photo, mask: dataTex(r.mask, r.MW, r.MH, false), clean: dataTex(r.light, r.AW, r.AH, true), ref: new THREE.Vector3(...r.ref), W: r.W, H: r.H, fpx: r.fpx,
-    mk: maskSmall({ data: r.mask, width: r.MW, height: r.MH }), thumb: cv.toDataURL('image/jpeg', 0.6),
+    mk: maskSmall({ data: r.mask, width: r.MW, height: r.MH }), thumb: cv.toDataURL('image/jpeg', 0.6), src: img,
     walls: r.walls.map((w, i) => ({ name: names[i], w: w.w, h: w.h, q: w.q })),
     floor: r.floor && feat('floor') ? { q: r.floor.q, w: r.floor.w, d: r.floor.d, mask: dataTex(r.floorMask, r.MW, r.MH, false), clean: dataTex(r.floorLight, r.AW, r.AH, true), ref: new THREE.Vector3(...r.floorRef), mk: maskSmall({ data: r.floorMask, width: r.MW, height: r.MH }) } : null
   });
@@ -811,7 +811,7 @@ function edUI() {
   const one = ED.sel.size === 1 && !onFloor ? r.walls[[...ED.sel][0]] : null;
   const od = one ? dimsOf(one) : null;
   const dims = one ? ' · ' + fill(T.edDims, { w: fmt(od.w, od.exact || one.mw ? 2 : 1), h: fmt(od.h, 2) }) : onFloor ? ' · ' + fill(T.edFloorDims, { w: fmt(fl.w, 1), d: fmt(fl.d, 1) }) : '';
-  hint.textContent = ED.cut >= 0 ? T.edCutHint : ED.fix >= 0 ? T.edFixHint + dims : onFloor ? fill(T.edFloorPick, { w: T.edFloor }) + dims : ED.sel.size ? fill(T.edPick, { w: [...ED.sel].sort().map((i) => r.walls[i].name).join(', ') }) + dims : T.edHint;
+  hint.textContent = ED.cut >= 0 ? (RT.mode === 'tap' ? T.edTapHint : T.edCutHint) : ED.fix >= 0 ? T.edFixHint + dims : onFloor ? fill(T.edFloorPick, { w: T.edFloor }) + dims : ED.sel.size ? fill(T.edPick, { w: [...ED.sel].sort().map((i) => r.walls[i].name).join(', ') }) + dims : T.edHint;
   const busyMode = ED.fix >= 0 || ED.cut >= 0;
   $('#edFixBtn').hidden = !one || busyMode;
   $('#edCompBtn').hidden = !one || busyMode;
@@ -829,9 +829,9 @@ function edUI() {
       const d = dimsOf(wl); area += d.w * d.h; if (!d.exact) exact = false;
       for (const c of compCount(wl)) {
         const u = c.it.k === 'slats' ? T.unitsSlat : T.units;
-        pieces += c.n; if (c.it.k !== 'slats') slatsOnly = false;
-        if (c.it.p != null) total += c.n * c.it.p; else req = true;
-        lines.push(fill(T.edLine, { w: wl.name, n: c.it.n, r: c.it.r, q: fmt(c.n), u }) + (c.cut ? ' · ' + fill(T.cpCut, { c: fmt(c.cut) }) : '') + ' · ' + fill(T.edDims, { w: fmt(d.w, 2), h: fmt(d.h, 2) }) + ' (' + (d.exact ? T.edExactS : T.edEstS) + ')');
+        pieces += c.plates; if (c.it.k !== 'slats') slatsOnly = false;
+        if (c.it.p != null) total += c.plates * c.it.p; else req = true;
+        lines.push(fill(T.edLine, { w: wl.name, n: c.it.n, r: c.it.r, q: fmt(c.plates), u }) + ' · ' + fmt(c.it.w, 0) + ' cm' + (c.plates < c.n ? ' · ' + fill(T.cpReuse, { n: fmt(c.n) }) : '') + (c.cut ? ' · ' + fill(T.cpCut, { c: fmt(c.cut) }) : '') + ' · ' + fill(T.edDims, { w: fmt(d.w, 2), h: fmt(d.h, 2) }) + ' (' + (d.exact ? T.edExactS : T.edEstS) + ')');
       }
       continue;
     }
@@ -865,6 +865,7 @@ function edUI() {
 const CP = { open: false, wall: -1, tool: null, sel: -1, undo: [], redo: [], drag: null, q: '' };
 const cpEl = $('#cp'), cpCv = $('#cpCv'), cpG = cpCv.getContext('2d');
 const SNAP = 0.03;   // metres: edges closer than 3 cm stick together
+const KERF = 0.003;   // metres lost per saw cut when an offcut is re-used
 const pieceSize = (p) => { const it = BYID[p.id]; const w = it.w / 100, h = it.h / 100; return p.rot ? [h, w] : [w, h]; };
 function compCount(wl) {
   const d = dimsOf(wl), out = {};
@@ -873,7 +874,17 @@ function compCount(wl) {
     const [w, h] = pieceSize(p);
     if (p.x >= d.w || p.x + w <= 0 || p.y >= d.h) continue;   // entirely off the wall: not ordered
     const cut = p.x < -1e-3 || p.x + w > d.w + 1e-3 || p.y + h > d.h + 1e-3;
-    const o = out[p.id] || (out[p.id] = { it, n: 0, cut: 0 }); o.n++; if (cut) o.cut++;
+    const o = out[p.id] || (out[p.id] = { it, n: 0, cut: 0, need: [] }); o.n++; if (cut) o.cut++;
+    // length used along the plate: what is cut off a plate's length (an offcut) can still make a shorter piece of the same model
+    const L = it.h / 100, uw = Math.min(p.x + w, d.w) - Math.max(p.x, 0), uh = Math.min(p.y + h, d.h) - Math.max(p.y, 0);
+    o.need.push(Math.min(L, p.rot ? uw : uh));
+  }
+  // plates to order per model (Raphael 8/12/2026: "combien il va falloir de plaques"): first fit decreasing on the lengths,
+  // 3 mm per saw cut; a piece cut in width still takes a whole plate
+  for (const o of Object.values(out)) {
+    const L = o.it.h / 100, bins = [];
+    for (const nd of o.need.slice().sort((a, b) => b - a)) { const k = bins.findIndex((rest) => rest >= nd - 1e-6); if (k >= 0) bins[k] -= nd + KERF; else bins.push(L - nd - KERF); }
+    o.plates = bins.length;
   }
   return Object.values(out);
 }
@@ -978,6 +989,15 @@ function cpRow(i, n) {   // n copies of the selected piece side by side, to its 
   if (!added) { toast(T.cpNoRoom); CP.undo.pop(); return; }
   CP.sel = wl.comp.length - 1; cpCommit(); tap(0.35);
 }
+function cpRepeat() {   // the pieces laid so far are the pattern (e.g. 120 + 40 + 20): repeated side by side to the end of the wall
+  const wl = cpWall(), d = dimsOf(wl); if (!wl.comp.length) return;
+  const x0 = Math.min(...wl.comp.map((o) => o.x)), x1 = Math.max(...wl.comp.map((o) => o.x + pieceSize(o)[0])), span = x1 - x0;
+  if (span < 0.01 || x1 >= d.w - 0.005) { toast(T.cpNoRoom); return; }
+  cpPush();
+  const pat = wl.comp.slice();
+  for (let k = 1; x0 + k * span < d.w - 0.005; k++) for (const o of pat) { const x = Math.round((o.x + k * span) * 1000) / 1000; if (x < d.w - 0.005) wl.comp.push({ id: o.id, x, y: o.y, rot: o.rot }); }
+  CP.sel = -1; cpCommit(); tap(0.45);
+}
 function cpFill(id) {   // fill the free width along the floor with this model, stacked to the top of the wall
   const wl = cpWall(), d = dimsOf(wl), it = BYID[id]; if (!it) return; cpPush();
   const w = it.w / 100, h = it.h / 100, busy = wl.comp.map((o) => { const [ow] = pieceSize(o); return [o.x, o.x + ow]; }).sort((a, b) => a[0] - b[0]);
@@ -1029,10 +1049,10 @@ function cpUI() {
   if (document.activeElement !== $('#cpW')) $('#cpW').value = wl.mw ? wl.mw : ''; $('#cpW').placeholder = fmt(wl.w, 2);
   if (document.activeElement !== $('#cpH')) $('#cpH').value = ED.room.mh ? ED.room.mh : ''; $('#cpH').placeholder = fmt(wl.h, 2);
   $('#cpSel').hidden = !p;
-  $('#cpUndo').disabled = !CP.undo.length; $('#cpRedo').disabled = !CP.redo.length; $('#cpClear').disabled = !wl.comp.length; $('#cpFill').disabled = !CP.tool;
+  $('#cpUndo').disabled = !CP.undo.length; $('#cpRedo').disabled = !CP.redo.length; $('#cpClear').disabled = !wl.comp.length; $('#cpFill').disabled = !CP.tool; $('#cpRepeat').disabled = !wl.comp.length;
   const cnt = compCount(wl);
   $('#cpHint').textContent = !wl.comp.length ? (CP.tool ? T.cpTapWall : T.cpEmpty) : p ? T.cpSelHint : CP.tool ? T.cpTapWall : T.cpPick;
-  $('#cpSum').innerHTML = cnt.length ? cnt.map((c) => `<span><b>${fmt(c.n)}</b> × ${c.it.r}${c.cut ? ' <small>' + fill(T.cpCut, { c: fmt(c.cut) }) + '</small>' : ''}</span>`).join('') + `<span class="cp-dim">${fill(T.edDims, { w: fmt(d.w, 2), h: fmt(d.h, 2) })} · ${d.exact ? T.edExactS : T.edEstS}</span>` : '';
+  $('#cpSum').innerHTML = cnt.length ? cnt.map((c) => `<span><b>${fmt(c.plates)}</b> × ${c.it.r} · ${fmt(c.it.w, 0)} cm${c.plates < c.n ? ' <small>' + fill(T.cpReuse, { n: fmt(c.n) }) + '</small>' : ''}${c.cut ? ' <small>' + fill(T.cpCut, { c: fmt(c.cut) }) + '</small>' : ''}</span>`).join('') + `<span class="cp-dim">${fill(T.edDims, { w: fmt(d.w, 2), h: fmt(d.h, 2) })} · ${d.exact ? T.edExactS : T.edEstS}</span>` : '';
   cpPalette();
 }
 async function cpOpen() {
@@ -1058,6 +1078,7 @@ cpEl.addEventListener('click', (e) => {
   else if (a === 'redo' && CP.redo.length) { CP.undo.push(JSON.stringify(wl.comp)); wl.comp = JSON.parse(CP.redo.pop()); CP.sel = -1; cpCommit(); }
   else if (a === 'clear' && wl.comp.length) { if (!confirm(T.cpConfirmClear)) return; cpPush(); wl.comp = []; CP.sel = -1; cpCommit(); toast(T.cpCleared); }
   else if (a === 'fill' && CP.tool) cpFill(CP.tool);
+  else if (a === 'repeat') cpRepeat();
   else if (!p) return;
   else if (a === 'dup') cpRow(CP.sel, 1);
   else if (a === 'x4') cpRow(CP.sel, 4);
@@ -1264,6 +1285,7 @@ let drag = null;
 edStage.addEventListener('pointerdown', (e) => {
   if (ED.cut >= 0) {   // retouch: one finger paints, two fingers move the photo
     RT.pts.set(e.pointerId, [e.clientX, e.clientY]); try { edStage.setPointerCapture(e.pointerId); } catch (er) { /* fine */ }
+    if (RT.mode === 'tap') { RT.tap = RT.pts.size === 1 ? [e.clientX, e.clientY] : null; if (RT.pts.size === 2) { const v = [...RT.pts.values()]; RT.pan = { x: (v[0][0] + v[1][0]) / 2, y: (v[0][1] + v[1][1]) / 2, c: [...ED.c] }; } return; }
     if (RT.pts.size === 1) rtDown(e); else { rtUp(true); const v = [...RT.pts.values()]; RT.pan = { x: (v[0][0] + v[1][0]) / 2, y: (v[0][1] + v[1][1]) / 2, c: [...ED.c] }; }
     brushAt(e); return;
   }
@@ -1280,7 +1302,8 @@ edStage.addEventListener('pointermove', (e) => {
   if (!drag.moved && Math.hypot(dx, dy) > 8) drag.moved = true;
   if (drag.moved) { ED.c = [drag.c[0] - dx / ED.sc, drag.c[1] - dy / ED.sc]; ED.dragging = true; }
 });
-edStage.addEventListener('pointerup', (e) => { if (ED.cut >= 0) { RT.pts.delete(e.pointerId); if (!RT.pts.size) { if (!RT.pan) rtUp(false); RT.pan = null; ED.dragging = false; } brushAt(e); return; } if (drag && !drag.moved && ED.fix < 0) { const [px, py] = toPhoto(e.clientX, e.clientY); edSelect(wallAt(px, py)); } drag = null; ED.dragging = false; });
+edStage.addEventListener('pointerup', (e) => { if (ED.cut >= 0 && RT.mode === 'tap') { RT.pts.delete(e.pointerId); const t0 = RT.tap; RT.tap = null; if (!RT.pts.size) { RT.pan = null; ED.dragging = false; } if (t0 && Math.hypot(e.clientX - t0[0], e.clientY - t0[1]) < 10) rtTap(e); return; }
+  if (ED.cut >= 0) { RT.pts.delete(e.pointerId); if (!RT.pts.size) { if (!RT.pan) rtUp(false); RT.pan = null; ED.dragging = false; } brushAt(e); return; } if (drag && !drag.moved && ED.fix < 0) { const [px, py] = toPhoto(e.clientX, e.clientY); edSelect(wallAt(px, py)); } drag = null; ED.dragging = false; });
 edStage.addEventListener('pointercancel', (e) => { if (ED.cut >= 0) { RT.pts.delete(e.pointerId); rtUp(true); RT.pan = null; } drag = null; ED.dragging = false; });
 function edFrame(dt, time) {
   ED.zoom = lerp(ED.zoom, ED.zoomGoal, 1 - Math.exp(-dt * 8));
@@ -1479,6 +1502,41 @@ function rtUp(cancel) {
   t.undo.push({ x0, gy0, w, h, buf }); if (t.undo.length > 30) t.undo.shift();
   rtSmall(r); cutUI();
 }
+// one tap on an object: Segment Anything finds its outline and it is cut out of the walls (one undo step). It reuses the photo
+// analysis of a visitor's photo; on a gallery room it downloads the small model once (about 10 MB).
+async function rtTap(e) {
+  const r = ED.room; if (!r || RT.busy) return;
+  const t = rtInit(r), [px, py] = toPhoto(e.clientX, e.clientY);
+  if (px < 0 || py < 0 || px >= r.W || py >= r.H) return;
+  RT.busy = true;
+  try {
+    if (!detector) detector = await import(E.detect);
+    busy(fill(T.edTapLoad, { p: 0 }), 0.05);
+    await detector.loadSam((p) => busy(fill(T.edTapLoad, { p: Math.round(p * 100) }), 0.05 + p * 0.6));
+    busy(T.edTapWork, 0.8);
+    const src = r.src || r.photo.image, sw = src.naturalWidth || src.width, sh = src.naturalHeight || src.height;
+    const res = await detector.samPoint(src, px / r.W * sw, py / r.H * sh);
+    busy(null);
+    if (!res) { toast(T.edTapNone); return; }
+    const { MW, MH, F } = t, a = new Float32Array(MW * MH);
+    let x0 = MW, y0 = MH, x1 = -1, y1 = -1;
+    for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) if (res.mask[Math.min(res.h - 1, Math.floor((y + 0.5) / MH * res.h)) * res.w + Math.min(res.w - 1, Math.floor((x + 0.5) / MW * res.w))]) { a[y * MW + x] = 1; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (x1 < 0) { toast(T.edTapNone); return; }
+    x0 = Math.max(0, x0 - 2); y0 = Math.max(0, y0 - 2); x1 = Math.min(MW - 1, x1 + 2); y1 = Math.min(MH - 1, y1 + 2);
+    const w = x1 - x0 + 1, h = y1 - y0 + 1, gy0 = MH - 1 - y1, buf = new Uint8Array(w * h * 4);
+    for (let j = 0; j < h; j++) buf.set(F.subarray(((gy0 + j) * MW + x0) * 4, ((gy0 + j) * MW + x0 + w) * 4), j * w * 4);
+    const n = r.walls.length;
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {   // 1 px feather: the cut edge stays anti-aliased
+      let s = 0, k = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const xx = x + dx, yy = y + dy; if (xx >= 0 && yy >= 0 && xx < MW && yy < MH) { s += a[yy * MW + xx]; k++; } }
+      const v = s / k; if (v <= 0) continue;
+      const o = ((MH - 1 - y) * MW + x) * 4; for (let c = 0; c < n; c++) F[o + c] = Math.round(F[o + c] * (1 - v));
+    }
+    t.undo.push({ x0, gy0, w, h, buf }); if (t.undo.length > 30) t.undo.shift();
+    r.mask.needsUpdate = true; rtSmall(r); cutUI(); tap(0.5); toast(T.edTapDone);
+  } catch (er) { console.error(er); busy(T.edFail, 1); setTimeout(() => busy(null), 3000); }
+  finally { RT.busy = false; }
+}
+if (QD.has('debug')) window.__ed = { ED, RT, toScreen };   // automated checks (?debug)
 function rtPut(t, u) { for (let j = 0; j < u.h; j++) t.F.set(u.buf.subarray(j * u.w * 4, (j + 1) * u.w * 4), ((u.gy0 + j) * t.MW + u.x0) * 4); }
 function cutUI() {
   const t = ED.room && ED.room.rt;
@@ -1496,7 +1554,7 @@ function cutStart() {
 function cutEnd() { if (ED.cut < 0) return; rtUp(true); ED.cut = -1; RT.pts.clear(); RT.pan = null; if (brushEl) brushEl.hidden = true; ED.zoomGoal = 1; if (ED.room) edUI(); }
 $('#edCutBtn').addEventListener('click', cutStart);
 $('#rtDone').addEventListener('click', cutEnd);
-for (const b of document.querySelectorAll('[data-rt-mode]')) b.addEventListener('click', () => { RT.mode = b.dataset.rtMode; cutUI(); });
+for (const b of document.querySelectorAll('[data-rt-mode]')) b.addEventListener('click', () => { RT.mode = b.dataset.rtMode; cutUI(); edUI(); });
 $('#rtSmart').addEventListener('click', () => { RT.smart = !RT.smart; cutUI(); });
 $('#rtSize').addEventListener('input', (e) => { RT.size = +e.target.value; });
 for (const b of document.querySelectorAll('[data-rt-zoom]')) b.addEventListener('click', () => { ED.zoomGoal = clamp(ED.zoomGoal * (+b.dataset.rtZoom > 0 ? 1.6 : 1 / 1.6), 1, 6); });
