@@ -8,7 +8,7 @@ const TF = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1';
 const SEG = 'Xenova/segformer-b0-finetuned-ade-512-512', DEPTH = 'onnx-community/depth-anything-v2-small';
 const SAM = 'Xenova/slimsam-77-uniform';   // Segment Anything (light): crisp outlines of the objects in front of the walls
 const C_WALL = 0, C_FLOOR = 3, C_CEIL = 5, C_RUG = 28, C_SKY = 2;
-let lib = null, seg = null, depth = null, sam = null;
+let lib = null, seg = null, depth = null, sam = null, samCache = null;
 
 // the runtime's own files from this site when the page is cross-origin isolated: its worker threads can only start from the
 // same origin, and then every model runs on several cores (else the CDN copy, one core)
@@ -34,41 +34,38 @@ export async function loadModels(onProgress = () => {}, opt = {}) {
   if (opt.depthSize) depth.processor.image_processor.size = { width: opt.depthSize, height: opt.depthSize };
 }
 
-// ---------------------------------------------------------------- tap to cut: Segment Anything on one point
-// The studio's "touch an object" tool: one tap gives the object's exact outline (an air conditioner, a frame, a lamp), also on
-// the prepared rooms, where only SAM is loaded. The image embedding (the slow part) is kept per photo, so the next taps are quick.
-let samEmb = null, samKey = null, samIn = null;
-export async function loadSam(opt = {}, onProgress = () => {}) {
+// ---------------------------------------------------------------- one object from one tap (studio tool "Detourer", 8/12/2026)
+// Segment Anything only (about 10 MB), for the prepared rooms of the gallery too; the photo's embedding is computed once and kept.
+export async function loadSam(onProgress = () => {}, opt = {}) {
   if (!lib) lib = await import(TF);
-  lib.env.allowLocalModels = false; useOrt(opt.ort);
+  useOrt(opt.ort);
   if (sam) return true;
-  const files = {};
-  const cb = (p) => { if (p.status === 'progress' && p.total) { files[p.file] = [p.loaded, p.total]; let a = 0, b = 0; for (const k in files) { a += files[k][0]; b += files[k][1]; } onProgress(a / b); } };
+  const files = {}, cb = (p) => { if (p.status === 'progress' && p.total) { files[p.file] = [p.loaded, p.total]; let a = 0, b = 0; for (const k in files) { a += files[k][0]; b += files[k][1]; } onProgress(a / b); } };
   sam = { proc: await lib.AutoProcessor.from_pretrained(SAM), model: await lib.SamModel.from_pretrained(SAM, { dtype: 'q8', device: 'wasm', progress_callback: cb }) };
   return true;
 }
-// pts: [[x, y, 1 = object | 0 = not object], ...] in 0..1 photo units. Returns the mask {data (0/1), width, height}, top-down.
-export async function samTap(source, key, pts) {
-  const { RawImage, Tensor } = lib;
-  if (samKey !== key || !samEmb) {
-    const W0 = source.naturalWidth || source.width, H0 = source.naturalHeight || source.height, sc = Math.min(1, 1024 / Math.max(W0, H0));
-    const c = document.createElement('canvas'); c.width = Math.round(W0 * sc); c.height = Math.round(H0 * sc); c.getContext('2d').drawImage(source, 0, 0, c.width, c.height);
-    samIn = await sam.proc(RawImage.fromCanvas(c)); samEmb = await sam.model.get_image_embeddings(samIn); samKey = key;
+// source: an image or canvas; (x, y) in its own pixels. Returns { mask (0/1 at w x h), w, h, score } or null.
+export async function samPoint(source, x, y) {
+  if (!sam) await loadSam();
+  const W0 = source.naturalWidth || source.width, H0 = source.naturalHeight || source.height;
+  if (!samCache || samCache.key !== source) {
+    const c = document.createElement('canvas'), k = Math.min(1, 1024 / Math.max(W0, H0)); c.width = Math.round(W0 * k); c.height = Math.round(H0 * k);
+    c.getContext('2d').drawImage(source, 0, 0, c.width, c.height);
+    const raw = lib.RawImage.fromCanvas(c), inputs = await sam.proc(raw);
+    samCache = { key: source, raw, inputs, emb: await sam.model.get_image_embeddings(inputs) };
   }
-  const rs = samIn.reshaped_input_sizes[0], os = samIn.original_sizes[0], OH = os[0], OW = os[1];
-  const xy = [], lb = [];
-  for (const [x, y, l] of pts) { xy.push(x * OW * rs[1] / OW, y * OH * rs[0] / OH); lb.push(BigInt(l)); }
-  const input_points = new Tensor('float32', new Float32Array(xy), [1, 1, lb.length, 2]);
-  const input_labels = new Tensor('int64', new BigInt64Array(lb), [1, 1, lb.length]);
-  const out = await sam.model({ ...samEmb, input_points, input_labels });
-  const masks = await sam.proc.post_process_masks(out.pred_masks, samIn.original_sizes, samIn.reshaped_input_sizes);
+  const { inputs, emb } = samCache, rs = inputs.reshaped_input_sizes[0], os = inputs.original_sizes[0], OH = os[0], OW = os[1];
+  const px = x / W0 * OW, py = y / H0 * OH;
+  const input_points = new lib.Tensor('float32', new Float32Array([px * rs[1] / OW, py * rs[0] / OH]), [1, 1, 1, 2]);
+  const input_labels = new lib.Tensor('int64', new BigInt64Array([1n]), [1, 1, 1]);
+  const out = await sam.model({ ...emb, input_points, input_labels });
+  const masks = await sam.proc.post_process_masks(out.pred_masks, inputs.original_sizes, inputs.reshaped_input_sizes);
   const md = masks[0].data, plane = OW * OH, ious = out.iou_scores.data;
-  // the best scored of the 3 proposals that is not most of the photo (a tap on a plain wall can return the whole wall)
   let pick = -1, ps = -1;
-  for (let k = 0; k < 3; k++) { let a = 0; for (let i = k * plane, e = i + plane; i < e; i += 4) a += md[i] ? 4 : 0; if (a > plane * 0.45 || a < 30) continue; if (ious[k] > ps) { ps = ious[k]; pick = k; } }
+  for (let k = 0; k < 3; k++) { let a = 0; for (let i = k * plane, e = (k + 1) * plane; i < e; i += 4) if (md[i]) a += 4; if (a < plane * 0.0008 || a > plane * 0.45) continue; if (ious[k] > ps) { ps = ious[k]; pick = k; } }
   if (pick < 0) return null;
-  const data = new Uint8Array(plane); for (let i = 0; i < plane; i++) data[i] = md[pick * plane + i] ? 1 : 0;
-  return { data, width: OW, height: OH, score: ps };
+  const mask = new Uint8Array(plane); for (let i = 0, o = pick * plane; i < plane; i++) mask[i] = md[o + i] ? 1 : 0;
+  return { mask, w: OW, h: OH, score: ps };
 }
 
 // ---------------------------------------------------------------- vertical vanishing point
@@ -162,8 +159,8 @@ async function samObjects(raw, lab, cls, AW, AH, MW, MH, opt = {}, objLike = nul
   kept.sort((a, b) => b.area - a.area);
   const te = performance.now();
   const inputs = await sam.proc(raw), emb = await sam.model.get_image_embeddings(inputs);
+  samCache = { key: opt.srcKey || null, raw, inputs, emb };   // kept for a tap of the visitor (samPoint)
   if (opt.times) { opt.times.samEmb = Math.round(performance.now() - te); opt.times.samN = Math.min(kept.length, opt.samMax || 20); }
-  if (opt.key) { samIn = inputs; samEmb = emb; samKey = opt.key; }   // kept for the studio's tap-to-cut on this photo
   const rs = inputs.reshaped_input_sizes[0], os = inputs.original_sizes[0], OH = os[0], OW = os[1];
   const obj = new Uint8Array(MW * MH), px2 = (OW * OH) / N;
   for (const c of kept.slice(0, opt.samMax || 20)) {   // the largest patches; the rest are specks (each prompt costs a decoder run)
@@ -316,6 +313,66 @@ function guided(I, p, w, h, r, eps) {   // guided filter (He et al.): p smoothed
   const ma = boxBlur(a, w, h, r), mb = boxBlur(b, w, h, r), q = new Float32Array(w * h);
   for (let i = 0; i < w * h; i++) q[i] = ma[i] * I[i] + mb[i];
   return q;
+}
+// ---------------------------------------------------------------- edge snapping on colour (8/12/2026)
+// Raphael: "mieux detecter les bords des objets". The coarse outline comes from a 256-wide grid (4 px steps at 1024) and from
+// SAM's low resolution masks, so it is up to a few pixels off and stair-stepped where the photo is low in contrast (a white
+// curtain on a pale wall). In a thin band around the outline each pixel is given to the wall or to the object by its colour:
+// local mean colour of the sure wall beside it vs local mean colour of the sure object beside it (a two-colour local matting,
+// all with box filters). Chromaticity counts more than brightness, so a soft shadow on the wall stays wall. Where the two
+// colours are alike the smooth outline is kept. Pixels next to a straight geometric edge (ceiling, floor, room corner) are left.
+function snapEdges(m, rgb, MW, MH, freeze, opt = {}) {
+  const N = MW * MH, R = Math.max(6, Math.round(MW / (opt.snapDiv || 64))), band = Math.max(3, Math.round(MW / (opt.bandDiv || 170)));
+  const p = new Float32Array(N); for (let i = 0; i < N; i++) p[i] = m[i] / 255;
+  const pb = boxBlur(p, MW, MH, band);
+  // sure wall / sure object, away from the outline (colours mix on it)
+  const near = boxBlur(p, MW, MH, 2), sw = new Float32Array(N), so = new Float32Array(N);
+  const F = [new Float32Array(N), new Float32Array(N), new Float32Array(N)], kc = opt.snapChroma || 2.6, kl = opt.snapLum || 0.7;
+  for (let i = 0; i < N; i++) {
+    const r = rgb[i * 4] / 255, g = rgb[i * 4 + 1] / 255, b = rgb[i * 4 + 2] / 255, s = r + g + b + 0.03;
+    F[0][i] = (r / s) * kc; F[1][i] = (g / s) * kc; F[2][i] = (0.299 * r + 0.587 * g + 0.114 * b) * kl;
+    sw[i] = near[i] > 0.985 ? 1 : 0; so[i] = near[i] < 0.015 ? 1 : 0;
+  }
+  const bw = boxBlur(sw, MW, MH, R), bo = boxBlur(so, MW, MH, R), mw = [], mo = [];
+  for (let c = 0; c < 3; c++) {
+    const a = new Float32Array(N), o = new Float32Array(N);
+    for (let i = 0; i < N; i++) { a[i] = F[c][i] * sw[i]; o[i] = F[c][i] * so[i]; }
+    mw.push(boxBlur(a, MW, MH, R)); mo.push(boxBlur(o, MW, MH, R));
+  }
+  const q = new Float32Array(N); let changed = 0;
+  for (let i = 0; i < N; i++) {
+    q[i] = p[i];
+    if (pb[i] <= 0.01 || pb[i] >= 0.99 || (freeze && freeze[i] < 0.999) || bw[i] < 0.02 || bo[i] < 0.02) continue;
+    let dw = 0, dob = 0, s = 0;
+    for (let c = 0; c < 3; c++) { const w = mw[c][i] / bw[i], o = mo[c][i] / bo[i], f = F[c][i]; dw += (f - w) ** 2; dob += (f - o) ** 2; s += (w - o) ** 2; }
+    const lam = clamp((s - 0.0015) / 0.012, 0, 1); if (lam <= 0) continue;
+    const a = dob / (dw + dob + 1e-9);
+    q[i] = p[i] + (a - p[i]) * lam; changed++;
+  }
+  // regularise on the photo (guided filter, small radius) and steepen back to an anti-aliased edge
+  const lum = new Float32Array(N); for (let i = 0; i < N; i++) lum[i] = (0.299 * rgb[i * 4] + 0.587 * rgb[i * 4 + 1] + 0.114 * rgb[i * 4 + 2]) / 255;
+  const gq = guided(lum, q, MW, MH, 2, 2e-3);
+  for (let i = 0; i < N; i++) {
+    if (pb[i] <= 0.01 || pb[i] >= 0.99 || (freeze && freeze[i] < 0.999)) continue;
+    const t = clamp((gq[i] - 0.3) / 0.4, 0, 1); m[i] = Math.round(t * t * (3 - 2 * t) * 255);
+  }
+  // no new specks: a small patch inside the band that changed side (a reflection, a knot in the wood) goes back as it was
+  const minA = Math.max(24, N * (opt.snapSpeck || 0.00025)), seen = new Uint8Array(N), st = [], px = [];
+  for (let s0 = 0; s0 < N; s0++) {
+    if (seen[s0] || pb[s0] <= 0.01 || pb[s0] >= 0.99) continue;
+    const side = m[s0] >= 128; st.length = 0; px.length = 0; st.push(s0); seen[s0] = 1; let inBand = true, flip = 0;
+    while (st.length) {
+      const j = st.pop(); px.push(j); if ((p[j] >= 0.5) !== side) flip++;
+      const x = j % MW;
+      for (const k of [j - 1, j + 1, j - MW, j + MW]) {
+        if (k < 0 || k >= N || (k === j - 1 && x === 0) || (k === j + 1 && x === MW - 1) || seen[k] || (m[k] >= 128) !== side) continue;
+        if (pb[k] <= 0.01 || pb[k] >= 0.99) { inBand = false; continue; }
+        seen[k] = 1; st.push(k);
+      }
+    }
+    if (px.length <= minA && inBand && flip > px.length * 0.5) for (const j of px) m[j] = Math.round(p[j] * 255);
+  }
+  return changed;
 }
 function fitPlane(pts, idx) {   // least squares d = a x + b y + c over pts[idx]
   let sxx = 0, sxy = 0, sx = 0, syy = 0, sy = 0, n = 0, sxd = 0, syd = 0, sd = 0;
@@ -692,7 +749,7 @@ export async function analyze(source, onProgress = () => {}, opt = {}) {
   const mask = new Uint8Array(MW * MH * 4), base = [], ms = MW / W0;
   const gIdx = new Int32Array(MW * MH);
   for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) gIdx[y * MW + x] = Math.min(AH - 1, (y / MH * AH) | 0) * AW + Math.min(AW - 1, (x / MW * AW) | 0);
-  const CEILS = new Set([C_CEIL]), FLOORS = new Set([C_FLOOR, C_RUG]);
+  const CEILS = new Set([C_CEIL]), FLOORS = new Set([C_FLOOR, C_RUG]), geo = [];
   out2.forEach((w, k) => {
     // straight edges: a seen ceiling / floor line that matches the segmentation boundary and the corners with the neighbours cut
     // the wall exactly (anti-aliased); what the segmentation gave to the ceiling, the floor or the next wall just inside is wall
@@ -708,11 +765,15 @@ export async function analyze(source, onProgress = () => {}, opt = {}) {
     }
     const x0 = w.cornL ? -1e9 : w.minX * MW - 2, x1 = w.cornR ? 1e9 : w.maxX * MW + 2;
     const p = new Float32Array(MW * MH), C = new Float32Array(MW * MH);
+    // the label grid, softened over about one cell before it is read: its 0.5 line is then a smooth curve through the grid's
+    // stair steps instead of the steps themselves (a white curtain on a white wall gives the photo filters nothing to follow)
+    const g0 = new Float32Array(N); for (let i = 0; i < N; i++) g0[i] = lab[i] === w.label ? 1 : 0;
+    const gS = opt.smoothGrid === false ? g0 : boxBlur(boxBlur(g0, AW, AH, 1), AW, AH, 1);
     for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
       // the label grid is read bilinearly: a slanted edge (white curtain on a white wall, where the photo gives the guided
       // filter nothing to follow) comes out as a smooth line, not as stair steps of grid cells
       const fx = clamp((x + 0.5) / MW * AW - 0.5, 0, AW - 1.001), fy = clamp((y + 0.5) / MH * AH - 0.5, 0, AH - 1.001), ax = fx | 0, ay = fy | 0, tx = fx - ax, ty = fy - ay, a0 = ay * AW + ax;
-      const bl = ((lab[a0] === w.label) * (1 - tx) + (lab[a0 + 1] === w.label) * tx) * (1 - ty) + ((lab[a0 + AW] === w.label) * (1 - tx) + (lab[a0 + AW + 1] === w.label) * tx) * ty;
+      const bl = (gS[a0] * (1 - tx) + gS[a0 + 1] * tx) * (1 - ty) + (gS[a0 + AW] * (1 - tx) + gS[a0 + AW + 1] * tx) * ty;
       const i = y * MW + x, gi = gIdx[i], l = lab[gi]; let v = bl, c = 1;
       for (const e of E) {
         const d = e.L[0] * (x + 0.5) + e.L[1] * (y + 0.5) + e.L[2];
@@ -726,30 +787,35 @@ export async function analyze(source, onProgress = () => {}, opt = {}) {
     let n = 0, o = 0; for (let i = 0; i < MW * MH; i += 7) if (p[i] > 0.5) { n++; if (obj[i] > 0.5) o++; }
     const useObj = n > 0 && o / n < 0.12, B = new Float32Array(MW * MH);
     for (let i = 0; i < MW * MH; i++) { B[i] = C[i] * (useObj ? sm(0.65, 0.35, objS[i]) : 1); mask[i * 4 + k] = Math.round(sm(0.3, 0.62, q[i]) * B[i] * 255); }   // steep but anti-aliased edge
-    base.push(B);
+    base.push(B); geo.push(E.length ? boxBlur(C, MW, MH, 2) : null);
   });
-  // crisp outlines: what Segment Anything calls an object is cut out of every wall. With opt.later, this slow step (about half
-  // of the analysis) runs after the result is returned: the visitor sees the walls sooner, then the outlines sharpen.
-  const samCut = async () => {
-    const objM = await samObjects(raw, lab, cls, AW, AH, MW, MH, opt, obj, frontCut);
-    if (!objM) return null;
-    const fo = new Float32Array(MW * MH); for (let i = 0; i < fo.length; i++) fo[i] = objM[i];
-    const ff = boxBlur(fo, MW, MH, 1);
-    // safety: object outlines never eat most of a wall (a mask that took the wall for an object is ignored on that wall)
-    const before = new Float64Array(4), after = new Float64Array(4);
-    for (let i = 0; i < MW * MH; i += 2) for (let k = 0; k < out2.length; k++) { const m = mask[i * 4 + k]; before[k] += m; after[k] += m * (1 - ff[i]); }
-    const ok = [0, 1, 2, 3].map((k) => k < out2.length && after[k] >= before[k] * 0.6);
-    for (let i = 0; i < MW * MH; i++) { const keep = 1 - ff[i]; if (keep < 0.999) for (let k = 0; k < out2.length; k++) if (ok[k]) mask[i * 4 + k] = Math.round(mask[i * 4 + k] * keep); }
-    T.samKept = ok.slice(0, out2.length).map(Number).join('');
-    return { keep: ff, ok };   // ff: how much of each pixel is an object (1 = cut), ok: walls it applies to
-  };
-  let later = null;
-  if (sam && opt.sam !== false && !opt.later) {
+  if (sam && opt.sam !== false) {   // crisp outlines: what Segment Anything calls an object is cut out of every wall
     onProgress('cut', 0);
-    try { await samCut(); } catch (e) { console.warn('SAM step skipped', e); }
+    try {
+      const objM = await samObjects(raw, lab, cls, AW, AH, MW, MH, Object.assign({ srcKey: source }, opt), obj, frontCut);
+      if (objM) {
+        const fo = new Float32Array(MW * MH); for (let i = 0; i < fo.length; i++) fo[i] = objM[i];
+        const ff = boxBlur(fo, MW, MH, 1);
+        // safety: object outlines never eat most of a wall (a mask that took the wall for an object is ignored on that wall)
+        const before = new Float64Array(4), after = new Float64Array(4);
+        for (let i = 0; i < MW * MH; i += 2) for (let k = 0; k < out2.length; k++) { const m = mask[i * 4 + k]; before[k] += m; after[k] += m * (1 - ff[i]); }
+        const ok = [0, 1, 2, 3].map((k) => after[k] >= before[k] * 0.6);
+        for (let i = 0; i < MW * MH; i++) { const keep = 1 - ff[i]; if (keep < 0.999) for (let k = 0; k < out2.length; k++) if (ok[k]) mask[i * 4 + k] = Math.round(mask[i * 4 + k] * keep); }
+        T.samKept = ok.slice(0, out2.length).map(Number).join('');
+      }
+    } catch (e) { console.warn('SAM step skipped', e); }
     T.sam = performance.now() - tt;
-  } else if (sam && opt.sam !== false) later = samCut;
+  }
   if (opt.rects !== false) { try { T.rects = snapRects(mask, base, out2, lab, cls, lum, AW, AH, MW, MH, W0, gIdx); } catch (e) { console.warn('rectangle step skipped', e); } }
+  if (opt.snap !== false) {   // outlines moved onto the real object edges (colour), see snapEdges
+    const ch = new Uint8Array(MW * MH); let n = 0, t0 = performance.now();
+    for (let k = 0; k < out2.length; k++) {
+      for (let i = 0; i < MW * MH; i++) ch[i] = mask[i * 4 + k];
+      n += snapEdges(ch, g, MW, MH, geo[k], opt);
+      for (let i = 0; i < MW * MH; i++) mask[i * 4 + k] = ch[i];
+    }
+    T.snap = n; T.snapMs = Math.round(performance.now() - t0);
+  }
   T.mask = performance.now() - tt; tt = performance.now();
   // opt.room = {fpx, walls: [{q, w}]} (a prepared room.json): the floor follows that stored geometry instead of this run's walls
   let fFp = fp, fWalls = out2, fYh = yh;
@@ -762,7 +828,6 @@ export async function analyze(source, onProgress = () => {}, opt = {}) {
   T.floor = performance.now() - tt;
   return { W: W0, H: H0, MW, MH, mask, AW, AH, light, ref: [mr / 0.85, mg / 0.85, mb / 0.85], walls: out2, f, fpx: fp, yh, rho,
     floor: fl && fl.floor, floorMask: fl && fl.mask, floorLight: fl && fl.light, floorRef: fl && fl.ref,
-    refine: later,
     debug: { cls, pwall, disp, lab, planes, floorP, ceilP, AW, AH, sse: B.sse, cuts: B.cuts } };
 }
 
