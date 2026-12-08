@@ -44,7 +44,8 @@
     "ctaWa": "שליחה בוואטסאפ",
     "ctaPage": "לדף המוצר באתר",
     "ctaAddress": "אולם תצוגה: צבי שכטרמן 2, נתניה",
-    "ctaPhone": "טלפון:", "ctaCall": "חיוג",
+    "ctaPhone": "טלפון:",
+    "ctaCall": "חיוג",
     "credit": "צילומי החדרים: Unsplash, להמחשה בלבד. החיפוי בנוי מצילום הדגם האמיתי, בגודל אמיתי.",
     "loading": "טוען…",
     "error": "לא הצלחנו לטעון את התלת־ממד",
@@ -163,7 +164,15 @@
     "edFloorDims": "≈ {w} × {d} מ׳ (האזור הנראה)",
     "edFloorNone": "הרצפה המקורית",
     "edFloorUnit": "מ״ר",
-    "edDemo": "דמו"
+    "edDemo": "דמו",
+    "cpRepeat": "חזרה על הדוגמה",
+    "cpReuse": "{n} מונחים, שאריות מנוצלות",
+    "edCutTap": "גיעה בחפץ",
+    "edTapHint": "געו בחפץ שלפני הקיר: הוא נחתך לבד. ↶ לביטול.",
+    "edTapLoad": "מכינים את החיתוך… {p}%",
+    "edTapWork": "חותכים…",
+    "edTapNone": "אין כאן מה לחתוך",
+    "edTapDone": "החפץ נחתך"
   },
   "fr": {
     "path": "experience/",
@@ -210,7 +219,8 @@
     "ctaWa": "Écrire sur WhatsApp",
     "ctaPage": "Voir la fiche du produit",
     "ctaAddress": "Showroom : 2 rue Zvi Shechterman, Netanya",
-    "ctaPhone": "Téléphone :", "ctaCall": "Appeler",
+    "ctaPhone": "Téléphone :",
+    "ctaCall": "Appeler",
     "credit": "Photos des pièces : Unsplash, à titre d'illustration. Les revêtements sont faits à partir de la photo du vrai modèle, à taille réelle.",
     "loading": "Chargement…",
     "error": "Impossible de charger la 3D",
@@ -329,7 +339,15 @@
     "edFloorDims": "≈ {w} × {d} m (zone visible)",
     "edFloorNone": "Sol d’origine",
     "edFloorUnit": "m²",
-    "edDemo": "Démo"
+    "edDemo": "Démo",
+    "cpRepeat": "Répéter le motif",
+    "cpReuse": "{n} posées, chutes réutilisées",
+    "edCutTap": "Toucher un objet",
+    "edTapHint": "Touchez un objet devant le mur : il est détouré tout seul. ↶ pour annuler.",
+    "edTapLoad": "Préparation du détourage… {p} %",
+    "edTapWork": "Détourage…",
+    "edTapNone": "Rien à détourer ici",
+    "edTapDone": "Objet détouré"
   },
   "en": {
     "path": "experience/",
@@ -376,7 +394,8 @@
     "ctaWa": "Message us on WhatsApp",
     "ctaPage": "See the product page",
     "ctaAddress": "Showroom: 2 Zvi Shechterman St., Netanya",
-    "ctaPhone": "Phone:", "ctaCall": "Call",
+    "ctaPhone": "Phone:",
+    "ctaCall": "Call",
     "credit": "Room photos: Unsplash, for illustration. The coverings are built from the photo of the real product, at true size.",
     "loading": "Loading…",
     "error": "The 3D could not load",
@@ -495,6 +514,14 @@
     "edFloorDims": "≈ {w} × {d} m (visible area)",
     "edFloorNone": "Original floor",
     "edFloorUnit": "m²",
-    "edDemo": "Demo"
+    "edDemo": "Demo",
+    "cpRepeat": "Repeat the pattern",
+    "cpReuse": "{n} laid, offcuts re-used",
+    "edCutTap": "Tap an object",
+    "edTapHint": "Tap an object in front of the wall: it is cut out on its own. ↶ to undo.",
+    "edTapLoad": "Getting the cut-out ready… {p} %",
+    "edTapWork": "Cutting out…",
+    "edTapNone": "Nothing to cut out here",
+    "edTapDone": "Object cut out"
   }
 }
