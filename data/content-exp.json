@@ -162,7 +162,8 @@
     "edCutWork": "חותכים…",
     "edCutNone": "אין כאן מה לחתוך",
     "edCutDone": "החפץ נחתך",
-    "edCutBack": "החפץ הוחזר לקיר"
+    "edCutBack": "החפץ הוחזר לקיר",
+    "edCm": "ס״מ"
   },
   "fr": {
     "path": "experience/",
@@ -327,7 +328,8 @@
     "edCutWork": "Détourage…",
     "edCutNone": "Rien à détourer ici",
     "edCutDone": "Objet détouré",
-    "edCutBack": "Objet remis sur le mur"
+    "edCutBack": "Objet remis sur le mur",
+    "edCm": "cm"
   },
   "en": {
     "path": "experience/",
@@ -492,6 +494,7 @@
     "edCutWork": "Cutting out…",
     "edCutNone": "Nothing to cut out here",
     "edCutDone": "Object cut out",
-    "edCutBack": "Object back on the wall"
+    "edCutBack": "Object back on the wall",
+    "edCm": "cm"
   }
 }

@@ -840,7 +840,7 @@ function edUI() {
         const it = e.it, n = Math.ceil(e.plates * (1 + fw / 100) - 1e-6), u = it.k === 'slats' ? T.unitsSlat : T.units;
         freeAny = true; pieces += n; area += e.area; if (it.k !== 'slats') slatsOnly = false;
         if (it.p != null) total += n * it.p; else req = true;
-        lines.push(fill(T.edLine, { w: wl.name, n: it.n, r: it.r, q: fmt(n), u }) + ' · ' + fmt(it.w) + ' cm' + (e.cut ? ' · ' + fill(T.edCutN, { n: fmt(e.cut) }) : ''));
+        lines.push(fill(T.edLine, { w: wl.name, n: it.n, r: it.r, q: fmt(n), u }) + ' · ' + fmt(it.w) + ' ' + T.edCm + (e.cut ? ' · ' + fill(T.edCutN, { n: fmt(e.cut) }) : ''));
       }
       continue;
     }
@@ -865,7 +865,7 @@ function edUI() {
     tileAny ? fill(T.edMsgWaste, { p: wasteOf() }) : '', lines.length && !exact ? T.edMsgEst : '',
     total ? fill(T.edMsgTotal, { t: fmt(total) + ' ₪' }) : ''].filter(Boolean).join('\n');
   if (free && cw) {   // free wall: what to buy, model by model, under the total
-    const parts = [...compCount(cw).values()].map((e) => fmt(Math.ceil(e.plates * (1 + wasteFree() / 100) - 1e-6)) + ' × ' + fmt(e.it.w) + ' cm');
+    const parts = [...compCount(cw).values()].map((e) => fmt(Math.ceil(e.plates * (1 + wasteFree() / 100) - 1e-6)) + ' × ' + fmt(e.it.w) + ' ' + T.edCm);
     $('#edMeta').textContent = parts.length ? parts.join(' · ') : '';
   }
   if (lines.length) $('#edMeta').textContent += ' · ' + ((free && cw ? dimsOf(cw).exact : exact) ? T.edExactS : T.edEstS);
@@ -1079,7 +1079,7 @@ function cmOverlay() {
   const sp = wl.comp[CM.sel];
   if (sp) {
     const [pw, ph] = pieceDims(sp), c = P(sp.x + pw / 2, Math.min(sp.y + ph, H) - Math.min(ph, H - sp.y) * 0.08);
-    s += `<polygon class="cs" points="${poly(sp.x, sp.y, pw, Math.min(ph, H - sp.y))}"/><text x="${c[0].toFixed(1)}" y="${c[1].toFixed(1)}" class="ct">${fmt(Math.round((sp.rot ? BYID[sp.id].h : BYID[sp.id].w)))} cm</text>`;
+    s += `<polygon class="cs" points="${poly(sp.x, sp.y, pw, Math.min(ph, H - sp.y))}"/><text x="${c[0].toFixed(1)}" y="${c[1].toFixed(1)}" class="ct">${fmt(Math.round((sp.rot ? BYID[sp.id].h : BYID[sp.id].w)))} ${T.edCm}</text>`;
   }
   const dg = CM.drag && CM.drag.ghost;
   if (dg) s += `<polygon class="cg" points="${poly(dg[0], dg[1], dg[2], Math.min(dg[3], H - dg[1]))}"/>`;
@@ -1089,12 +1089,12 @@ function cmOverlay() {
 function cmUI() {
   const wl = cmWall(), ui = $('#edCompUI'); if (!ui) return;
   ui.hidden = !wl; if (!wl) return;
-  $('#edPal').innerHTML = CM.pal.map((id) => BYID[id]).filter(Boolean).map((it) => `<button type="button" class="sw cpal" data-cid="${it.id}" aria-pressed="${CM.active && CM.active.id === it.id}" title="${it.n}"><i style="background:${(E.quick.find((q) => q.id === it.id) || { c: '#8a7a66' }).c} url('${it.th}') center/cover"></i><span>${String(it.r).split(' ')[0]}<b>${fmt(it.w)} cm</b></span></button>`).join('') +
+  $('#edPal').innerHTML = CM.pal.map((id) => BYID[id]).filter(Boolean).map((it) => `<button type="button" class="sw cpal" data-cid="${it.id}" aria-pressed="${CM.active && CM.active.id === it.id}" title="${it.n}"><i style="background:${(E.quick.find((q) => q.id === it.id) || { c: '#8a7a66' }).c} url('${it.th}') center/cover"></i><span>${String(it.r).split(' ')[0]}<b>${fmt(it.w)} ${T.edCm}</b></span></button>`).join('') +
     `<button type="button" class="chip plain" data-ed-more>${T.edMore}</button>`;
   const p = wl.comp[CM.sel], [W, H] = wallWH(wl), b = (k, label, extra = '') => `<button type="button" class="chip plain" data-cm="${k}"${extra}>${label}</button>`;
   let a = b('undo', '↶', ` aria-label="${T.edUndo}" title="${T.edUndo}"${CM.hist.length ? '' : ' disabled'}`) + b('redo', '↷', ` aria-label="${T.edRedo}" title="${T.edRedo}"${CM.redo.length ? '' : ' disabled'}`);
   if (p) {
-    const act = CM.active && CM.active.id !== p.id ? b('swap', fill(T.edSwap, { n: fmt(CM.active.w) + ' cm' })) : '';
+    const act = CM.active && CM.active.id !== p.id ? b('swap', fill(T.edSwap, { n: fmt(CM.active.w) + ' ' + T.edCm })) : '';
     a += b('dup', T.edDup) + b('x4', '×4') + b('left', '◀', ` aria-label="${T.edNudgeL}"`) + b('right', '▶', ` aria-label="${T.edNudgeR}"`) + act + b('rot', T.edRot) + b('del', T.edDel);
   } else {
     a += `<button type="button" class="chip plain" data-ed-meas aria-pressed="${!!ED.meas}">${fill(T.edDims, { w: fmt(W, 2), h: fmt(H, 2) })} ✎</button>` + b('repeat', T.edRepeat) + b('fill', T.edFill) + b('clear', T.edClear) + `<button type="button" class="chip plain" data-ed-cut>${T.edCut}</button>` + `<button type="button" class="chip plain" data-ed-share>${T.edShare}</button>`;
@@ -1195,7 +1195,8 @@ async function cutObject(X, Y) {
   const r = ED.room; if (!r || CUT.busy) return;
   const [px, py] = toPhoto(X, Y), b = cutBase(r), [mx, my] = cutPx(r, px, py), mi = Math.floor(my) * b.w + Math.floor(mx);
   if (mx < 0 || my < 0 || mx >= b.w || my >= b.h) return;
-  const hit = r.edits.map((e, k) => (e.t === 'obj' && e.f[mi] > 127 ? k : -1)).filter((k) => k >= 0).pop();
+  const rr = Math.max(3, Math.round(12 / ED.sc * (b.w / r.W))), on = (e) => { for (let dy = -rr; dy <= rr; dy += 2) for (let dx = -rr; dx <= rr; dx += 2) { const x = Math.floor(mx) + dx, y = Math.floor(my) + dy; if (x >= 0 && y >= 0 && x < b.w && y < b.h && e.f[y * b.w + x] > 127) return true; } return false; };
+  const hit = r.edits.map((e, k) => (e.t === 'obj' && on(e) ? k : -1)).filter((k) => k >= 0).pop();   // tapped again (within a finger's width): put back
   if (hit != null) { CUT.hist.push(r.edits.slice()); r.edits.splice(hit, 1); cutApply(r); tap(0.35); toast(T.edCutBack); return; }   // tapped again: put back
   CUT.busy = true;
   try {
@@ -1465,7 +1466,7 @@ function edFrame(dt, time) {
   const lim = innerWidth >= 900 ? innerHeight : ED.stage.sh;
   for (const b of edPinsEl.children) {
     const wl = tOf(ED.room, +b.dataset.wall), [X, Y] = toScreen(wl.anchor[0], wl.anchor[1]);
-    const vis = ED.fix < 0 && ED.mode !== 'free' && X > 8 && X < innerWidth - 8 && Y > 64 && Y < lim - 24 && ED.scan > (X / innerWidth) * 1.1;
+    const vis = ED.fix < 0 && ED.mode !== 'free' && !ED.cut && X > 8 && X < innerWidth - 8 && Y > 64 && Y < lim - 24 && ED.scan > (X / innerWidth) * 1.1;
     const bw = b.offsetWidth, bx = clamp(X - bw / 2, 8, innerWidth - bw - 8);
     b.style.transform = `translate(${bx.toFixed(1)}px, ${(Y - b.offsetHeight / 2).toFixed(1)}px)`;
     b.style.opacity = vis ? '1' : '0'; b.style.pointerEvents = vis ? 'auto' : 'none';

@@ -77,6 +77,23 @@ Segment Anything (SlimSAM), les bords plafond / sol / angles sont des droites ex
 cadres et écrans deviennent des rectangles en perspective calés sur le bord du cadre. Les pièces préparées se refont avec l'outil
 d'export (SegFormer b5 + SAM), puis copie de `mask.png`, `light.png`, `thumb.jpg`, `room.json` dans `rooms/<id>/` (garder la clé
 `floor` existante de `room.json`).
+Depuis le 8/12/2026, les bords sont aussi recalés sur la couleur locale mur / objet (`snapEdges`, réglable par
+`data/experience.json > detect` : `snap: false` pour l'éteindre) ; banc 8 pièces : bords sur un vrai contour 59-86 % → 64-90 %.
+
+**Détourer (Mur par mur, bouton des outils)** : pour ce que la détection a raté. « Objet » : toucher un objet devant le mur le
+détoure (Segment Anything, ~10 Mo téléchargés une fois, marche aussi sur les pièces de la galerie) ; le toucher encore le remet.
+« Gomme » / « Pinceau » au doigt (tailles S/M/L) : ce qui doit rester devant le mur / le mur à recouvrir. ↶ annule. Les retouches
+sont rejouées sur le masque d'origine de la pièce (rien n'est enregistré, elles durent le temps de la visite).
+
+**Pose libre (Mur par mur, bouton « Pose libre » à côté de « Murs »)** : un mur à la fois, les plaques posées une par une à leur
+taille réelle (le mur est dessiné en mètres, d'après la largeur et la hauteur saisies dans « Mesures » ou estimées sur la photo).
+Toucher un modèle de la palette = l'ajouter à la suite ; le glisser sur le mur = le poser à cet endroit ; une plaque posée se prend
+au doigt (bords aimantés aux bords du mur et des autres plaques). Plaque choisie : Dupliquer, ×4 (les suivantes se décalent),
+◀ ▶ (1 cm), Pivoter, Remplacer par le modèle actif, Supprimer. Sans choix : Répéter le motif (les plaques posées, répétées
+jusqu'au bout du mur), Remplir le reste, Tout effacer (confirmation), ↶ ↷. Le mur part de ce qui y était posé.
+Quantités : exactes par modèle (chaque plaque coupée par les bords du mur, chute de longueur réutilisée pour une plaque plus
+courte du même modèle, 3 mm par trait de scie) ; marge en option dans « Mesures » (0 % par défaut en pose libre). Le message
+WhatsApp détaille chaque modèle (quantité, largeur, nombre de plaques coupées) et les mesures de chaque mur.
 
 **Mode démo (fonctions cachées du site public)** : ouvrir une page du studio avec `?demo=1` (ex. `experience/?demo=1#walls`)
 active le mode démo **sur cet appareil** (mémorisé dans le navigateur, `localStorage['hipui-demo']`) ; `?demo=0` le retire. Une
