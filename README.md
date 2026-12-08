@@ -83,6 +83,10 @@ Retouche (« Affiner le détourage ») : en plus des pinceaux, « Toucher un obj
 ~10 Mo téléchargés une fois sur les pièces de la galerie, déjà prêt sur la photo du visiteur) ; ↶ annule.
 Composeur : « Répéter le motif » répète les plaques posées (ex. 120 + 40 + 20) jusqu'au bout du mur ; les quantités sont les
 plaques à commander par modèle, chutes de longueur réutilisées pour une plaque plus courte du même modèle (3 mm par trait de scie).
+Composeur v2 (8/12/2026, retour de Raphaël) : le vrai mur de la photo redressé en fond (meubles devant en transparence), mur cadré en
+grand avec ses cotes, zoom (deux doigts, molette, − ⤢ +), vides en rouge avec leur largeur ; une plaque touchée est choisie (plus
+d'empilement sous le plafond), Dupliquer / +4 insèrent et décalent la suite (ce qui sort du mur est retiré, annulable) ;
+« Sélection » (toucher ou cadre), « Tout », groupe déplacé au doigt ou ◀◀ ◀ ▶ ▶▶, supprimé, dupliqué, changé de modèle ; « Poser N à la suite ».
 
 **Mode démo (fonctions cachées du site public)** : ouvrir une page du studio avec `?demo=1` (ex. `experience/?demo=1#walls`)
 active le mode démo **sur cet appareil** (mémorisé dans le navigateur, `localStorage['hipui-demo']`) ; `?demo=0` le retire. Une
