@@ -196,6 +196,30 @@ html.ed-on .story, html.ed-on .top, html.ed-on .dock, html.ed-on #labels, html.e
 .ed-busy-in small { color: var(--muted); font-size: .78rem; }
 .ed-busy .meter i { transition: transform .3s; }
 .ed-tools { padding-top: 2px; }
+.ed-lrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.ed-mode button { padding: 7px 11px; font-size: .78rem; }
+.ed-compui { display: grid; gap: 8px; }
+.ed-compui[hidden] { display: none; }
+.ed-pal { touch-action: pan-x; }
+.ed-pal .sw { padding: 6px 12px 6px 6px; font-size: .86rem; }
+.ed-pal .sw i { width: 30px; height: 30px; border-radius: 8px; }
+.ed-pal .sw span { display: grid; gap: 2px; font: 600 .7rem/1 var(--sans); color: var(--muted); text-align: start; }
+.ed-pal .sw span b { font: 700 .88rem/1 var(--sans); color: var(--ink); }
+.ed-act .chip { min-width: 40px; justify-content: center; }
+.ed-act .chip[disabled] { opacity: .35; cursor: default; }
+.ed-panel.cutting > :not(.ed-head):not(.ed-cutbar):not(.ed-sum) { display: none !important; }
+.ed-cutbar .chip[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.ed-cutbar .chip[disabled] { opacity: .35; }
+.ed-cutbar .go { margin-inline-start: auto; flex: none; }
+.ed-panel.free #edMats, .ed-panel.free .ed-matsl, .ed-panel.free #edTools { display: none; }
+.ed-comp { position: absolute; inset: 0; pointer-events: none; }
+.ed-comp[hidden] { display: none; }
+.ed-comp svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.ed-comp .cw { fill: none; stroke: rgba(205, 165, 107, .85); stroke-width: 1.5; stroke-dasharray: 6 5; }
+.ed-comp .cp { fill: none; stroke: rgba(255, 255, 255, .3); stroke-width: 1; }
+.ed-comp .cs { fill: rgba(205, 165, 107, .14); stroke: var(--oak); stroke-width: 2.5; }
+.ed-comp .cg { fill: rgba(205, 165, 107, .4); stroke: #fff; stroke-width: 2; stroke-dasharray: 5 4; }
+.ed-comp .ct { fill: #fff; font: 700 13px/1 var(--sans); text-anchor: middle; paint-order: stroke; stroke: rgba(0, 0, 0, .65); stroke-width: 3px; }
 .ed-tools .chip[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 .ed-split { position: absolute; top: 0; bottom: 0; width: 44px; margin-left: -22px; z-index: 1; touch-action: none; cursor: ew-resize; }
 .ed-split[hidden] { display: none; }
@@ -349,6 +373,7 @@ html.ed-on .story, html.ed-on .top, html.ed-on .dock, html.ed-on #labels, html.e
 <div class="ed" id="ed" hidden role="dialog" aria-modal="true" aria-labelledby="edTitle">
   <div class="ed-stage" id="edStage"></div>
   <div class="ed-pins" id="edPins"></div>
+  <div class="ed-comp" hidden><svg id="edCompSvg" aria-hidden="true"></svg></div>
   <div class="ed-fix" id="edFix" hidden><svg id="edFixSvg" aria-hidden="true"><polygon id="edFixPoly"/></svg></div>
   <div class="ed-top">
     <button class="pill" type="button" id="edBack">{{edBack}}</button>
@@ -366,15 +391,17 @@ html.ed-on .story, html.ed-on .top, html.ed-on .dock, html.ed-on #labels, html.e
   <div class="ed-panel" id="edPanel">
     <div class="ed-head"><p class="ed-hint" id="edHint"></p><button class="chip plain" type="button" id="edFixBtn" hidden>{{edFix}}</button></div>
     <div class="ed-fixbar" id="edFixBar" hidden><span>{{edHeight}}</span><button class="chip plain" type="button" data-h="-1" aria-label="−">−</button><b id="edH"></b><button class="chip plain" type="button" data-h="1" aria-label="+">+</button><button class="go" type="button" id="edDone">{{edDone}}</button></div>
+    <div class="ed-row ed-cutbar" id="edCutBar" hidden></div>
     <div class="ed-meas" id="edMeas" hidden>
 <label class="ed-mf"><span>{{edMeasH}}</span><span class="ed-mi"><input type="number" id="edMeasH" min="1.8" max="8" step="0.01" inputmode="decimal" dir="ltr"> m</span></label>
 <label class="ed-mf" id="edMeasWL" hidden><span id="edMeasWT"></span><span class="ed-mi"><input type="number" id="edMeasW" min="0.3" max="40" step="0.01" inputmode="decimal" dir="ltr"> m</span></label>
 <label class="ed-mf"><span>{{edWaste}}</span><select id="edWaste"><option value="0">0 %</option><option value="5">5 %</option><option value="10">10 %</option><option value="15">15 %</option></select></label>
 <p class="ed-mnote" id="edMeasNote"></p>
 </div>
-<div class="ed-label">{{edWallsL}}</div>
+<div class="ed-lrow"><span class="ed-label">{{edWallsL}}</span><div class="seg ed-mode" role="group"><button type="button" data-ed-mode="tile" aria-pressed="true">{{edModeTile}}</button><button type="button" data-ed-mode="free" aria-pressed="false">{{edModeFree}}</button></div></div>
     <div class="ed-row" id="edWalls"></div>
-    <div class="ed-label">{{edMatsL}}</div>
+    <div class="ed-compui" id="edCompUI" hidden><div class="ed-row ed-pal" id="edPal"></div><div class="ed-row ed-act" id="edAct"></div></div>
+    <div class="ed-label ed-matsl">{{edMatsL}}</div>
     <div class="ed-row" id="edMats"></div>
     <div class="ed-row ed-tools" id="edTools"></div>
     <div class="ed-sum"><div><b id="edTotal"></b><small id="edMeta"></small></div><a class="btn btn-main" id="edWa" href="https://wa.me/{{waNum}}" target="_blank" rel="noopener">{{edSend}}</a></div>
