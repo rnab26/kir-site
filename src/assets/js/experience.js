@@ -917,6 +917,43 @@ function ambOf(img, W, H) {
   for (const w of [256, 64, 24]) { const c = document.createElement('canvas'); c.width = w; c.height = Math.max(2, Math.round(w * H / W)); const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, c.width, c.height); src = c; }
   const t = new THREE.CanvasTexture(src); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = t.magFilter = THREE.LinearFilter; return t;
 }
+// prices of the studio: before VAT (data/experience.json > priceBasis = "ht") or VAT included; one place for the label
+const HT = E.priceBasis === 'ht';
+const priceTag = () => ' ' + (HT ? T.edHT : T.edTTC);
+// the quote of one room: one line per wall (or per model on a composed wall) and the floor; rows keep the numbers for the send
+// package (model, quantity, unit price, line total, wall size)
+function roomQuote(r) {
+  let total = 0, pieces = 0, area = 0, req = false, slatsOnly = true, exact = true;
+  const lines = [], rows = [];
+  for (const wl of r.walls) {
+    if (wl.compOn && wl.comp && wl.comp.length) {   // composed wall: exact count of the pieces laid, per model
+      const d = dimsOf(wl); area += d.w * d.h; if (!d.exact) exact = false;
+      for (const c of compCount(wl)) {
+        const u = c.it.k === 'slats' ? T.unitsSlat : T.units;
+        pieces += c.plates; if (c.it.k !== 'slats') slatsOnly = false;
+        if (c.it.p != null) total += c.plates * c.it.p; else req = true;
+        lines.push(fill(T.edLine, { w: wl.name, n: c.it.n, r: c.it.r, q: fmt(c.plates), u }) + ' · ' + fmt(c.it.w, 0) + ' cm' + (c.plates < c.n ? ' · ' + fill(T.cpReuse, { n: fmt(c.n) }) : '') + (c.cut ? ' · ' + fill(T.cpCut, { c: fmt(c.cut) }) : '') + ' · ' + fill(T.edDims, { w: fmt(d.w, 2), h: fmt(d.h, 2) }) + ' (' + (d.exact ? T.edExactS : T.edEstS) + ')');
+        rows.push({ wall: wl.name, it: c.it, q: c.plates, u, d, sum: c.it.p != null ? c.plates * c.it.p : null });
+      }
+      continue;
+    }
+    const it = wl.item; if (!it) continue;
+    const n = piecesOf(wl, it), u = it.k === 'slats' ? T.unitsSlat : T.units, d = dimsOf(wl);
+    pieces += n; area += d.w * d.h; if (it.k !== 'slats') slatsOnly = false; if (!d.exact) exact = false;
+    if (it.p != null) total += n * it.p; else req = true;
+    lines.push(fill(T.edLine, { w: wl.name, n: it.n, r: it.r, q: fmt(n), u }) + ' · ' + fill(T.edDims, { w: fmt(d.w, 2), h: fmt(d.h, 2) }) + ' (' + (d.exact ? T.edExactS : T.edEstS) + ')');
+    rows.push({ wall: wl.name, it, q: n, u, d, sum: it.p != null ? n * it.p : null });
+  }
+  const fl = hasFloor(r) ? r.floor : null;
+  if (fl && flOk(fl.item)) {   // floor: the area typed by the visitor, else the visible floor's extent (an estimate); + the pattern's cutting margin
+    const f = fl.item, a = fl.ma || fl.w * fl.d, wst = flWaste(f), buy = a * (1 + wst / 100), z = flSize(f), n = Math.ceil(buy / (z[0] * z[1] / 10000) - 1e-6);
+    const pm = (f.fk === 'tile' ? FK.tile.p : FK.wood.p);
+    area += a; if (!fl.ma) exact = false; if (pm != null) total += buy * pm; else req = true;
+    lines.push(fill(T.edLine, { w: T.edFloor, n: flName(f), r: T.flTestR, q: fmt(buy, 1), u: T.edFloorUnit }) + ' · ' + fmt(n) + ' ' + (f.fk === 'tile' ? T.flTiles : T.flPlanks) + ' · ' + fill(T.flMargin, { p: wst }) + ' · ' + fmt(a, 1) + ' ' + T.edFloorUnit + ' (' + (fl.ma ? T.edExactS : T.edEstS) + ')');
+    rows.push({ wall: T.edFloor, it: { n: flName(f), r: T.flTestR, p: pm, u: '' }, q: +buy.toFixed(1), u: T.edFloorUnit, d: null, sum: pm != null ? buy * pm : null });
+  }
+  return { lines, rows, total, pieces, area, req, slatsOnly, exact };
+}
 function edUI() {
   const r = ED.room, fl = hasFloor(r) ? r.floor : null, ws = wallSel(), all = ws.length === r.walls.length, onFloor = ED.sel.has(FL);
   const pin = (t, i) => (t.anchor ? `<button type="button" class="pin${ED.touched ? '' : ' ping'}" data-wall="${i}" aria-pressed="${ED.sel.has(i)}"><i${thumb(t.item)}>${t.item ? '' : '+'}</i>${t.name}</button>` : '');
@@ -947,40 +984,17 @@ function edUI() {
   edPanel.classList.toggle('fixing', busyMode);
   $('#edH').textContent = fmt(r.walls[0].h, 2) + ' ' + (T.edDims.split('{h}')[1] || 'm').trim();
   hint.classList.toggle('wait', ED.sel.size > 0 && !ED.applied);
-  // total, size and the WhatsApp message with one line per wall (and one for the floor)
-  let total = 0, pieces = 0, area = 0, req = false, slatsOnly = true, exact = true;
-  const lines = [];
-  for (const wl of r.walls) {
-    if (wl.compOn && wl.comp && wl.comp.length) {   // composed wall: exact count of the pieces laid, per model
-      const d = dimsOf(wl); area += d.w * d.h; if (!d.exact) exact = false;
-      for (const c of compCount(wl)) {
-        const u = c.it.k === 'slats' ? T.unitsSlat : T.units;
-        pieces += c.plates; if (c.it.k !== 'slats') slatsOnly = false;
-        if (c.it.p != null) total += c.plates * c.it.p; else req = true;
-        lines.push(fill(T.edLine, { w: wl.name, n: c.it.n, r: c.it.r, q: fmt(c.plates), u }) + ' · ' + fmt(c.it.w, 0) + ' cm' + (c.plates < c.n ? ' · ' + fill(T.cpReuse, { n: fmt(c.n) }) : '') + (c.cut ? ' · ' + fill(T.cpCut, { c: fmt(c.cut) }) : '') + ' · ' + fill(T.edDims, { w: fmt(d.w, 2), h: fmt(d.h, 2) }) + ' (' + (d.exact ? T.edExactS : T.edEstS) + ')');
-      }
-      continue;
-    }
-    const it = wl.item; if (!it) continue;
-    const n = piecesOf(wl, it), u = it.k === 'slats' ? T.unitsSlat : T.units, d = dimsOf(wl);
-    pieces += n; area += d.w * d.h; if (it.k !== 'slats') slatsOnly = false; if (!d.exact) exact = false;
-    if (it.p != null) total += n * it.p; else req = true;
-    lines.push(fill(T.edLine, { w: wl.name, n: it.n, r: it.r, q: fmt(n), u }) + ' · ' + fill(T.edDims, { w: fmt(d.w, 2), h: fmt(d.h, 2) }) + ' (' + (d.exact ? T.edExactS : T.edEstS) + ')');
-  }
+  // total, size and the WhatsApp message with one line per wall (and one for the floor): roomQuote, shared with the send package
+  const Q = roomQuote(r), { lines, total, pieces, area, req, slatsOnly, exact } = Q;
   edMeasUI(exact);
-  if (fl && flOk(fl.item)) {   // floor: the area typed by the visitor, else the visible floor's extent (an estimate); + the pattern's cutting margin
-    const f = fl.item, a = fl.ma || fl.w * fl.d, wst = flWaste(f), buy = a * (1 + wst / 100), z = flSize(f), n = Math.ceil(buy / (z[0] * z[1] / 10000) - 1e-6);
-    const pm = (f.fk === 'tile' ? FK.tile.p : FK.wood.p);
-    area += a; if (!fl.ma) exact = false; if (pm != null) total += buy * pm; else req = true;
-    lines.push(fill(T.edLine, { w: T.edFloor, n: flName(f), r: T.flTestR, q: fmt(buy, 1), u: T.edFloorUnit }) + ' · ' + fmt(n) + ' ' + (f.fk === 'tile' ? T.flTiles : T.flPlanks) + ' · ' + fill(T.flMargin, { p: wst }) + ' · ' + fmt(a, 1) + ' ' + T.edFloorUnit + ' (' + (fl.ma ? T.edExactS : T.edEstS) + ')');
-  }
-  $('#edTotal').textContent = lines.length ? (total ? fmt(total) + ' ₪' : T.onRequest) : '–';
+  $('#edTotal').textContent = lines.length ? (total ? fmt(total) + ' ₪' + priceTag() : T.onRequest) : '–';
   $('#edMeta').textContent = lines.length ? (pieces ? fill(T.edMeta, { q: fmt(pieces), u: slatsOnly ? T.unitsSlat : T.units, a: fmt(area, 1) }) : fmt(area, 1) + ' ' + T.edFloorUnit) + (req && total ? ' ' + T.edReq : '') : '';
-  const msg = [T.edMsg, ...lines, lines.length ? fill(T.edMsgWaste, { p: wasteOf() }) + (exact ? '' : ' · ' + T.edMsgEst) : '', total ? fill(T.edMsgTotal, { t: fmt(total) + ' ₪' }) : ''].filter(Boolean).join('\n');
+  const msg = [T.edMsg, ...lines, lines.length ? fill(T.edMsgWaste, { p: wasteOf() }) + (exact ? '' : ' · ' + T.edMsgEst) : '', total ? fill(T.edMsgTotal, { t: fmt(total) + ' ₪' + priceTag() }) : '', total && HT ? fill(T.edHTNote, { v: fmt(E.vat || 18) }) : ''].filter(Boolean).join('\n');
   if (lines.length) $('#edMeta').textContent += ' · ' + (exact ? T.edExactS : T.edEstS);
   $('#edWa').href = 'https://wa.me/' + E.wa + '?text=' + encodeURIComponent(msg);
   edCartUI();
   ED.msg = msg;
+  compSave();
   // presentation tools: before / after line, light mood, share the picture
   // the light of the picture is one choice of three (one group), the other tools are actions with an icon
   $('#edTools').innerHTML = `<span class="ed-seg" role="group" aria-label="${T.edLight}">` + [['☀', T.edDay], ['☾', T.edEve], ['✦', T.edBright]].map(([ic, n], i) => `<button type="button" data-ed-mood="${i}" aria-pressed="${ED.mood === i}"><i aria-hidden="true">${ic}</i>${n}</button>`).join('') + '</span>' +
@@ -1062,7 +1076,7 @@ function compTexOf(wl) {   // repaint the wall's composition picture (transparen
 }
 const cpWall = () => (ED.room && CP.wall >= 0 ? ED.room.walls[CP.wall] : null);
 function cpPush() { const wl = cpWall(); CP.undo.push(cpState(wl)); if (CP.undo.length > 80) CP.undo.shift(); CP.redo = []; }
-function cpCommit() { const wl = cpWall(); wl.compOn = wl.comp.length > 0; compTexOf(wl); edUniforms(); edUI(); cpDraw(); cpUI(); compSave(); }
+function cpCommit() { const wl = cpWall(); if (ED.room) ED.room.touched = true; wl.compOn = wl.comp.length > 0; compTexOf(wl); edUniforms(); edUI(); cpDraw(); cpUI(); compSave(); }
 async function cpLoadFaces(ids) { await Promise.all([...new Set(ids)].map((id) => faceOf(id).catch(() => null))); }
 // geometry of the drawing: wall rectangle fitted in the stage with a margin, y up
 function cpView() {   // the wall fills the stage (small margin for the metre marks), then the visitor's zoom and pan
@@ -1471,33 +1485,69 @@ function cpTabs() {
   for (const pn of cpEl.querySelectorAll('[data-pane]')) pn.hidden = pn.dataset.pane !== CP.tab;
   cpEl.classList.toggle('cp-min', CP.min);
 }
-// compositions are kept in this browser per prepared room and wall, so a reload or a visit later finds them again (not for a
-// visitor's own photo, which is not kept)
-const CKEY = 'kir-comp-v1';
+// the studio is kept in this browser (Raphael 13/12/2026: "si je vais en arriere les murs modifies ne sont pas conserves"): every
+// room's finishes and compositions, the room open last, and the visitor's own photo (picture + its analysis, in IndexedDB), so
+// going back, reloading or coming back later finds everything as it was. The old composition key is still read.
+const CKEY = 'kir-comp-v1', SKEY = 'kir-studio-v2';
+const stLoad = () => { try { return JSON.parse(localStorage.getItem(SKEY) || '{}'); } catch (er) { return {}; } };
 let compSaveT = 0;
 function compSave() {
   clearTimeout(compSaveT);
   compSaveT = setTimeout(() => {
-    const r = ED.room; if (!r || r.id === 'mine') return;
+    const r = ED.room; if (!r || !r.walls) return;
     try {
-      const all = JSON.parse(localStorage.getItem(CKEY) || '{}');
-      all[r.id] = r.walls.map((wl) => (wl.comp && wl.comp.length ? { c: wl.comp, L: wl.layers || null, a: wl.layer || 1, mw: wl.mw || null, g: wl.gap || 0 } : null));
-      localStorage.setItem(CKEY, JSON.stringify(all));
-    } catch (er) { /* storage full or off: the composition simply lasts the visit */ }
+      const st = stLoad(); st.rooms = st.rooms || {}; st.last = r.id;
+      if (r.touched || r.walls.some((wl) => wl.compOn)) st.rooms[r.id] = { w: r.walls.map((wl) => ({ it: wl.item ? wl.item.id : null, on: !!wl.compOn, c: wl.comp && wl.comp.length ? wl.comp : null, L: wl.layers || null, a: wl.layer || 1, mw: wl.mw || null, g: wl.gap || 0 })), mh: r.mh || null, t: Date.now() };
+      localStorage.setItem(SKEY, JSON.stringify(st));
+    } catch (er) { /* storage full or off: the studio simply lasts the visit */ }
   }, 400);
 }
 function compRestore(r) {
-  if (!r || r.id === 'mine' || r.compRestored) return;
+  if (!r || r.compRestored) return;
   r.compRestored = true;
-  let saved = null; try { saved = (JSON.parse(localStorage.getItem(CKEY) || '{}'))[r.id]; } catch (er) { saved = null; }
-  if (!saved) return;
-  const ids = [];
+  const st = stLoad(); let sv = st.rooms && st.rooms[r.id];
+  if (!sv && r.id !== 'mine') { try { const old = (JSON.parse(localStorage.getItem(CKEY) || '{}'))[r.id]; if (old) sv = { w: old.map((o) => (o ? Object.assign({ on: true }, o) : null)) }; } catch (er) { sv = null; } }
+  if (!sv || !sv.w) return;
+  if (sv.mh) { r.mh = sv.mh; for (const wl of r.walls) { const k = wl.w / wl.h; wl.h = sv.mh; wl.w = k * sv.mh; } }
+  const ids = []; let any = false;
   r.walls.forEach((wl, i) => {
-    const sv = saved[i]; if (!sv || wl.comp && wl.comp.length) return;
-    wl.comp = (sv.c || []).filter((p) => BYID[p.id]); if (!wl.comp.length) return;
-    wl.layers = sv.L || null; wl.layer = sv.a || 1; if (sv.mw) wl.mw = sv.mw; if (sv.g) wl.gap = sv.g; wl.compOn = true; ids.push(...wl.comp.map((p) => p.id));
+    const o = sv.w[i]; if (!o) return;
+    if (o.it !== undefined) { wl.item = o.it && BYID[o.it] ? BYID[o.it] : null; any = true; if (wl.item) ids.push(wl.item.id); }
+    if (o.c && !(wl.comp && wl.comp.length)) { wl.comp = o.c.filter((p) => BYID[p.id]); wl.layers = o.L || null; wl.layer = o.a || 1; if (o.g) wl.gap = o.g; ids.push(...wl.comp.map((p) => p.id)); }
+    if (o.mw) wl.mw = o.mw;
+    wl.compOn = !!(o.on && wl.comp && wl.comp.length); if (wl.compOn) any = true;
   });
-  if (ids.length) cpLoadFaces(ids).then(() => { for (const wl of r.walls) if (wl.compOn) compTexOf(wl); if (ED.room === r) { edUniforms(); edUI(); } toast(T.cpRestored); });
+  if (!any) return;
+  r.inited = true; r.touched = true; if (r === ED.def) ED.dirty = true;
+  cpLoadFaces(ids).then(() => { for (const wl of r.walls) if (wl.compOn) compTexOf(wl); if (ED.room === r && ED.open) { edUniforms(); edUI(); } });
+  if (ED.open) toast(T.edResumed);
+}
+// the visitor's photo, kept in IndexedDB: the picture as sent (or improved) and its analysis (typed arrays clone as they are)
+let idbP = null;
+function idb() { return idbP || (idbP = new Promise((res, rej) => { const q = indexedDB.open('kir-studio', 1); q.onupgradeneeded = () => q.result.createObjectStore('kv'); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); })); }
+async function idbDo(mode, fn) { const db = await idb(); return new Promise((res, rej) => { const t = db.transaction('kv', mode), q = fn(t.objectStore('kv')); t.oncomplete = () => res(q && q.result); t.onerror = () => rej(t.error); }); }
+function mineSave(blob, r) {
+  const keep = Object.assign({}, r); delete keep.debug; delete keep.refine;
+  idbDo('readwrite', (os) => os.put({ blob, r: keep, t: Date.now() }, 'mine')).then(() => { ED.mineSaved = true; }).catch((er) => console.warn('photo not kept', er));
+}
+async function mineLoad() {
+  try {
+    const v = await idbDo('readonly', (os) => os.get('mine')); if (!v || !v.blob || !v.r) return null;
+    const img = new Image(); img.src = URL.createObjectURL(v.blob); await img.decode();
+    ED.rooms.mine = photoRoom(img, v.r); ED.rooms.mine.blob = v.blob; return ED.rooms.mine;
+  } catch (er) { console.warn('photo not restored', er); return null; }
+}
+try { idbDo('readonly', (os) => os.count('mine')).then((n) => { ED.mineSaved = n > 0; }).catch(() => {}); } catch (er) { /* no IndexedDB */ }
+// coming back to the studio: the room open last opens again (once per visit)
+async function resumeLast() {
+  if (ED.resumed) return; ED.resumed = true;
+  const last = stLoad().last; if (!last || !ED.def || last === ED.def.id) return;
+  try {
+    let r = ED.rooms[last];
+    if (!r && last === 'mine') { busy(T.edResuming, 0.5); r = await mineLoad(); busy(null); }
+    else if (!r && (E.rooms || []).includes(last)) r = ED.rooms[last] = await preparedRoom(last);
+    if (r && ED.open) edSetRoom(r);
+  } catch (er) { busy(null); }
 }
 function cpUI() {
   const wl = cpWall(); if (!wl) return;
@@ -1517,7 +1567,7 @@ function cpUI() {
   $('#cpHint').textContent = CP.selMode ? T.cpSelModeHint : idx.length > 1 ? T.cpGrpHint : p ? T.cpSelHint : gw >= 0.005 ? fill(T.cpGapHint, { c: fmt(Math.round(gw * 100)) }) : T.cpTapWall;
   $('#cpSum').innerHTML = cnt.length ? cnt.map((c) => `<span><b>${fmt(c.plates)}</b> × ${c.it.r} · ${fmt(c.it.w, 0)} ${T.cpCm}${c.plates < c.n ? ' <small>' + fill(T.cpReuse, { n: fmt(c.n) }) + '</small>' : ''}${c.cut ? ' <small>' + fill(T.cpCut, { c: fmt(c.cut) }) + '</small>' : ''}</span>`).join('') + `<span class="cp-dim">${fill(T.edDims, { w: fmt(d.w, 2), h: fmt(d.h, 2) })} · ${d.exact ? T.edExactS : T.edEstS}</span>` : '';
   let tot = 0, ask = false; for (const c of cnt) { if (c.it.p != null) tot += c.plates * c.it.p; else ask = true; }
-  $('#cpTotal').textContent = cnt.length ? fmt(Math.round(tot)) + ' ₪' + (ask ? ' ' + T.cpTotalQ : '') : '';
+  $('#cpTotal').textContent = cnt.length ? fmt(Math.round(tot)) + ' ₪' + priceTag() + (ask ? ' ' + T.cpTotalQ : '') : '';
   $('#cpGaps').innerHTML = [0, 1, 2, 3, 5].map((c) => `<button type="button" class="cp-chip" data-cp-gap="${c}" aria-pressed="${Math.round(gapOf(wl) * 100) === c}">${c ? fmt(c) + ' ' + T.cpCm : T.cpGapNone}</button>`).join('');
   cpPalette(); cpLayersUI(); cpTabs();
 }
@@ -1540,7 +1590,8 @@ async function cpPlan() {
     g.fillStyle = '#b9ac98'; g.textAlign = rtl ? 'left' : 'right'; g.fillText(c.it.p != null ? fmt(c.plates * c.it.p) + ' ₪' : T.cpOnReq, X(W - pad), y); g.textAlign = rtl ? 'right' : 'left';
     y += lh;
   }
-  g.fillStyle = '#cda56b'; g.font = '700 34px system-ui, sans-serif'; g.fillText(T.cpPlanTotal + ' : ' + fmt(Math.round(tot)) + ' ₪' + (ask ? ' ' + T.cpTotalQ : ''), X(pad), y + 24);
+  g.fillStyle = '#cda56b'; g.font = '700 34px system-ui, sans-serif'; g.fillText(T.cpPlanTotal + ' : ' + fmt(Math.round(tot)) + ' ₪' + priceTag() + (ask ? ' ' + T.cpTotalQ : ''), X(pad), y + 24);
+  if (HT) { g.fillStyle = '#b9ac98'; g.font = '500 24px system-ui, sans-serif'; g.fillText(fill(T.edHTNote, { v: fmt(E.vat || 18) }), X(pad), y + 62); }
   g.fillStyle = '#8c826f'; g.font = '400 22px system-ui, sans-serif'; g.fillText(T.cpPlanFoot, X(pad), out.height - 30);
   [CP.zoom, CP.pan, CP.ms, CP.sel] = keep; cpDraw();
   const blob = await new Promise((r) => out.toBlob(r, 'image/png'));
@@ -1560,12 +1611,16 @@ async function cpOpen() {
   else if (!CP.tool || !BYID[CP.tool]) CP.tool = (wl.comp[wl.comp.length - 1] || {}).id || (MYSEL[0] && MYSEL[0].id) || (ED.recent[0] && ED.recent[0].id) || (E.quick[0] && E.quick[0].id) || ITEMS[0].id;
   cpLayers(wl);
   selSet([]); CP.selMode = false; CP.zoom = 1; CP.pan = [0, 0]; CP.undo = []; CP.redo = []; CP.open = true; cpEl.hidden = false;
+  if (history.pushState) history.pushState({ ed: 1, cp: 1 }, '', location.pathname + location.search + '#compose');
   cpUI(); requestAnimationFrame(cpDraw);
   await cpLoadFaces(wl.comp.map((p) => p.id).concat(CP.tool ? [CP.tool] : [])); cpDraw();
 }
-function cpClose() { CP.open = false; cpEl.hidden = true; CP.drag = null; const wl = cpWall(); if (wl) { wl.compOn = wl.comp.length > 0; compTexOf(wl); } edUniforms(); edUI(); compSave(); }
+function cpClose(fromPop) {
+  if (!CP.open) return;
+  if (fromPop !== true && history.state && history.state.cp) { history.back(); return; }   // the popstate comes back here
+  CP.open = false; cpEl.hidden = true; CP.drag = null; const wl = cpWall(); if (wl) { wl.compOn = wl.comp.length > 0; compTexOf(wl); } edUniforms(); edUI(); compSave(); }
 $('#edCompBtn').addEventListener('click', cpOpen);
-$('#cpBack').addEventListener('click', cpClose);
+$('#cpBack').addEventListener('click', () => cpClose());
 $('#cpQ').addEventListener('input', (e) => { CP.q = e.target.value; cpPalette(); });
 $('#cpLays').addEventListener('change', (e) => { const el = e.target.closest('[data-lay-name]'); if (!el) return; const wl = cpWall(), L = cpLayers(wl).find((x) => x.id === +el.dataset.layName); if (!L) return; const v = el.value.trim().slice(0, 30); if (v && v !== L.name) { cpPush(); L.name = v; cpCommit(); } else el.value = L.name; });
 $('#cpAlpha').addEventListener('input', (e) => { CP.alpha = clamp(+e.target.value / 100, 0.2, 1); cpDraw(); });
@@ -1806,7 +1861,8 @@ function edSelect(i) {
 async function edApply(it) {
   const r = ED.room; let targets = wallSel();
   if (!targets.length) { targets = r.walls.map((_, i) => i); toast(T.edAllApplied); if (ED.sel.has(FL)) ED.sel = new Set(targets); }
-  for (const i of targets) { r.walls[i].item = it; r.walls[i].compOn = false; if (it) ED.rev[i] = 0; }   // a plain finish replaces the composition (kept for later)
+  for (const i of targets) { r.walls[i].item = it; r.walls[i].compOn = false; if (it) ED.rev[i] = 0; }
+  r.touched = true;   // a plain finish replaces the composition (kept for later)
   if (it && !E.quick.some((q) => q.id === it.id)) ED.recent = [it, ...ED.recent.filter((x) => x.id !== it.id)].slice(0, 4);
   ED.applied = true; ED.dirty = true; ED.touched = true; tap(0.45);
   edUniforms(); edUI();
@@ -1907,6 +1963,7 @@ function edOpen(push = true) {
   renderPass.enabled = bloom.enabled = outPass.enabled = roomPass.enabled = false; editPass.enabled = true;
   if (push && history.pushState) history.pushState({ ed: 1 }, '', location.pathname + location.search + '#walls');
   $('#edBack').focus({ preventScroll: true });
+  resumeLast();
 }
 function edClose(fromPop) {
   if (!ED.open) return;
@@ -1919,7 +1976,7 @@ function edClose(fromPop) {
   if (location.hash === '#walls' && history.replaceState) history.replaceState(null, '', location.pathname + location.search + '#room');
   if (ED.boot) { ED.boot = false; measure(); scrollTo(0, roomTop + roomLen * 0.97); }
 }
-addEventListener('popstate', () => { if (ED.open) edClose(true); });
+addEventListener('popstate', () => { if (CP.open) { cpClose(true); return; } if (ED.open) edClose(true); });
 document.addEventListener('click', (e) => {
   if (e.target.closest('[data-ed-open]')) { edOpen(); return; }
   if (e.target.closest('[data-ed-comp]')) { edOpen(); if (ED.open && !CP.open) cpOpen(); return; }   // straight into the composer of the main wall
@@ -1958,6 +2015,61 @@ async function edShare() {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'hipui-israel.jpg'; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
+// the client package (Raphael 13/12/2026: "envoyer la/les photos des pieces modifiees avec les informations des materiaux, prix,
+// quantites, references [...] pour bien chauffer un client"): one picture per dressed room, framed on the whole photo, and a
+// message with each wall, model, reference, quantity, unit price, line and room totals, the price basis, the product links and
+// how to go on. Phones share pictures + text in one go (WhatsApp); elsewhere the pictures download and WhatsApp opens with the text.
+const roomHas = (r) => r && r.walls && (r.touched || r !== ED.def) && (r.walls.some((wl) => wl.item || (wl.compOn && wl.comp && wl.comp.length)) || (hasFloor(r) && flOk(r.floor.item)));
+const nextFrame = () => new Promise((res) => requestAnimationFrame(() => res()));
+async function roomPicture(r) {   // the whole photo of the room, dressed, without the selection glow, as a JPEG blob
+  await Promise.all(r.walls.filter((wl) => wl.item).map((wl) => faceOf(wl.item.id).catch(() => null)));
+  const ids = []; for (const wl of r.walls) if (wl.compOn) ids.push(...wl.comp.map((p) => p.id));
+  await cpLoadFaces(ids); for (const wl of r.walls) if (wl.compOn) compTexOf(wl);
+  edUniforms(); await nextFrame();
+  const keep = [EU.uFocus.value, EU.uScan.value, EU.uSplit.value, EU.uWin.value.clone(), EU.uRev.value.clone()];
+  const cw = canvas.width, ch = canvas.height, sc = Math.min(cw / r.W, ch / r.H), z = cw / (sc * r.W), w = ch / (sc * r.H);
+  EU.uFocus.value = 0; EU.uScan.value = 3; EU.uSplit.value = 2; EU.uRev.value.set(1, 1, 1, 1);
+  EU.uWin.value.set(-(z - 1) / 2, -(w - 1) / 2, z, w);
+  composer.render(0);
+  const pw = Math.round(sc * r.W), ph = Math.round(sc * r.H), out = document.createElement('canvas'); out.width = pw; out.height = ph;
+  out.getContext('2d').drawImage(canvas, Math.round((cw - pw) / 2), Math.round((ch - ph) / 2), pw, ph, 0, 0, pw, ph);
+  [EU.uFocus.value, EU.uScan.value, EU.uSplit.value] = keep; EU.uWin.value.copy(keep[3]); EU.uRev.value.copy(keep[4]);
+  return new Promise((res) => out.toBlob(res, 'image/jpeg', 0.9));
+}
+function roomTitle(r, k) { return r.id === 'mine' ? T.edRoomMine : fill(T.edRoomN, { n: k + 1 }); }
+async function edSend() {
+  const rooms = [ED.room, ED.def, ...Object.values(ED.rooms)].filter((r, i, a) => r && a.indexOf(r) === i && roomHas(r));
+  if (!rooms.length) { toast(T.edSendNone); return; }
+  const cur = ED.room, sel = new Set(ED.sel), files = [], parts = [], site = location.origin + location.pathname;
+  let grand = 0, ask = false, est = false;
+  busy(T.edSending, 0.08);
+  try {
+    for (let k = 0; k < rooms.length; k++) {
+      const r = rooms[k];
+      if (r !== ED.room) { edSetRoom(r); edView(); ED.win.copy(ED.goal); }
+      const blob = await roomPicture(r);
+      if (blob) files.push(new File([blob], `hipui-israel-${k + 1}.jpg`, { type: 'image/jpeg' }));
+      const Q = roomQuote(r); grand += Q.total; if (Q.req) ask = true; if (!Q.exact) est = true;
+      const head = '🏠 ' + roomTitle(r, (E.rooms || []).indexOf(r.id)) + (rooms.length > 1 ? ` (${fill(T.edSendPic, { n: k + 1 })})` : '');
+      const rows = Q.rows.map((x) => '• ' + x.wall + (x.d ? ` (${fmt(x.d.w, 2)} × ${fmt(x.d.h, 2)} m)` : '') + ' : ' + x.it.n + (x.it.r ? ` [${x.it.r}]` : '') + ' – ' + fmt(x.q) + ' ' + x.u +
+        (x.it.p != null ? ` × ${fmt(x.it.p)} ₪ = ${fmt(Math.round(x.sum))} ₪` + priceTag() : ' – ' + T.onRequest) + (x.it.u ? '\n   ' + location.origin + x.it.u : ''));
+      parts.push([head, ...rows, Q.total ? fill(T.edSendSub, { t: fmt(Math.round(Q.total)) + ' ₪' + priceTag() }) : ''].filter(Boolean).join('\n'));
+      busy(T.edSending, 0.1 + 0.8 * (k + 1) / rooms.length);
+    }
+  } finally { if (ED.room !== cur) { edSetRoom(cur); } ED.sel = sel; edUniforms(); edUI(); busy(null); }
+  const text = [T.edSendHead, '', parts.join('\n\n'), '',
+    grand ? '💰 ' + fill(T.edSendTotal, { t: fmt(Math.round(grand)) + ' ₪' + priceTag() }) + (ask ? ' ' + T.edReq : '') : '',
+    HT ? fill(T.edHTNote, { v: fmt(E.vat || 18) }) : T.edTTCNote,
+    fill(T.edMsgWaste, { p: wasteOf() }) + (est ? ' · ' + T.edMsgEst : ''),
+    '', fill(T.edSendCta, { l: 'https://wa.me/' + E.wa }), fill(T.edSendSite, { l: site })].filter((x, i, a) => x !== '' || (a[i - 1] !== '' && i > 0)).join('\n');
+  try {
+    if (files.length && navigator.canShare && navigator.canShare({ files })) { await navigator.share({ files, text }); return; }
+  } catch (er) { if (er && er.name === 'AbortError') return; }
+  for (const f of files) { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+  if (files.length) toast(T.edSendDl);
+  window.open('https://wa.me/' + E.wa + '?text=' + encodeURIComponent(text), '_blank', 'noopener');
+}
+$('#edWa').addEventListener('click', (e) => { if ([ED.room, ED.def, ...Object.values(ED.rooms)].some((r) => roomHas(r))) { e.preventDefault(); edSend(); } });
 $('#edBack').addEventListener('click', () => edClose());
 let drag = null;
 edStage.addEventListener('pointerdown', (e) => {
@@ -2013,6 +2125,7 @@ function roomTiles() {
   const tile = (id, img, label, extra = '') => `<button type="button" class="room${extra}" data-room="${id}" aria-pressed="${ED.room && ED.room.id === id}">${img}<span>${label}</span></button>`;
   let h = tile('upload', '<i>+</i>', ED.rooms.mine ? '+' : T.edUpload, ' up');   // the visitor's photo first: it is the point
   if (ED.rooms.mine) h += tile('mine', `<img src="${ED.rooms.mine.thumb}" alt="">`, T.edUpload);
+  else if (ED.mineSaved) h += tile('mine', '<i>⟲</i>', T.edMinePrev);
   (E.rooms || []).forEach((id, i) => { h += tile(id, `<img src="${E.assets}rooms/${id}/thumb.jpg" alt="" loading="lazy">`, fill(T.edRoomN, { n: i + 1 })); });
   $('#edRoomList').innerHTML = h;
 }
@@ -2037,30 +2150,81 @@ $('#edRoomList').addEventListener('click', async (e) => {
   const id = b.dataset.room;
   if (id === 'upload') { $('#edFile').click(); return; }
   if (ED.def && id === ED.def.id) { edSetRoom(ED.def); return; }
-  if (id === 'mine') { edSetRoom(ED.rooms.mine); return; }
+  if (id === 'mine') { if (!ED.rooms.mine) { busy(T.edResuming, 0.5); await mineLoad(); busy(null); } if (ED.rooms.mine) edSetRoom(ED.rooms.mine); else toast(T.error); return; }
   try { if (!ED.rooms[id]) ED.rooms[id] = await preparedRoom(id); edSetRoom(ED.rooms[id]); } catch (er) { toast(T.error); }
 });
-const busy = (txt, p) => { $('#edBusy').hidden = txt == null; if (txt != null) { $('#edBusyT').textContent = txt; $('#edBusyBar').style.transform = `scaleX(${p || 0})`; } };
+// progress of the photo analysis (Raphael: "la barre reste bloquee vers la fin"). The AI blocks the page while it computes (a
+// worker would free it but measured 7-13x slower), so a JavaScript animation cannot move the bar. Each step instead starts a
+// CSS transition of the bar toward the end of its slice, over the step's expected time: the browser's compositor runs it even
+// while the page is busy, the bar never goes back, and the step's name tells what is going on.
+const PB = { k: '', p: 0 };
+const PBPLAN = { download: [0.02, 0.45, 40], init: [0.45, 0.55, 10], seg: [0.55, 0.69, 6], depth: [0.69, 0.77, 4], walls: [0.77, 0.82, 2], mask: [0.82, 0.87, 3], cut: [0.87, 0.98, 10], done: [0.98, 1, 0.3] };
+function pbStep(k, real) {
+  const pl = PBPLAN[k]; if (!pl) return;
+  const bar = $('#edBusyBar'), m = new DOMMatrixReadOnly(getComputedStyle(bar).transform === 'none' ? undefined : getComputedStyle(bar).transform), now = Math.max(PB.p, m.a || 0);
+  $('#edBusy').hidden = false;
+  $('#edBusyT').textContent = k === 'download' ? fill(T.edLoadAI, { p: Math.round((real || 0) * 100) }) : T['edStep' + k[0].toUpperCase() + k.slice(1)] || T.edAnalyze;
+  if (k === 'download') { PB.k = k; PB.p = Math.max(now, pl[0] + (pl[1] - pl[0]) * (real || 0)); bar.style.transition = 'transform .35s ease-out'; bar.style.transform = `scaleX(${PB.p})`; return; }
+  if (PB.k === k) return;
+  PB.k = k;
+  bar.style.transition = 'none'; bar.style.transform = `scaleX(${Math.max(now, pl[0])})`; void bar.offsetWidth;
+  bar.style.transition = `transform ${pl[2] * 1.6}s cubic-bezier(.15,.6,.35,1)`; bar.style.transform = `scaleX(${pl[1] - 0.004})`;
+  PB.p = Math.max(now, pl[0]);
+}
+function pbEnd() { PB.k = ''; PB.p = 0; const bar = $('#edBusyBar'); bar.style.transition = ''; }
+const busy = (txt, p) => { if (PB.k) pbEnd(); $('#edBusy').hidden = txt == null; if (txt != null) { $('#edBusyT').textContent = txt; $('#edBusyBar').style.transform = `scaleX(${p || 0})`; } };
 let detector = null;
+// the "improve the photo" step: before / after side by side, what was corrected, two buttons (improved first). Resolves true
+// (improved), false (original) or null (closed)
+function enhAsk(orig, enh) {
+  const el = $('#edEnh'), small = (src) => { const c = document.createElement('canvas'), w = 720, h = Math.round(720 * (src.naturalHeight || src.height) / (src.naturalWidth || src.width)); c.width = w; c.height = h; c.getContext('2d').drawImage(src, 0, 0, w, h); return c.toDataURL('image/jpeg', 0.8); };
+  $('#edEnhA').src = small(orig); $('#edEnhB').src = small(enh.canvas);
+  const i = enh.info, bits = [];
+  if (i.deg || i.keystone) bits.push(fill(T.edEnhAngle, { d: fmt(Math.abs(i.deg), 1) }));
+  if (Math.abs(i.gain) >= 3) bits.push(i.gain > 0 ? fill(T.edEnhLight, { p: fmt(i.gain) }) : T.edEnhDark);
+  if (i.wb) bits.push(T.edEnhColor);
+  if (i.up) bits.push(T.edEnhUp);
+  bits.push(T.edEnhSharp);
+  $('#edEnhInfo').textContent = bits.join(' · ');
+  el.hidden = false; $('#edEnhYes').focus({ preventScroll: true });
+  return new Promise((res) => {
+    const done = (v) => { el.hidden = true; for (const [b, f] of hs) b.removeEventListener('click', f); res(v); };
+    const hs = [[$('#edEnhYes'), () => done(true)], [$('#edEnhNo'), () => done(false)], [$('#edEnhX'), () => done(null)]];
+    for (const [b, f] of hs) b.addEventListener('click', f);
+  });
+}
 $('#edFile').addEventListener('change', async (e) => {
   const file = e.target.files && e.target.files[0]; e.target.value = '';
   if (!file) return;
   roomsOpen(false);
-  busy(fill(T.edLoadAI, { p: 0 }), 0.02);
+  let img = null, keepBlob = file;
   try {
-    const img = new Image(); img.src = URL.createObjectURL(file); await img.decode();
+    const im0 = new Image(); im0.src = URL.createObjectURL(file); await im0.decode();
     if (!detector) detector = await import(E.detect);
+    img = im0;
+    // "improve the photo": before / after, the visitor chooses (the improved one is offered first)
+    busy(T.edStepEnhance, 0.3); await nextFrame();
+    let enh = null; try { enh = detector.enhancePhoto(im0); } catch (er) { console.warn('photo not improved', er); }
+    busy(null);
+    if (enh) {
+      const pick = await enhAsk(im0, enh);
+      if (pick === null) return;   // closed: nothing imported
+      if (pick) { img = enh.canvas; keepBlob = await new Promise((res) => enh.canvas.toBlob(res, 'image/jpeg', 0.92)) || file; }
+    }
+    pbStep('download', 0);
     const device = 'wasm';   // CPU everywhere: about 60 MB once (segmentation b2, depth, SAM), same result on every phone (WebGPU builds were heavier or less stable)
-    const prog = (k, p) => { if (k === 'download') busy(fill(T.edLoadAI, { p: Math.round(p * 100) }), 0.05 + p * 0.6); };
+    const prog = (k, p) => { if (k === 'download') { if (p >= 0.999) pbStep('init'); else pbStep('download', p); } };   // after the files: the AI starting up
     const dopt = Object.assign({ ort: ORT }, E.detectOpt || {});   // data/experience.json > detect (segmentation model, test-time flip, cut what stands in front of the wall)
     await detector.loadModels(prog, Object.assign({ device }, dopt));
-    busy(T.edAnalyze, 0.7);
-    const steps = { seg: 0.75, depth: 0.82, walls: 0.92, mask: 0.96 };
-    const r = await detector.analyze(img, (k) => busy(T.edAnalyze, steps[k] || 0.8), dopt);
-    if (!r.walls.length) { busy(T.edNoWall, 1); setTimeout(() => busy(null), 3600); return; }
-    ED.rooms.mine = photoRoom(img, r);
-    busy(null); edSetRoom(ED.rooms.mine); tap(0.5);
-  } catch (er) { console.error(er); busy(T.edFail, 1); setTimeout(() => busy(null), 3600); }
+    pbStep('init');
+    const r = await detector.analyze(img, (k) => pbStep(k), dopt);
+    if (!r.walls.length) { pbEnd(); busy(T.edNoWall, 1); setTimeout(() => busy(null), 3600); return; }
+    pbStep('done');
+    ED.rooms.mine = photoRoom(img, r); ED.rooms.mine.blob = keepBlob;
+    try { const st = stLoad(); if (st.rooms) delete st.rooms.mine; st.last = 'mine'; localStorage.setItem(SKEY, JSON.stringify(st)); } catch (er) { /* fine */ }
+    mineSave(keepBlob, r);   // a new photo: its walls start fresh, and it is kept for the next visit
+    pbEnd(); busy(null); edSetRoom(ED.rooms.mine); tap(0.5);
+  } catch (er) { console.error(er); pbEnd(); busy(T.edFail, 1); setTimeout(() => busy(null), 3600); }
 });
 
 // adjust corners: four handles on the selected wall's quad, the height of the walls with - / +

@@ -317,7 +317,19 @@ html.demo .ed-hint { padding-inline-end: 58px; }   /* the DEMO badge sits in the
 .ed-busy-in { width: min(22rem, calc(100% - 48px)); display: grid; gap: 12px; padding: 20px; border-radius: 18px; background: var(--panel); border: 1px solid var(--line); }
 .ed-busy-in b { font: 600 1rem/1.35 var(--sans); }
 .ed-busy-in small { color: var(--muted); font-size: .78rem; }
+.ed-enh { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 16px; background: rgba(10,8,6,.72); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.ed-enh[hidden] { display: none; }
+.ed-enh-in { width: min(760px, 100%); max-height: 100%; overflow-y: auto; display: grid; gap: 12px; padding: 16px; border-radius: 20px; background: rgb(var(--panel-rgb, 23, 20, 16)); border: 1px solid var(--line); color: var(--ink); }
+.ed-enh-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; } .ed-enh-top b { font: 500 1.15rem/1.2 var(--serif); }
+.ed-enh-pics { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .ed-enh-pics figure { margin: 0; display: grid; gap: 4px; } .ed-enh-pics img { width: 100%; border-radius: 10px; display: block; background: #000; }
+.ed-enh-pics figcaption { font-size: .78rem; color: var(--ink-2); text-align: center; } .ed-enh-pics figure:last-child figcaption { color: var(--oak); font-weight: 700; }
+.ed-enh-info { margin: 0; font-size: .84rem; color: var(--ink-2); } .ed-enh-acts { display: flex; flex-wrap: wrap; gap: 8px; } .ed-enh-in small { color: var(--muted); font-size: .72rem; }
+@media (max-width: 520px) { .ed-enh-pics { grid-template-columns: 1fr; } .ed-enh-pics figure:first-child img { max-height: 22vh; object-fit: cover; } }
 .ed-busy .meter i { transition: transform .3s; }
+.ed-busy .meter { position: relative; height: 5px; }   /* a light that keeps running over the bar: the compositor animates it even while the AI keeps the page busy */
+.ed-busy .meter::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255,255,255,.45), transparent); transform: translateX(-100%); animation: edShine 1.3s linear infinite; }
+@keyframes edShine { to { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) { .ed-busy .meter::after { animation: none; } }
 .ed-tools { padding-top: 2px; }
 .ed-tools .chip[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 .ed-split { position: absolute; top: 0; bottom: 0; width: 44px; margin-left: -22px; z-index: 1; touch-action: none; cursor: ew-resize; }
@@ -491,6 +503,7 @@ html.demo .ed-hint { padding-inline-end: 58px; }   /* the DEMO badge sits in the
     <small>{{edPrivacy}}</small>
   </div>
   <input type="file" id="edFile" accept="image/*" hidden>
+  <div class="ed-enh" id="edEnh" hidden role="dialog" aria-modal="true" aria-labelledby="edEnhT"><div class="ed-enh-in"><div class="ed-enh-top"><b id="edEnhT">{{edEnhTitle}}</b><button class="pill" type="button" id="edEnhX" aria-label="{{close}}">✕</button></div><div class="ed-enh-pics"><figure><img id="edEnhA" alt=""><figcaption>{{edEnhBefore}}</figcaption></figure><figure><img id="edEnhB" alt=""><figcaption>{{edEnhAfter}}</figcaption></figure></div><p class="ed-enh-info" id="edEnhInfo"></p><div class="ed-enh-acts"><button class="btn btn-main" type="button" id="edEnhYes">✨ {{edEnhYes}}</button><button class="btn" type="button" id="edEnhNo">{{edEnhNo}}</button></div><small>{{edEnhNote}}</small></div></div>
   <div class="ed-busy" id="edBusy" hidden><div class="ed-busy-in"><b id="edBusyT"></b><div class="meter"><i id="edBusyBar"></i></div><small>{{edPrivacy}}</small></div></div>
   <div class="ed-split" id="edSplit" hidden aria-hidden="true"><i></i><b class="ed-split-a">{{teaserAfter}}</b><b class="ed-split-b">{{teaserBefore}}</b></div>
   <div class="cp" id="cp" hidden role="dialog" aria-modal="true" aria-labelledby="cpTitle">
