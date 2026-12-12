@@ -9,6 +9,9 @@ if (sec) start(sec).catch((e) => { console.warn('home reel off', e); sec.classLi
 
 async function start(sec) {
   const C = JSON.parse(sec.dataset.reel), canvas = sec.querySelector('canvas');
+  // another room first at each visit (Raphael 13/12/2026: "changer les images de fonds [...] a chaque passage"): the scene order turns by
+  // one per visit, kept in this browser
+  try { const k = ((+localStorage.getItem('kir-home-k') || 0) + 1) % C.scenes.length; localStorage.setItem('kir-home-k', String(k)); C.scenes = C.scenes.slice(k).concat(C.scenes.slice(0, k)); } catch (e) { /* no storage: the usual order */ }
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t;
   const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
