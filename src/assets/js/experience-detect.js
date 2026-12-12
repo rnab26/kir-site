@@ -128,6 +128,85 @@ function verticalVP(cv) {
   } else if (Math.abs(Math.atan2(Math.abs(v[0]), Math.abs(v[1]))) > 0.26) return [0, 1, 0];
   return v;
 }
+// ---------------------------------------------------------------- "improve the photo" (Raphael 13/12/2026: "souvent les photos des clients
+// sont pourries [...] la distance, l'angle de vue, la luminosite"). Pure image work, before the analysis:
+// 1. small photos are enlarged (smooth resampling, sharpened at the end); 2. the angle: verticals made vertical again (the
+// vertical vanishing point found above, then a rotation + a projective correction, 85 % of the way so it stays natural), the
+// empty corners cropped; 3. the light: levels on the brightness (dark or dull photos stretched), a gamma toward a mid-grey
+// median, a light contrast; 4. the colours: grey-world white balance (bounded, so a coloured room stays coloured), a touch of
+// saturation; 5. a mild unsharp mask. Hue is kept: every tone change scales R, G and B together.
+// Returns { canvas, info: { up, deg, keystone, gain, wb } } (info says what changed, for the visitor).
+export function enhancePhoto(src, opt = {}) {
+  const W0 = src.naturalWidth || src.width, H0 = src.naturalHeight || src.height, info = { up: false, deg: 0, keystone: 0, gain: 0, wb: false };
+  const maxS = opt.max || 2048, minS = opt.min || 1600;
+  let sc = Math.min(1, maxS / Math.max(W0, H0)); if (Math.max(W0, H0) < minS) { sc = minS / Math.max(W0, H0); info.up = true; }
+  const W = Math.round(W0 * sc), H = Math.round(H0 * sc);
+  let cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  let g = cv.getContext('2d', { willReadFrequently: true }); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(src, 0, 0, W, H);
+  // 2. angle
+  if (opt.angle !== false) {
+    const v = verticalVP(cv);
+    let px, py, inf = Math.abs(v[2]) < 1e-9;
+    if (!inf) { px = v[0] / v[2] * W; py = v[1] / v[2] * W; }
+    const cx = W / 2, cy = H / 2;
+    let th, d;   // rotation that brings the vanishing point under (or over) the centre, then its distance
+    if (inf) { th = Math.atan2(v[0], v[1]); if (th > Math.PI / 2) th -= Math.PI; if (th < -Math.PI / 2) th += Math.PI; d = Infinity; }
+    else { const dx = px - cx, dy = py - cy; th = Math.atan2(dx, dy); if (dy < 0) th = Math.atan2(-dx, -dy); d = Math.hypot(dx, dy) * Math.sign(dy || 1); }
+    const k = 0.85; if (isFinite(d)) d /= k; th *= k;
+    if (Math.abs(th) > 0.004 || (isFinite(d) && Math.abs(H / d) > 0.03)) {
+      info.deg = Math.round(th * 1800 / Math.PI) / 10; info.keystone = isFinite(d) ? Math.round(Math.abs(H / d) * 100) : 0;
+      const c = Math.cos(th), s2 = Math.sin(th), q = isFinite(d) ? -1 / d : 0;
+      // forward: centre, rotate by th (vanishing point onto the vertical axis), push it to infinity
+      const fwd = (x, y) => { const X = x - cx, Y = y - cy, xr = c * X - s2 * Y, yr = s2 * X + c * Y, w = 1 + q * yr; return [xr / w, yr / w]; };
+      const inv = (u, w2) => { const ww = 1 - q * w2, xr = u / ww, yr = w2 / ww; return [c * xr + s2 * yr + cx, -s2 * xr + c * yr + cy]; };
+      const P = [fwd(0, 0), fwd(W, 0), fwd(W, H), fwd(0, H)];
+      let L = Math.max(P[0][0], P[3][0]), R = Math.min(P[1][0], P[2][0]), T = Math.max(P[0][1], P[1][1]), B = Math.min(P[2][1], P[3][1]);
+      const ar = W / H; if ((R - L) / (B - T) > ar) { const m = ((R - L) - (B - T) * ar) / 2; L += m; R -= m; } else { const m = ((B - T) - (R - L) / ar) / 2; T += m; B -= m; }
+      if (R - L > W * 0.6 && B - T > H * 0.6) {
+        const sd = g.getImageData(0, 0, W, H).data, out = g.createImageData(W, H), od = out.data, sx = (R - L) / W, sy = (B - T) / H;
+        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+          const [X, Y] = inv(L + (x + 0.5) * sx, T + (y + 0.5) * sy), x0 = Math.floor(X - 0.5), y0 = Math.floor(Y - 0.5), fx = X - 0.5 - x0, fy = Y - 0.5 - y0, o = (y * W + x) * 4;
+          const xa = Math.min(W - 1, Math.max(0, x0)), xb = Math.min(W - 1, Math.max(0, x0 + 1)), ya = Math.min(H - 1, Math.max(0, y0)), yb = Math.min(H - 1, Math.max(0, y0 + 1));
+          for (let ch = 0; ch < 3; ch++) od[o + ch] = (sd[(ya * W + xa) * 4 + ch] * (1 - fx) + sd[(ya * W + xb) * 4 + ch] * fx) * (1 - fy) + (sd[(yb * W + xa) * 4 + ch] * (1 - fx) + sd[(yb * W + xb) * 4 + ch] * fx) * fy;
+          od[o + 3] = 255;
+        }
+        g.putImageData(out, 0, 0);
+      } else { info.deg = 0; info.keystone = 0; }
+    }
+  }
+  // 3-5. light, colours, sharpness
+  const img = g.getImageData(0, 0, W, H), d8 = img.data, N = W * H, hist = new Uint32Array(256);
+  let sr = 0, sg = 0, sb = 0, sn = 0;
+  for (let i = 0; i < N; i += 3) {
+    const r = d8[i * 4], gg = d8[i * 4 + 1], b = d8[i * 4 + 2], l = (0.299 * r + 0.587 * gg + 0.114 * b) | 0; hist[l]++;
+    const mx = Math.max(r, gg, b), mn = Math.min(r, gg, b);
+    if (l > 40 && l < 215 && mx - mn < 60) { sr += r; sg += gg; sb += b; sn++; }
+  }
+  const tot = hist.reduce((a, b) => a + b, 0), pct = (p) => { let a = 0; for (let v = 0; v < 256; v++) { a += hist[v]; if (a >= tot * p) return v; } return 255; };
+  const lo = Math.min(pct(0.005), 40), hi = Math.max(pct(0.995), 180), med = pct(0.5);
+  const medN = Math.min(0.95, Math.max(0.05, (med - lo) / (hi - lo))), gam = Math.min(1.45, Math.max(0.62, Math.log(0.47) / Math.log(medN)));
+  const con = opt.contrast || 1.06, lut = new Float32Array(256);   // brightness curve as a gain on R, G, B (hue kept)
+  for (let v = 0; v < 256; v++) { let x = Math.min(1, Math.max(0, (v - lo) / (hi - lo))); x = Math.pow(x, gam); x = Math.min(1, Math.max(0, 0.5 + (x - 0.5) * con)); lut[v] = v > 0 ? (x * 255) / v : 1; }
+  info.gain = Math.round((lut[Math.max(1, med)] - 1) * 100);
+  let gr = 1, gG = 1, gb = 1;
+  if (sn > 500) {   // grey world, bounded and only partly applied
+    const mr = sr / sn, mg = sg / sn, mb = sb / sn, m = (mr + mg + mb) / 3, k = 0.65, cl = (x) => Math.min(1.18, Math.max(0.86, x));
+    gr = cl(1 + k * (m / mr - 1)); gG = cl(1 + k * (m / mg - 1)); gb = cl(1 + k * (m / mb - 1));
+    info.wb = Math.max(Math.abs(gr - 1), Math.abs(gG - 1), Math.abs(gb - 1)) > 0.02;
+  }
+  const sat = opt.sat || 1.07, Lw = new Float32Array(N);
+  for (let i = 0; i < N; i++) {
+    const o = i * 4; let r = d8[o] * gr, gg = d8[o + 1] * gG, b = d8[o + 2] * gb;
+    const l = Math.min(255, (0.299 * r + 0.587 * gg + 0.114 * b)) | 0, f = lut[l];
+    r *= f; gg *= f; b *= f;
+    const ll = 0.299 * r + 0.587 * gg + 0.114 * b; r = ll + (r - ll) * sat; gg = ll + (gg - ll) * sat; b = ll + (b - ll) * sat;
+    d8[o] = r; d8[o + 1] = gg; d8[o + 2] = b; Lw[i] = 0.299 * d8[o] + 0.587 * d8[o + 1] + 0.114 * d8[o + 2];
+  }
+  const amt = info.up ? 0.6 : (opt.sharp == null ? 0.35 : opt.sharp), bl = boxBlur(boxBlur(Lw, W, H, 1), W, H, 1);   // unsharp mask on brightness
+  for (let i = 0; i < N; i++) { const dl = (Lw[i] - bl[i]) * amt, o = i * 4; d8[o] += dl; d8[o + 1] += dl; d8[o + 2] += dl; }
+  g.putImageData(img, 0, 0);
+  return { canvas: cv, info };
+}
 const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
 // ---------------------------------------------------------------- crisp object outlines (Segment Anything)

@@ -1049,5 +1049,8 @@ if ($host0 -and $host0 -notlike '*.github.io' -and $host0 -ne 'example.com') { W
 Write-Out '.nojekyll' ''
 
 $pages = @(Get-ChildItem -Recurse -Filter index.html $OutDir).Count
+# Guard (13/12/2026): a WhatsApp link must hold the number, never a link inside a link (a variable named $wa once overwrote $Wa)
+$badWa = @(Get-ChildItem -Path $OutDir -Recurse -Filter *.html | Select-String -Pattern 'wa\.me/https?:' -List | ForEach-Object { $_.Path })
+if ($badWa.Count) { throw ('Broken WhatsApp links in ' + $badWa.Count + ' pages, e.g. ' + $badWa[0]) }
 Write-Host ("Built {0} pages, {1} products, base {2}" -f $pages, $Items.Count, $Base)
 if (-not $Wa -and -not $Site.phone -and -not $Site.email) { Write-Warning 'No contact details in data/site.json (whatsapp/phone/email): the quote list cannot be sent yet.' }
