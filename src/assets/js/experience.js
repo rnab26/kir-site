@@ -462,7 +462,19 @@ function drawCallouts(q, room) {
 // ---------------------------------------------------------------- product choice
 const params = new URLSearchParams(location.search);
 const byRef = (ref) => { ref = (ref || '').trim(); return ref ? ITEMS.find((it) => it.r === ref) || ITEMS.find((it) => it.r.startsWith(ref + ' ')) || ITEMS.find((it) => it.r.includes(ref)) : null; };
-let cur = BYID[params.get('m')] || byRef(params.get('ref')) || BYID[E.start] || BYID[E.story];   // ?m=<image id> or ?ref=108, else data/experience.json
+// a different room and model at each visit (Raphael 13/12/2026: "changer les images de fonds et les 3D a chaque passage [...] pour
+// ne pas voir toujours la meme chose"), unless the link asks for one (?room=, ?m=, ?ref=): the next one of a shuffled cycle kept in
+// this browser, never the same twice in a row
+function rotatePick(key, list) {
+  list = (list || []).filter(Boolean); if (list.length < 2) return list[0];
+  let st = {}; try { st = JSON.parse(localStorage.getItem(key) || '{}'); } catch (er) { st = {}; }
+  const mix = () => { const a = list.slice(); for (let i = a.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  let o = Array.isArray(st.o) && st.o.length === list.length && list.every((x) => st.o.includes(x)) ? st.o : null, k = o ? (st.k || 0) + 1 : 0;
+  if (!o || k >= o.length) { o = mix(); if (o[0] === st.last) o.push(o.shift()); k = 0; }
+  try { localStorage.setItem(key, JSON.stringify({ o, k, last: o[k] })); } catch (er) { /* no storage: random each time */ }
+  return o[k];
+}
+let cur = BYID[params.get('m')] || byRef(params.get('ref')) || (params.has('m') || params.has('ref') ? null : BYID[rotatePick('kir-rot-model', E.quick.map((q) => q.id).filter((id) => BYID[id] && E.alb[id] !== undefined))]) || BYID[E.start] || BYID[E.story];   // ?m=<image id> or ?ref=108, else data/experience.json
 let walls = 3;
 const swatchHTML = () => E.quick.map((m) => `<button type="button" class="sw" data-id="${m.id}" aria-pressed="${m.id === cur.id}" style="--c:${m.c}"><i></i>${m.n}</button>`).join('');
 $('#asmSwatches').innerHTML = swatchHTML();
@@ -2578,7 +2590,7 @@ function frame() {
     $('#nUnits').textContent = cur.k === 'slats' ? T.unitsSlat : T.units;
     $('#nArea').textContent = fmt(Math.min(lay.area, placed * lay.SW * Math.min(lay.SL, SR.walls[0].h)), 1);
     $('#priceFact').hidden = cur.p == null;
-    if (cur.p != null) { $('#nPrice').textContent = fmt(placed * cur.p) + ' ₪'; $('#nPriceL').textContent = fill(cur.k === 'slats' ? T.priceSlat : T.priceUnit, { p: fmt(cur.p) }); }
+    if (cur.p != null) { $('#nPrice').textContent = fmt(placed * cur.p) + ' ₪'; $('#nPriceL').textContent = fill(cur.k === 'slats' ? T.priceSlat : T.priceUnit, { p: fmt(cur.p) }) + (E.priceBasis === 'ht' ? ' ' + T.edHT : ''); }
     $('#meterFill').style.transform = `scaleX(${placed / lay.total})`;
   }
   $('#dock').classList.toggle('on', mix > 0.5 && r < 0.995);
@@ -2608,7 +2620,7 @@ addEventListener('resize', resize);
 // ---------------------------------------------------------------- boot: load, compile every shader behind the loader, then fade in
 async function boot() {
   resize();
-  const sid = (E.rooms || []).includes(params.get('room')) ? params.get('room') : E.storyRoom;   // ?room=<id> shows another prepared room
+  const sid = (E.rooms || []).includes(params.get('room')) ? params.get('room') : rotatePick('kir-rot-room', (E.storyRooms || []).filter((id) => (E.rooms || []).includes(id))) || E.storyRoom;   // ?room=<id> shows another prepared room
   const [sr, alb] = await Promise.all([preparedRoom(sid), albedoOf(threeId)]);
   // laying order: the wall facing the camera (closest to the middle of the photo) first, then the others
   const mid = (i) => Math.abs((sr.walls[i].anchor || [1e9])[0] - sr.W / 2);
