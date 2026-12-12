@@ -800,9 +800,9 @@ foreach ($lang in $Langs) {
   foreach ($m in $MainSecs) {
     if ($m.sec) { continue }
     $path = MainPath $L $m; $crumb = @(@((T $L 'home'), ''), @((MainTxt $L $m 'name'), $path))
-    $wa = WaLink (T $L 'soonWa')
+    $soonWa = WaLink (T $L 'soonWa')   # not $wa: PowerShell names ignore case, $wa would overwrite the number in $Wa for every later page
     $body = (CrumbHtml $L $crumb) + '<section class="soon"><div class="wrap soon-grid"><div class="soon-copy"><p class="kicker">' + (Enc (T $L 'soonTag')) + '</p><h1>' + (Enc (MainTxt $L $m 'title')) + '</h1><p class="lead">' + (Enc (MainTxt $L $m 'intro')) + '</p><p class="soon-acts">' +
-      $(if ($wa) { '<a class="btn btn-dark" href="' + $wa + '" rel="noopener">' + $Icons.wa + (Enc (T $L 'soonCta')) + '</a> ' } else { '' }) + '<a class="btn btn-ghost-dark" href="' + (Href $L 'catalog/') + '">' + (Enc (T $L 'allProducts')) + '</a></p></div>' +
+      $(if ($soonWa) { '<a class="btn btn-dark" href="' + $soonWa + '" rel="noopener">' + $Icons.wa + (Enc (T $L 'soonCta')) + '</a> ' } else { '' }) + '<a class="btn btn-ghost-dark" href="' + (Href $L 'catalog/') + '">' + (Enc (T $L 'allProducts')) + '</a></p></div>' +
       '<figure class="soon-img"><img src="' + (AssetUrl ('img/' + $m.img)) + '" alt="" width="800" height="1000" decoding="async"></figure></div></section>' +
       '<section class="more"><div class="wrap"><h2 class="more-title">' + (Enc (T $L 'otherSections')) + '</h2><div class="pills">' + (SecPills $L $null) + '</div></div></section>'
     Page $L @{ path = $path; title = ((MainTxt $L $m 'title') + ' | ' + (BrandOf $L)); desc = (MainTxt $L $m 'intro'); body = $body; cls = 'category soon-page'; ld = @((CrumbLd $L $crumb)) }
