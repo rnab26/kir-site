@@ -158,6 +158,9 @@ html.ed-on .story, html.ed-on .top, html.ed-on .dock, html.ed-on #labels, html.e
 .ed-label { font: 600 .72rem/1 var(--sans); letter-spacing: .14em; color: var(--muted); }
 .ed-row { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin-inline: -4px; padding: 2px 4px; }
 .ed-row::-webkit-scrollbar { display: none; }
+.ed-fams .chip { padding: 7px 12px; font-size: .8rem; } .ed-fams .chip i.n { font-style: normal; font-size: .7rem; color: var(--muted); margin-inline-start: 5px; } .ed-fams .chip[aria-pressed="true"] i.n { color: inherit; opacity: .7; }
+.ed-fams[hidden] { display: none; }
+.ed-row.ed-fams, .ed-row.ed-famon { flex-wrap: nowrap !important; overflow-x: auto !important; scrollbar-width: none; }   /* families and their colours slide on one line, also on tablets */ #edMats .sw small { display: block; font-size: .66rem; color: var(--muted); font-weight: 500; }
 .chip { flex: none; display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px 5px 5px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--ink); font: 600 .84rem/1 var(--sans); cursor: pointer; }
 .chip[aria-pressed="true"] { border-color: var(--oak); background: rgba(205, 165, 107, .16); }
 .chip.plain { padding: 9px 14px; }
@@ -204,12 +207,21 @@ html.demo .ed-hint { padding-inline-end: 58px; }   /* the DEMO badge sits in the
 .cp button[disabled] { opacity: .35; }
 .cp-bar { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .cp-bar b { flex: 1; min-width: 0; font: 500 1.1rem/1.2 var(--serif); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cp-total { font: 700 1.02rem/1 var(--sans); color: var(--oak); white-space: nowrap; } .cp-total:empty { display: none; }
+.cp-total { font: 700 1.02rem/1 var(--sans); color: var(--oak); white-space: nowrap; } .cp-total small { display: block; margin-top: 2px; font-size: .6rem; font-weight: 600; opacity: .8; text-align: end; } .cp-total:empty { display: none; }
 .cp-ur { display: flex; gap: 6px; }
 .cp-main { display: grid; grid-template-columns: minmax(0, 1fr) clamp(300px, 30vw, 380px); gap: 12px; min-height: 0; }
 .cp-left { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 6px; min-height: 0; min-width: 0; }
 .cp-now { display: flex; align-items: center; gap: 10px; min-width: 0; } .cp-tool { flex: none; display: flex; align-items: center; gap: 6px; font-size: .8rem; color: var(--ink-2); } .cp-tool:empty { display: none; }
 .cp-tool img { width: 22px; height: 30px; object-fit: cover; border-radius: 4px; outline: 2px solid var(--oak); } .cp-tool b { color: var(--ink); }
+.cp-ideasq { flex: none; min-height: 32px; padding: 5px 12px; font-size: .78rem; background: var(--oak); color: #1b1611; border-color: var(--oak); font-weight: 700; }
+.cp-ideas { position: absolute; inset: 0; z-index: 6; display: flex; flex-direction: column; gap: 8px; padding: 10px; background: rgba(16,14,11,.94); overflow-y: auto; }
+.cp-ideas[hidden] { display: none; }
+.cp-ideas-head { display: flex; align-items: center; gap: 10px; } .cp-ideas-head b { font: 500 1.05rem/1.2 var(--serif); } .cp-ideas-head small { flex: 1; min-width: 0; color: var(--muted); font-size: .74rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cp-ideas-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
+.cp-idea { display: grid; gap: 4px; padding: 6px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255,255,255,.04); color: var(--ink); text-align: start; font: inherit; cursor: pointer; }
+.cp-idea:hover, .cp-idea:focus-visible { border-color: var(--oak); }
+.cp-idea img { width: 100%; border-radius: 8px; display: block; background: #000; } .cp-idea b { font-size: .84rem; } .cp-idea small { color: var(--muted); font-size: .7rem; line-height: 1.35; }
+@media (max-width: 520px) { .cp-ideas-grid { grid-template-columns: 1fr 1fr; gap: 6px; } .cp-idea small { display: none; } }
 .cp-fillq { flex: none; min-height: 32px; padding: 5px 12px; font-size: .78rem; }
 .cp-hint { margin: 0; font-size: .8rem; color: var(--ink-2); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cp-stage { position: relative; min-height: 160px; border-radius: 14px; overflow: hidden; background: rgba(0,0,0,.35); }
@@ -243,7 +255,7 @@ html.demo .ed-hint { padding-inline-end: 58px; }   /* the DEMO badge sits in the
 .cp-chip[aria-pressed="true"] { background: var(--oak); border-color: var(--oak); color: #1b1611; } .cp-chip[aria-pressed="true"] i { color: rgba(27,22,17,.7); }
 .cp-wfs .cp-chip { min-height: 30px; padding: 4px 10px; font-size: .74rem; }
 .cp-pal { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 8px; align-content: start; }
-.cp-side #cpCats { flex-wrap: wrap; overflow: visible; }   /* every group in view on a tablet / computer; widths stay on one sliding line */
+.cp-side #cpCats { flex-wrap: nowrap; overflow-x: auto; }   /* groups then families on one sliding line: the models stay in view */
 .cp-it { display: flex; flex-direction: column; align-items: stretch; gap: 2px; padding: 5px 5px 7px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255,255,255,.04); color: var(--ink); font: inherit; text-align: center; cursor: pointer; min-width: 0; }
 .cp-it[aria-pressed="true"] { border-color: var(--oak); background: rgba(205,165,107,.18); box-shadow: 0 0 0 1px var(--oak) inset; }
 .cp-it img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; margin-bottom: 3px; background: rgba(255,255,255,.06); }
@@ -284,6 +296,9 @@ html.demo .ed-hint { padding-inline-end: 58px; }   /* the DEMO badge sits in the
 @media (max-width: 520px) {
   .cp-lay { gap: 3px; padding: 4px; } .cp-lb { width: 27px; height: 30px; } .cp-lb svg { width: 15px; height: 15px; } .cp-lname { padding: 4px; font-size: .8rem; } .cp-lnum { min-width: 1.2em; }
 }
+@media (max-width: 420px) {
+  .cp-bar #cpTitle { display: none; } .cp-bar .cp-total { margin-inline-start: auto; }   /* the wall's name is on the drawing; the buttons keep their room */
+  }
 @media (max-width: 420px) {
   .cp-bar .pill { padding-inline: 12px; font-size: .8rem; }
   .cp-ur .chip { padding: 8px 10px; }
@@ -510,8 +525,8 @@ html.demo .ed-hint { padding-inline-end: 58px; }   /* the DEMO badge sits in the
 <div class="cp-bar"><button class="pill" type="button" id="cpBack">{{cpBack}}</button><b id="cpTitle"></b><span class="cp-total" id="cpTotal" aria-live="polite"></span><span class="cp-ur"><button class="chip plain" type="button" data-cp="cart" aria-label="{{edCart}}" title="{{edCart}}">🛒</button><button class="chip plain" type="button" data-cp="plan" aria-label="{{cpPlan}}" title="{{cpPlan}}">⤓</button><button class="chip plain" type="button" data-cp="undo" id="cpUndo" aria-label="{{cpUndo}}">↶</button><button class="chip plain" type="button" data-cp="redo" id="cpRedo" aria-label="{{cpRedo}}">↷</button></span></div>
 <div class="cp-main">
 <div class="cp-left">
-<div class="cp-now"><span class="cp-tool" id="cpTool"></span><button class="chip plain cp-fillq" type="button" data-cp="fill">{{cpFill}}</button><p class="cp-hint" id="cpHint" aria-live="polite"></p></div>
-<div class="cp-stage"><canvas id="cpCv"></canvas><div class="cp-view"><button class="chip plain" type="button" id="cpPrev" aria-pressed="false">{{cpPreview}}</button><label class="cp-photo"><span>{{cpPhoto}}</span><input type="range" id="cpPhoto" min="0" max="100" step="5" value="0" aria-label="{{cpPhoto}}"><b id="cpPhotoV">0 %</b></label></div><div class="cp-stools"><button class="chip plain" type="button" data-cp="selmode" id="cpSelMode" aria-pressed="false">{{cpSelMode}}</button><button class="chip plain" type="button" data-cp="all" id="cpAll">{{cpAll}}</button></div><div class="cp-zoom"><button type="button" data-cp="zout" aria-label="{{edZoomOut}}">−</button><button type="button" data-cp="zfit" aria-label="{{cpFit}}">⤢</button><button type="button" data-cp="zin" aria-label="{{edZoomIn}}">+</button></div><div class="cp-sel" id="cpSel" hidden><b id="cpSelN"></b><button class="chip plain" type="button" data-cp="left10" aria-label="−10 cm">◀◀</button><button class="chip plain" type="button" data-cp="left" aria-label="−1 cm">◀</button><button class="chip plain" type="button" data-cp="right" aria-label="+1 cm">▶</button><button class="chip plain" type="button" data-cp="right10" aria-label="+10 cm">▶▶</button><button class="chip plain" type="button" data-cp="dup">{{cpDup}}</button><button class="chip plain" type="button" data-cp="x4">{{cpX4}}</button><button class="chip plain" type="button" data-cp="center">{{cpCenter}}</button><button class="chip plain" type="button" data-cp="take">{{cpTake}}</button><button class="chip plain" type="button" data-cp="rot">{{cpRot}}</button><button class="chip plain" type="button" data-cp="del">{{cpDel}}</button><button class="chip plain" type="button" data-cp="none" aria-label="{{cpNone2}}">✕</button></div></div>
+<div class="cp-now"><span class="cp-tool" id="cpTool"></span><button class="chip plain cp-fillq" type="button" data-cp="fill">{{cpFill}}</button><button class="chip cp-ideasq" type="button" data-cp="ideas">💡 {{cpIdeasBtn}}</button><p class="cp-hint" id="cpHint" aria-live="polite"></p></div>
+<div class="cp-stage"><canvas id="cpCv"></canvas><div class="cp-ideas" id="cpIdeas" hidden><div class="cp-ideas-head"><b>{{cpIdeasT}}</b><small id="cpIdeasFrom"></small><button class="chip plain" type="button" data-cp="ideasx" aria-label="{{close}}">✕</button></div><div class="cp-ideas-grid" id="cpIdeasGrid"></div></div><div class="cp-view"><button class="chip plain" type="button" id="cpPrev" aria-pressed="false">{{cpPreview}}</button><label class="cp-photo"><span>{{cpPhoto}}</span><input type="range" id="cpPhoto" min="0" max="100" step="5" value="0" aria-label="{{cpPhoto}}"><b id="cpPhotoV">0 %</b></label></div><div class="cp-stools"><button class="chip plain" type="button" data-cp="selmode" id="cpSelMode" aria-pressed="false">{{cpSelMode}}</button><button class="chip plain" type="button" data-cp="all" id="cpAll">{{cpAll}}</button></div><div class="cp-zoom"><button type="button" data-cp="zout" aria-label="{{edZoomOut}}">−</button><button type="button" data-cp="zfit" aria-label="{{cpFit}}">⤢</button><button type="button" data-cp="zin" aria-label="{{edZoomIn}}">+</button></div><div class="cp-sel" id="cpSel" hidden><b id="cpSelN"></b><button class="chip plain" type="button" data-cp="left10" aria-label="−10 cm">◀◀</button><button class="chip plain" type="button" data-cp="left" aria-label="−1 cm">◀</button><button class="chip plain" type="button" data-cp="right" aria-label="+1 cm">▶</button><button class="chip plain" type="button" data-cp="right10" aria-label="+10 cm">▶▶</button><button class="chip plain" type="button" data-cp="dup">{{cpDup}}</button><button class="chip plain" type="button" data-cp="x4">{{cpX4}}</button><button class="chip plain" type="button" data-cp="center">{{cpCenter}}</button><button class="chip plain" type="button" data-cp="take">{{cpTake}}</button><button class="chip plain" type="button" data-cp="rot">{{cpRot}}</button><button class="chip plain" type="button" data-cp="del">{{cpDel}}</button><button class="chip plain" type="button" data-cp="none" aria-label="{{cpNone2}}">✕</button></div></div>
 <div class="cp-sum" id="cpSum" aria-live="polite"></div>
 </div>
 <div class="cp-side">
@@ -537,6 +552,7 @@ html.demo .ed-hint { padding-inline-end: 58px; }   /* the DEMO badge sits in the
 <div class="ed-label">{{edWallsL}}</div>
     <div class="ed-row" id="edWalls"></div>
     <div class="ed-label">{{edMatsL}}</div>
+    <div class="ed-row ed-fams" id="edFams"></div>
     <div class="ed-row" id="edMats"></div>
     <div class="ed-row ed-tools" id="edTools"></div>
     <div class="ed-sum"><div><b id="edTotal"></b><small id="edMeta"></small></div><span class="ed-sumb"><button class="btn ed-cart" type="button" id="edCart">{{edCart}}</button><a class="btn btn-main" id="edWa" href="https://wa.me/{{waNum}}" target="_blank" rel="noopener">{{edSend}}</a></span></div>
