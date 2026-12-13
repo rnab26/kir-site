@@ -7,8 +7,7 @@ on:
 
 permissions:
   contents: write
-  pages: write
-  id-token: write
+  actions: write
 
 concurrency:
   group: sync
@@ -36,7 +35,19 @@ jobs:
           git commit -m "Synchro catalogue depuis Google Sheets"
           git push
 
+  # Start the deploy as its own run on main instead of calling it here: a
+  # called workflow keeps this run's commit (the one BEFORE the sync commit),
+  # so Pages received the new site under an old, already-deployed version id
+  # and a later deploy was refused as "in progress". A run dispatched with
+  # GITHUB_TOKEN is allowed (workflow_dispatch is the documented exception).
   deploy:
     needs: sync
     if: needs.sync.outputs.changed == 'true'
-    uses: ./.github/workflows/deploy.yml
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Dispatch the deploy on the new main commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run deploy.yml --repo "${{ github.repository }}" --ref main
