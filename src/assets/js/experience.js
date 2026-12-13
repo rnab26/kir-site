@@ -688,7 +688,7 @@ const EditShader = {
     uF0: { value: blank }, uF1: { value: blank }, uF2: { value: blank }, uF3: { value: blank },
     uWin: { value: new THREE.Vector4(0, 0, 1, 1) }, uRef: { value: new THREE.Vector3(1, 1, 1) }, uImg: { value: new THREE.Vector2(1, 1) }, uPx: { value: new THREE.Vector2(0.001, 0.001) },
     uH: { value: [0, 1, 2, 3].map(() => new THREE.Matrix3()) }, uSz: { value: [0, 1, 2, 3].map(() => new THREE.Vector2(1, 1)) }, uPc: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0.2, 2.9, 1, 0)) },
-    uHas: { value: new THREE.Vector4() }, uComp: { value: new THREE.Vector4() }, uSel: { value: new THREE.Vector4() }, uN: { value: 3 }, uTime: { value: 0 }, uScan: { value: -1 }, uFocus: { value: 0 },
+    uHas: { value: new THREE.Vector4() }, uComp: { value: new THREE.Vector4() }, uReal: { value: new THREE.Vector4(0.6, 0.6, 0.6, 0.6) }, uSel: { value: new THREE.Vector4() }, uN: { value: 3 }, uTime: { value: 0 }, uScan: { value: -1 }, uFocus: { value: 0 },
     uGold: { value: new THREE.Vector3(gold.r, gold.g, gold.b) },
     // floor: mask (R), its own light, homography photo px -> (s, t), size in metres, plank texture, planks (width, length, stagger, direction)
     uFOn: { value: 0 }, uFHas: { value: 0 }, uFSel: { value: 0 }, uFM: { value: blank }, uFL: { value: blank }, uFT: { value: blank },
@@ -701,7 +701,7 @@ const EditShader = {
   vertexShader: VS,
   fragmentShader: `
     uniform sampler2D uPhoto, uMask, uClean, uAmb, uF0, uF1, uF2, uF3, uFM, uFL, uFT;
-    uniform vec4 uWin, uHas, uComp, uSel, uFP, uFK; uniform vec3 uRef, uGold, uFRef, uFTint, uFAvg, uFGr; uniform vec2 uImg, uPx, uFSz, uFTs;
+    uniform vec4 uWin, uHas, uComp, uReal, uSel, uFP, uFK; uniform vec3 uRef, uGold, uFRef, uFTint, uFAvg, uFGr; uniform vec2 uImg, uPx, uFSz, uFTs;
     uniform mat3 uH[4], uFH; uniform vec2 uSz[4]; uniform vec4 uPc[4];
     uniform float uN, uTime, uScan, uFocus, uFOn, uFHas, uFSel, uSplit, uMood;
     uniform vec4 uRev; uniform vec3 uBg;
@@ -775,6 +775,15 @@ const EditShader = {
     }
     vec3 toSRGB(vec3 c){ c = max(c, 0.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
     vec4 maskAt(vec2 p){ return texture2D(uMask, p) * vec4(1.0, step(1.5, uN), step(2.5, uN), step(3.5, uN)); }
+    // the photo's own light on the new finish (Raphael 13/12/2026: "trop 3D, pas assez realiste"): the smooth light map gives the
+    // broad light; the ratio photo / smooth light adds what makes it a photo (shadows of the furniture, darker corners, light
+    // falling off, the camera's grain), as much as the wall allows (uReal: strong on a plain wall, weak on a textured one)
+    vec3 lit(vec3 tex, vec3 photo, vec2 puv, float real){
+      vec3 cl = texture2D(uClean, puv).rgb;
+      float lp = dot(photo, vec3(0.2126, 0.7152, 0.0722)), lc = dot(cl, vec3(0.2126, 0.7152, 0.0722)) + 0.002;
+      float det = pow(clamp(lp / lc, 0.45, 1.45), real);
+      return tex * cl / uRef * det;
+    }
     void main(){
       vec2 puv = uWin.xy + vUv * uWin.zw;
       if (puv.x < 0.0 || puv.x > 1.0 || puv.y < 0.0 || puv.y > 1.0) {   // beside the photo: a soft glow of its colours, fading into the page
@@ -799,9 +808,10 @@ const EditShader = {
       float cmp = uComp.x; if (w == 1) cmp = uComp.y; else if (w == 2) cmp = uComp.z; else if (w == 3) cmp = uComp.w;
       if (cov > 0.002 && cmp > 0.5 && !before) {   // free composition: the wall's own picture at real scale (metres), empty = the photo
         vec3 q = H * vec3(P, 1.0); vec2 st = (q.xy / q.z * sz) / max(sz, vec2(0.01));
-        vec4 tx; if (w == 0) tx = texture2D(uF0, st); else if (w == 1) tx = texture2D(uF1, st); else if (w == 2) tx = texture2D(uF2, st); else tx = texture2D(uF3, st);
+        vec4 tx; if (w == 0) tx = texture2D(uF0, st, 0.6); else if (w == 1) tx = texture2D(uF1, st, 0.6); else if (w == 2) tx = texture2D(uF2, st, 0.6); else tx = texture2D(uF3, st, 0.6);
         float ins = step(0.0, st.x) * step(st.x, 1.0) * step(0.0, st.y) * step(st.y, 1.0);
-        col = mix(photo, tx.rgb * texture2D(uClean, puv).rgb / uRef, cov * tx.a * ins);
+        float rl = uReal.x; if (w == 1) rl = uReal.y; else if (w == 2) rl = uReal.z; else if (w == 3) rl = uReal.w;
+        col = mix(photo, lit(tx.rgb, photo, puv, rl), cov * tx.a * ins);
       } else if (cov > 0.002 && has > 0.5 && !before) {
         vec3 q = H * vec3(P, 1.0); vec2 uv = q.xy / q.z * sz;
         float k = floor(uv.x / pc.x), s = fract(uv.x / pc.x);
@@ -811,11 +821,14 @@ const EditShader = {
         if (pc.z < 1.5) t += (hash(g * 1.7 + 1.1) - 0.5) * 0.05;
         vec2 st = vec2(clamp(s, 0.004, 0.996), clamp(t, 0.002, 0.998));
         vec3 tex;
-        if (w == 0) tex = texture2D(uF0, st).rgb; else if (w == 1) tex = texture2D(uF1, st).rgb; else if (w == 2) tex = texture2D(uF2, st).rgb; else tex = texture2D(uF3, st).rgb;
+        // a little softer than the product photo (bias 0.6): the camera never sees edges as crisp as a studio shot, crisp edges read as 3D
+        if (w == 0) tex = texture2D(uF0, st, 0.6).rgb; else if (w == 1) tex = texture2D(uF1, st, 0.6).rgb; else if (w == 2) tex = texture2D(uF2, st, 0.6).rgb; else tex = texture2D(uF3, st, 0.6).rgb;
         // a new finish goes up column by column, each one fading in with a short glow
         float pk = (k + 0.5) * pc.x / max(sz.x, 0.01), al = clamp((rev * 1.3 - pk) / 0.3, 0.0, 1.0);
         tex *= 1.0 + 0.5 * al * (1.0 - al);
-        col = mix(photo, tex * texture2D(uClean, puv).rgb / uRef, cov * al);
+        tex *= 1.0 + (hash(g * 3.13 + 0.7) - 0.5) * 0.07;   // no two boards quite alike, as on a real wall
+        float rl = uReal.x; if (w == 1) rl = uReal.y; else if (w == 2) rl = uReal.z; else if (w == 3) rl = uReal.w;
+        col = mix(photo, lit(tex, photo, puv, rl), cov * al);
       }
       float fm = fmAt(puv);
       if (fm > 0.002 && uFHas > 0.5 && !before) col = mix(col, floorCol(P) * texture2D(uFL, puv).rgb / uFRef, fm);
@@ -914,6 +927,33 @@ function edPressedId() {
   if (ED.room && ED.sel.has(FL)) return ED.room.floor ? flKey(ED.room.floor.item) : '';
   const it = edPressedItem(); return it ? it.id : '';
 }
+// how much of the photo's own light each wall can pass to the new finish: on a plain painted wall the fine light (shadows, grain)
+// is all light, so most of it is kept; on a wall that already has a texture (slats, bricks, wallpaper) the fine variations are
+// the old texture, so little is kept. Measured once per room: spread of the photo's brightness around its blurred version, on
+// the wall's pixels (480 px copy).
+function wallReal(r) {
+  if (r.real) return r.real;
+  if (params.get('real') === '0') return (r.real = [0, 0, 0, 0]);   // ?real=0: the former flat light, to compare
+  r.real = [0.6, 0.6, 0.6, 0.6];
+  try {
+    const mk = r.mk, img = r.src || r.photo && r.photo.image; if (!mk || !img) return r.real;
+    const W = mk.w, H = mk.h, c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, W, H);
+    const d = g.getImageData(0, 0, W, H).data, L = new Float32Array(W * H);
+    for (let i = 0; i < W * H; i++) L[i] = (0.2126 * d[i * 4] + 0.7152 * d[i * 4 + 1] + 0.0722 * d[i * 4 + 2]) + 1;
+    const B = new Float32Array(W * H), R = 6;   // box blur, radius 6 px (about 1/80 of the photo)
+    const tmp = new Float32Array(W * H);
+    for (let y = 0; y < H; y++) { let a = 0; for (let x = -R; x <= R; x++) a += L[y * W + Math.min(W - 1, Math.max(0, x))]; for (let x = 0; x < W; x++) { tmp[y * W + x] = a / (2 * R + 1); a += L[y * W + Math.min(W - 1, x + R + 1)] - L[y * W + Math.max(0, x - R)]; } }
+    for (let x = 0; x < W; x++) { let a = 0; for (let y = -R; y <= R; y++) a += tmp[Math.min(H - 1, Math.max(0, y)) * W + x]; for (let y = 0; y < H; y++) { B[y * W + x] = a / (2 * R + 1); a += tmp[Math.min(H - 1, y + R + 1) * W + x] - tmp[Math.max(0, y - R) * W + x]; } }
+    r.walls.forEach((wl, k) => {
+      if (k > 3) return; let n = 0, s2 = 0;
+      for (let i = 0; i < W * H; i += 3) if (mk.d[i * 4 + k] > 220) { const v = Math.log(L[i] / B[i]); s2 += v * v; n++; }
+      const sd = n > 50 ? Math.sqrt(s2 / n) : 0.1;
+      r.real[k] = Math.max(0.15, Math.min(0.85, 0.85 - (sd - 0.035) * 6));   // plain ~0.03 -> 0.85, textured 0.12+ -> 0.3 or less
+    });
+  } catch (er) { /* default */ }
+  return r.real;
+}
 function edUniforms() {
   const r = ED.room, order = r.walls.map((_, i) => i).sort((a, b) => r.walls[a].ord - r.walls[b].ord), offs = [];
   let off = 0;
@@ -928,6 +968,7 @@ function edUniforms() {
     if (wl.compOn && wl.compTex) { EU['uF' + i].value = wl.compTex; comp[i] = 1; has[i] = 0; }
   });
   EU.uComp.value.set(...comp); EU.uHas.value.set(...has); EU.uSel.value.set(...sel); EU.uN.value = r.walls.length;
+  EU.uReal.value.set(...wallReal(r));
   const fl = hasFloor(r) ? r.floor : null, f = fl && flOk(fl.item) ? fl.item : null, ftx = f && floorTex[flTexKey(f)];
   EU.uFOn.value = fl ? 1 : 0; EU.uFHas.value = ftx ? 1 : 0; EU.uFSel.value = fl && ED.sel.has(FL) ? 1 : 0;
   if (fl) { EU.uFM.value = fl.mask; EU.uFL.value = fl.clean; EU.uFRef.value.copy(fl.ref); EU.uFH.value.copy(fl.Hinv); EU.uFSz.value.set(fl.w, fl.d); }
