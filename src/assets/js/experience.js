@@ -480,7 +480,7 @@ let cur = BYID[params.get('m')] || byRef(params.get('ref')) || (params.has('m') 
 let walls = 3;
 const swatchHTML = () => E.quick.map((m) => `<button type="button" class="sw" data-id="${m.id}" aria-pressed="${m.id === cur.id}" style="--c:${m.c}"><i></i>${m.n}</button>`).join('');
 $('#asmSwatches').innerHTML = swatchHTML();
-$('#dots').innerHTML = E.quick.map((m) => `<button type="button" class="dot" data-id="${m.id}" aria-pressed="${m.id === cur.id}" style="--c:${m.c}" title="${m.n}" aria-label="${m.n}"></button>`).join('');
+$('#dots').innerHTML = E.quick.map((m) => `<button type="button" class="dot" data-id="${m.id}" aria-pressed="${m.id === cur.id}" style="--c:${m.c}" title="${m.n}" aria-label="${m.n}"><span>${m.n}</span></button>`).join('');
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-id]');
   if (b && BYID[b.dataset.id]) { if (ED.open) edApply(BYID[b.dataset.id]); else choose(BYID[b.dataset.id]); if (b.classList.contains('pick')) closeSheet(); }
@@ -1788,9 +1788,29 @@ function cpWallsUI() {
   const look = (w) => (w.compOn && w.comp && w.comp.length ? BYID[w.comp[w.comp.length - 1].id] : w.item) || null;
   const cur = cpWall(), bare = !cur || (!(cur.comp && cur.comp.length) && !cur.item);
   el.innerHTML = r.walls.map((w, i) => {
-    const it = look(w), st = w.compOn && w.comp && w.comp.length ? T.cpWallComp : it ? it.r : T.cpWallEmpty;
-    return `<button type="button" class="chip plain cp-wl" data-cp-wall="${i}" aria-pressed="${i === CP.wall}">${it ? `<i style="background-image:url('${it.th}')"></i>` : '<i class="cp-wl0"></i>'}<span><b>${w.name}</b><small>${st}</small></span></button>`;
+    const it = look(w), st = w.compOn && w.comp && w.comp.length ? T.cpWallComp : it ? it.r : T.cpWallEmpty, th = wallThumb(r, w);
+    return `<button type="button" class="chip plain cp-wl" data-cp-wall="${i}" aria-pressed="${i === CP.wall}">${th ? `<i class="cp-wlp" style="background-image:url('${th}')"></i>` : '<i class="cp-wl0"></i>'}<span><b>${w.name}</b><small>${st}</small></span></button>`;
   }).join('') + `<button type="button" class="chip plain cp-wl-empty" data-cp="wallempty"${bare ? ' disabled' : ''}>${T.cpWallLeave}</button>`;
+}
+// the wall itself in the room photo (Raphael 13/12: "un apercu du mur, pas l'apercu du panneau"): its part of the photo, the rest
+// dimmed, the wall outlined; kept until its corners move
+function wallThumb(r, w) {
+  const key = JSON.stringify(w.q); if (w.thumb && w.thumbK === key) return w.thumb;
+  const img = r.src || (r.photo && r.photo.image); if (!img || !r.W) return '';
+  const TW = 120, TH = 76, xs = w.q.map((p) => p[0]), ys = w.q.map((p) => p[1]);
+  let x0 = clamp(Math.min(...xs), 0, r.W), x1 = clamp(Math.max(...xs), 0, r.W), y0 = clamp(Math.min(...ys), 0, r.H), y1 = clamp(Math.max(...ys), 0, r.H);
+  // widen the box to the thumbnail's shape, inside the photo
+  const bw = Math.max(1, x1 - x0), bh = Math.max(1, y1 - y0);
+  if (bw / bh < TW / TH) { const nw = Math.min(r.W, bh * TW / TH), cx = (x0 + x1) / 2; x0 = clamp(cx - nw / 2, 0, r.W - nw); x1 = x0 + nw; }
+  else { const nh = Math.min(r.H, bw * TH / TW), cy = (y0 + y1) / 2; y0 = clamp(cy - nh / 2, 0, r.H - nh); y1 = y0 + nh; }
+  try {
+    const c = document.createElement('canvas'); c.width = TW; c.height = TH; const g = c.getContext('2d'), k = (img.naturalWidth || img.width) / r.W;
+    g.drawImage(img, x0 * k, y0 * k, (x1 - x0) * k, (y1 - y0) * k, 0, 0, TW, TH);
+    const P = w.q.map(([x, y]) => [(x - x0) * TW / (x1 - x0), (y - y0) * TH / (y1 - y0)]), path = () => { g.beginPath(); P.forEach(([x, y], n) => (n ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); };
+    g.save(); g.beginPath(); g.rect(0, 0, TW, TH); P.forEach(([x, y], n) => (n ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.fillStyle = 'rgba(10,8,6,.62)'; g.fill('evenodd'); g.restore();
+    path(); g.strokeStyle = '#cda56b'; g.lineWidth = 2.5; g.stroke();
+    w.thumb = c.toDataURL('image/jpeg', 0.82); w.thumbK = key; return w.thumb;
+  } catch (e) { return ''; }
 }
 async function cpSwitch(i) {
   if (i === CP.wall || !ED.room || !ED.room.walls[i]) return;
@@ -2620,7 +2640,8 @@ addEventListener('resize', () => { dockSz = null; dockPb = -2; });
 function dockUp(pb) {
   pb = Math.round(pb); if (pb === dockPb) return; dockPb = pb;
   const root = document.documentElement, hud = $('#room .hud'), din = $('#dock .dock-in');
-  if (!dockSz) { root.classList.remove('dock-up'); dockSz = [din ? din.offsetHeight : 56, hud ? hud.offsetHeight : 0]; }
+  // measured in the raised layout (the quick models get their own row there)
+  if (!dockSz) { const was = root.classList.contains('dock-up'); root.classList.add('dock-up'); dockSz = [din ? din.offsetHeight : 56, hud ? hud.offsetHeight : 0]; root.classList.toggle('dock-up', was); }
   const [dh, hh] = dockSz, up = pb > 0 && innerHeight - pb >= dh + hh + 48;
   root.classList.toggle('dock-up', up);
   if (up) { root.style.setProperty('--dock-y', (pb + 14) + 'px'); root.style.setProperty('--hud-y', (pb + 14 + dh + 12) + 'px'); }
