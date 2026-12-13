@@ -79,6 +79,8 @@ h2 { font-size: clamp(2.2rem, 4.8vw, 4.2rem); line-height: 1.02; }
 
 .dock { position: fixed; z-index: 4; inset-inline: 0; bottom: 0; display: flex; justify-content: center; padding: 0 max(16px, env(safe-area-inset-right, 0px)) calc(env(safe-area-inset-bottom, 0px) + 16px) max(16px, env(safe-area-inset-left, 0px)); pointer-events: none; opacity: 0; transform: translateY(16px); transition: opacity .5s var(--ease), transform .5s var(--ease); }
 .dock.on { opacity: 1; transform: none; }
+.dock-up .dock { top: var(--dock-y); bottom: auto; padding-bottom: 0; }   /* tall screens: right under the photo of the story (experience.js dockUp) */
+.dock-up #room .hud { top: var(--hud-y); bottom: auto; }
 .dock-in { pointer-events: auto; display: flex; align-items: center; gap: 6px; max-width: 100%; background: var(--glass); border: 1px solid var(--line); border-radius: 999px; padding: 5px; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
 .cur { display: inline-flex; align-items: center; gap: 10px; min-width: 0; padding: 4px 12px 4px 4px; border-radius: 999px; border: 0; background: transparent; color: var(--ink); cursor: pointer; text-align: start; font: inherit; }
 .cur img { width: 38px; height: 38px; border-radius: 50%; object-fit: cover; flex: none; }
@@ -170,6 +172,26 @@ html.ed-on .story, html.ed-on .top, html.ed-on .dock, html.ed-on #labels, html.e
 .mat-star { position: absolute; top: 6px; inset-inline-end: 6px; width: 32px; height: 32px; border-radius: 50%; border: 0; display: grid; place-items: center; background: rgba(16,14,11,.62); color: #f3e7d3; font: 700 1.05rem/1 var(--sans); cursor: pointer; backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
 .mat-star[aria-pressed="true"] { color: var(--oak); background: rgba(16,14,11,.82); }
 .cp-itw .mat-star { top: 3px; inset-inline-end: 3px; width: 26px; height: 26px; font-size: .9rem; }
+/* the eye: a model seen large without choosing it (experience.js peekOpen) */
+.mat-peek { position: absolute; top: 6px; inset-inline-start: 6px; width: 32px; height: 32px; border-radius: 50%; border: 0; display: grid; place-items: center; padding: 0; background: rgba(16,14,11,.62); color: #f3e7d3; cursor: pointer; backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+.mat-peek svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+.cp-itw .mat-peek { top: 3px; inset-inline-start: 3px; width: 26px; height: 26px; } .cp-itw .mat-peek svg { width: 14px; height: 14px; }
+.sww { position: relative; flex: none; display: inline-flex; align-items: center; }
+.sww .mat-peek { position: static; width: 30px; height: 30px; margin-inline-start: -8px; border: 1px solid var(--line); background: rgba(var(--panel-rgb), .95); }
+.sww .mat-peek svg { width: 15px; height: 15px; }
+.peek { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 16px; background: rgba(var(--shade-rgb), .74); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.peek[hidden] { display: none; }
+.peek-in { position: relative; width: min(32rem, 100%); max-height: calc(100svh - 32px); overflow: auto; display: grid; gap: 6px; padding: 14px; border-radius: 18px; background: var(--panel); border: 1px solid var(--line); color: var(--ink); }
+.peek-pics { display: grid; grid-template-columns: 1.3fr 1fr; gap: 8px; }
+.peek-pics figure { margin: 0; display: grid; gap: 4px; min-width: 0; }
+.peek-pics img { width: 100%; height: min(48svh, 24rem); object-fit: cover; border-radius: 12px; background: rgba(var(--ink-rgb), .05); display: block; }
+.peek-pics figcaption { color: var(--muted); font-size: .74rem; text-align: center; }
+.peek-in b { font: 500 1.15rem/1.25 var(--serif); padding-inline-end: 40px; }
+.peek-in small { color: var(--ink-2); font-size: .86rem; }
+.peek-p { color: var(--oak); font-weight: 700; }
+.peek-x { position: absolute; top: 10px; inset-inline-end: 10px; z-index: 1; width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--line); background: rgba(var(--panel-rgb), .9); color: var(--ink); font-size: 1rem; cursor: pointer; }
+.peek-acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; } .peek-acts .btn { flex: 1 1 auto; justify-content: center; }
+@media (max-width: 420px) { .peek-pics img { height: 34svh; } }
 .mat-note { grid-column: 1 / -1; color: var(--muted); font-size: .86rem; line-height: 1.5; margin: 6px 0; }
 .sw.mine::after { content: "★"; color: var(--oak); font-size: .72rem; margin-inline-start: -3px; }
 /* floor panel: the kind, the tabs of the choices, one row of choices */
@@ -210,7 +232,16 @@ html.demo .ed-hint { padding-inline-end: 58px; }   /* the DEMO badge sits in the
 .cp-total { font: 700 1.02rem/1 var(--sans); color: var(--oak); white-space: nowrap; } .cp-total small { display: block; margin-top: 2px; font-size: .6rem; font-weight: 600; opacity: .8; text-align: end; } .cp-total:empty { display: none; }
 .cp-ur { display: flex; gap: 6px; }
 .cp-main { display: grid; grid-template-columns: minmax(0, 1fr) clamp(300px, 30vw, 380px); gap: 12px; min-height: 0; }
-.cp-left { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 6px; min-height: 0; min-width: 0; }
+.cp-left { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; gap: 6px; min-height: 0; min-width: 0; }
+/* the walls of the room above the drawing: switch wall, or leave this one as in the photo (experience.js cpWallsUI) */
+.cp-walls { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; min-width: 0; } .cp-walls::-webkit-scrollbar { display: none; }
+.cp-wl { flex: none; display: inline-flex; align-items: center; gap: 8px; padding: 3px 12px 3px 3px; min-height: 44px; text-align: start; }
+.cp-wl i { width: 36px; height: 36px; border-radius: 50%; flex: none; background: rgba(var(--ink-rgb), .08) center/cover no-repeat; border: 1px solid var(--line); }
+.cp-wl i.cp-wl0 { background: repeating-linear-gradient(45deg, rgba(var(--ink-rgb), .1) 0 4px, transparent 4px 8px); }
+.cp-wl span { display: grid; line-height: 1.15; } .cp-wl b { font-size: .84rem; font-weight: 600; }
+.cp-wl small { font-size: .7rem; color: var(--muted); max-width: 9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cp-wl[aria-pressed="true"] { border-color: var(--oak); background: rgba(205,165,107,.16); }
+.cp-wl-empty { flex: none; min-height: 44px; }
 .cp-now { display: flex; align-items: center; gap: 10px; min-width: 0; } .cp-tool { flex: none; display: flex; align-items: center; gap: 6px; font-size: .8rem; color: var(--ink-2); } .cp-tool:empty { display: none; }
 .cp-tool img { width: 22px; height: 30px; object-fit: cover; border-radius: 4px; outline: 2px solid var(--oak); } .cp-tool b { color: var(--ink); }
 .cp-ideasq { flex: none; min-height: 32px; padding: 5px 12px; font-size: .78rem; background: var(--oak); color: #1b1611; border-color: var(--oak); font-weight: 700; }
@@ -239,6 +270,20 @@ html.demo .ed-hint { padding-inline-end: 58px; }   /* the DEMO badge sits in the
 .cp-sel { position: absolute; inset-inline: 8px; bottom: 8px; display: flex; align-items: center; gap: 6px; padding: 6px; border-radius: 14px; background: rgba(16,14,11,.86); border: 1px solid rgba(205,165,107,.45); overflow-x: auto; scrollbar-width: none; }
 .cp-sel[hidden] { display: none; } .cp-sel::-webkit-scrollbar { display: none; } .cp-sel > * { flex: none; }
 .cp-sel b { font-size: .82rem; color: var(--oak); margin-inline: 4px; }
+/* icons for the composer's functions (Raphael 13/12: "imager avec des petits logos, il y a beaucoup de fonctions"): the name
+   stays in the tooltip and for screen readers; on wide screens the main ones keep a short label beside the icon */
+.ic { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; display: block; }
+.ib { display: inline-grid; place-items: center; grid-auto-flow: column; gap: 3px; min-width: 42px; min-height: 40px; padding: 0 9px; }
+.ib-n { font-style: normal; font-size: .78rem; font-weight: 700; }
+.ib-del { color: #f0a59a; }
+.ibl { display: inline-flex; align-items: center; gap: 7px; }
+.cp-ur .chip { display: inline-grid; place-items: center; min-width: 42px; }
+.cp-stage:has(.cp-sel:not([hidden])) .cp-view { display: none; }   /* the selection's tools take the bottom of the drawing */
+@media (max-width: 860px), (orientation: portrait) and (max-width: 1100px) {
+  .cp-stools .lb, .cp-view .ibl .lb { display: none; } .cp-stools .chip, #cpPrev { padding: 8px 11px; }
+}
+@media (max-width: 520px) { .cp-now .cp-fillq .lb, #cpBack .lb { display: none; } #cpBack { padding-inline: 14px; } }
+
 .cp-sum { display: flex; gap: 4px 12px; font-size: .82rem; overflow-x: auto; scrollbar-width: none; white-space: nowrap; min-height: 1.2em; } .cp-sum::-webkit-scrollbar { display: none; } .cp-sum small { color: var(--muted); } .cp-sum .cp-dim { color: var(--muted); }
 .cp-side { display: flex; flex-direction: column; min-height: 0; border: 1px solid var(--line); border-radius: 16px; background: rgba(255,255,255,.03); overflow: hidden; }
 .cp-tabs { display: flex; flex: none; border-bottom: 1px solid var(--line); }
@@ -292,6 +337,23 @@ html.demo .ed-hint { padding-inline-end: 58px; }   /* the DEMO badge sits in the
   .cp-bar b { font-size: 1rem; }
   .cp-hint { font-size: .74rem; }
   .cp-pane { padding: 8px; gap: 6px; }
+  /* upright tablet / phone: the drawing on top, every command under it within reach of the thumb, then the panel (Raphael
+     13/12: "le retour en arriere est trop petit et case la-haut, recentre ses commandes") */
+  .cp { display: flex; flex-direction: column; }
+  .cp-main, .cp-left { display: contents; }
+  .cp-walls { order: 0; }
+  .cp-stage { order: 1; flex: 1 1 0; min-height: 140px; }
+  .cp-sum { order: 2; }
+  .cp-bar { order: 3; }
+  .cp-now { order: 4; }
+  .cp-side { order: 5; flex: 0 0 42%; }
+  .cp.cp-min .cp-side { flex: none; }
+  .cp-bar .pill { min-height: 46px; padding-inline: 18px; font-size: .95rem; }
+  .cp-ur { gap: 8px; } .cp-ur .chip { min-width: 48px; min-height: 46px; padding: 0 10px; font-size: 1.25rem; display: inline-grid; place-items: center; }
+  .cp-now .chip { min-height: 42px; }
+}
+@media (max-width: 860px) and (max-height: 720px), (orientation: portrait) and (max-width: 1100px) and (max-height: 720px) {   /* short phone: the drawing keeps its room */
+  .cp-bar .pill, .cp-ur .chip { min-height: 40px; } .cp-ur .chip { min-width: 42px; } .cp-now .chip { min-height: 38px; } .cp-side { flex-basis: 38%; }
 }
 @media (max-width: 520px) {
   .cp-lay { gap: 3px; padding: 4px; } .cp-lb { width: 27px; height: 30px; } .cp-lb svg { width: 15px; height: 15px; } .cp-lname { padding: 4px; font-size: .8rem; } .cp-lnum { min-width: 1.2em; }
@@ -522,11 +584,12 @@ html.demo .ed-hint { padding-inline-end: 58px; }   /* the DEMO badge sits in the
   <div class="ed-busy" id="edBusy" hidden><div class="ed-busy-in"><b id="edBusyT"></b><div class="meter"><i id="edBusyBar"></i></div><small>{{edPrivacy}}</small></div></div>
   <div class="ed-split" id="edSplit" hidden aria-hidden="true"><i></i><b class="ed-split-a">{{teaserAfter}}</b><b class="ed-split-b">{{teaserBefore}}</b></div>
   <div class="cp" id="cp" hidden role="dialog" aria-modal="true" aria-labelledby="cpTitle">
-<div class="cp-bar"><button class="pill" type="button" id="cpBack">{{cpBack}}</button><b id="cpTitle"></b><span class="cp-total" id="cpTotal" aria-live="polite"></span><span class="cp-ur"><button class="chip plain" type="button" data-cp="cart" aria-label="{{edCart}}" title="{{edCart}}">🛒</button><button class="chip plain" type="button" data-cp="plan" aria-label="{{cpPlan}}" title="{{cpPlan}}">⤓</button><button class="chip plain" type="button" data-cp="undo" id="cpUndo" aria-label="{{cpUndo}}">↶</button><button class="chip plain" type="button" data-cp="redo" id="cpRedo" aria-label="{{cpRedo}}">↷</button></span></div>
+<div class="cp-bar"><button class="pill ibl" type="button" id="cpBack" title="{{cpBack}}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/></svg><span class="lb">{{cpBack}}</span></button><b id="cpTitle"></b><span class="cp-total" id="cpTotal" aria-live="polite"></span><span class="cp-ur"><button class="chip plain" type="button" data-cp="cart" aria-label="{{edCart}}" title="{{edCart}}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9.5" cy="19.5" r="1.4"/><circle cx="16.5" cy="19.5" r="1.4"/><path d="M3 4h2l2.4 11h10.2L20 8H6.3"/></svg></button><button class="chip plain" type="button" data-cp="plan" aria-label="{{cpPlan}}" title="{{cpPlan}}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></button><button class="chip plain" type="button" data-cp="undo" id="cpUndo" aria-label="{{cpUndo}}" title="{{cpUndo}}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button><button class="chip plain" type="button" data-cp="redo" id="cpRedo" aria-label="{{cpRedo}}" title="{{cpRedo}}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3"/></svg></button></span></div>
 <div class="cp-main">
 <div class="cp-left">
-<div class="cp-now"><span class="cp-tool" id="cpTool"></span><button class="chip plain cp-fillq" type="button" data-cp="fill">{{cpFill}}</button><button class="chip cp-ideasq" type="button" data-cp="ideas">💡 {{cpIdeasBtn}}</button><p class="cp-hint" id="cpHint" aria-live="polite"></p></div>
-<div class="cp-stage"><canvas id="cpCv"></canvas><div class="cp-ideas" id="cpIdeas" hidden><div class="cp-ideas-head"><b>{{cpIdeasT}}</b><small id="cpIdeasFrom"></small><button class="chip plain" type="button" data-cp="ideasx" aria-label="{{close}}">✕</button></div><div class="cp-ideas-grid" id="cpIdeasGrid"></div></div><div class="cp-view"><button class="chip plain" type="button" id="cpPrev" aria-pressed="false">{{cpPreview}}</button><label class="cp-photo"><span>{{cpPhoto}}</span><input type="range" id="cpPhoto" min="0" max="100" step="5" value="0" aria-label="{{cpPhoto}}"><b id="cpPhotoV">0 %</b></label></div><div class="cp-stools"><button class="chip plain" type="button" data-cp="selmode" id="cpSelMode" aria-pressed="false">{{cpSelMode}}</button><button class="chip plain" type="button" data-cp="all" id="cpAll">{{cpAll}}</button></div><div class="cp-zoom"><button type="button" data-cp="zout" aria-label="{{edZoomOut}}">−</button><button type="button" data-cp="zfit" aria-label="{{cpFit}}">⤢</button><button type="button" data-cp="zin" aria-label="{{edZoomIn}}">+</button></div><div class="cp-sel" id="cpSel" hidden><b id="cpSelN"></b><button class="chip plain" type="button" data-cp="left10" aria-label="−10 cm">◀◀</button><button class="chip plain" type="button" data-cp="left" aria-label="−1 cm">◀</button><button class="chip plain" type="button" data-cp="right" aria-label="+1 cm">▶</button><button class="chip plain" type="button" data-cp="right10" aria-label="+10 cm">▶▶</button><button class="chip plain" type="button" data-cp="dup">{{cpDup}}</button><button class="chip plain" type="button" data-cp="x4">{{cpX4}}</button><button class="chip plain" type="button" data-cp="center">{{cpCenter}}</button><button class="chip plain" type="button" data-cp="take">{{cpTake}}</button><button class="chip plain" type="button" data-cp="rot">{{cpRot}}</button><button class="chip plain" type="button" data-cp="del">{{cpDel}}</button><button class="chip plain" type="button" data-cp="none" aria-label="{{cpNone2}}">✕</button></div></div>
+<div class="cp-walls" id="cpWalls" role="group" aria-label="{{cpWallsL}}"></div>
+<div class="cp-now"><span class="cp-tool" id="cpTool"></span><button class="chip plain cp-fillq ibl" type="button" data-cp="fill" title="{{cpFill}}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="15" width="3" height="6" rx="1"/><path d="M4 4h12v5H4zM16 6.5h3.5v6H10V15"/></svg><span class="lb">{{cpFill}}</span></button><button class="chip cp-ideasq" type="button" data-cp="ideas">💡 {{cpIdeasBtn}}</button><p class="cp-hint" id="cpHint" aria-live="polite"></p></div>
+<div class="cp-stage"><canvas id="cpCv"></canvas><div class="cp-ideas" id="cpIdeas" hidden><div class="cp-ideas-head"><b>{{cpIdeasT}}</b><small id="cpIdeasFrom"></small><button class="chip plain" type="button" data-cp="ideasx" aria-label="{{close}}">✕</button></div><div class="cp-ideas-grid" id="cpIdeasGrid"></div></div><div class="cp-view"><button class="chip plain ibl" type="button" id="cpPrev" aria-pressed="false" title="{{cpPreview}}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/></svg><span class="lb">{{cpPreview}}</span></button><label class="cp-photo"><span>{{cpPhoto}}</span><input type="range" id="cpPhoto" min="0" max="100" step="5" value="0" aria-label="{{cpPhoto}}"><b id="cpPhotoV">0 %</b></label></div><div class="cp-stools"><button class="chip plain ibl" type="button" data-cp="selmode" id="cpSelMode" aria-pressed="false" title="{{cpSelMode}}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6"/></svg><span class="lb">{{cpSelMode}}</span></button><button class="chip plain ibl" type="button" data-cp="all" id="cpAll" title="{{cpAll}}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg><span class="lb">{{cpAll}}</span></button></div><div class="cp-zoom"><button type="button" data-cp="zout" aria-label="{{edZoomOut}}">−</button><button type="button" data-cp="zfit" aria-label="{{cpFit}}">⤢</button><button type="button" data-cp="zin" aria-label="{{edZoomIn}}">+</button></div><div class="cp-sel" id="cpSel" hidden><b id="cpSelN"></b><button class="chip plain ib" type="button" data-cp="left10" aria-label="−10 cm" title="−10 cm"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 6l-6 6 6 6M19 6l-6 6 6 6"/></svg></button><button class="chip plain ib" type="button" data-cp="left" aria-label="−1 cm" title="−1 cm"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button><button class="chip plain ib" type="button" data-cp="right" aria-label="+1 cm" title="+1 cm"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><button class="chip plain ib" type="button" data-cp="right10" aria-label="+10 cm" title="+10 cm"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6l6 6-6 6M13 6l6 6-6 6"/></svg></button><button class="chip plain ib" type="button" data-cp="dup" aria-label="{{cpDup}}" title="{{cpDup}}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg></button><button class="chip plain ib" type="button" data-cp="x4" aria-label="{{cpX4}}" title="{{cpX4}}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4v10H3zM10 7h4v10h-4zM17 7h4v10h-4z"/></svg><i class="ib-n">+4</i></button><button class="chip plain ib" type="button" data-cp="center" aria-label="{{cpCenter}}" title="{{cpCenter}}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.5"/><path d="M12 2v20M3 12h3M18 12h3"/></svg></button><button class="chip plain ib" type="button" data-cp="take" aria-label="{{cpTake}}" title="{{cpTake}}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1.5-4.5L15 6l3 3-9.5 9.5zM14 4l6 6M17 3l4 4"/></svg></button><button class="chip plain ib" type="button" data-cp="rot" aria-label="{{cpRot}}" title="{{cpRot}}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7M20 4v5h-5"/></svg></button><button class="chip plain ib ib-del" type="button" data-cp="del" aria-label="{{cpDel}}" title="{{cpDel}}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button><button class="chip plain ib" type="button" data-cp="none" aria-label="{{cpNone2}}" title="{{cpNone2}}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></div>
 <div class="cp-sum" id="cpSum" aria-live="polite"></div>
 </div>
 <div class="cp-side">
@@ -558,6 +621,8 @@ html.demo .ed-hint { padding-inline-end: 58px; }   /* the DEMO badge sits in the
     <div class="ed-sum"><div><b id="edTotal"></b><small id="edMeta"></small></div><span class="ed-sumb"><button class="btn ed-cart" type="button" id="edCart">{{edCart}}</button><a class="btn btn-main" id="edWa" href="https://wa.me/{{waNum}}" target="_blank" rel="noopener">{{edSend}}</a></span></div>
   </div>
 </div>
+
+<div class="peek" id="peek" hidden role="dialog" aria-modal="true" aria-labelledby="peekName"><div class="peek-in"><button class="peek-x" type="button" id="peekX" aria-label="{{close}}">✕</button><div class="peek-pics"><figure><img id="peekImg" alt=""></figure><figure><img id="peekFace" alt=""><figcaption>{{matPeekFace}}</figcaption></figure></div><b id="peekName"></b><small id="peekRef"></small><span class="peek-p" id="peekPrice"></span><div class="peek-acts"><a class="btn" id="peekLink" href="#" target="_blank" rel="noopener">{{matPeekSheet}}</a><button class="btn btn-main" type="button" id="peekPick">{{matPeekPick}}</button></div></div></div>
 
 <div class="sheet" id="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
   <div class="sheet-in">

@@ -64,6 +64,8 @@ const MYSEL = (() => { try { const c = JSON.parse(localStorage.getItem('kir-list
 const MATS = (() => { try { const o = JSON.parse(localStorage.getItem('kir-mats-v1')) || {}; return { w: (Array.isArray(o.w) ? o.w : []).filter((id) => BYID[id]), f: Array.isArray(o.f) ? o.f : [] }; } catch (er) { return { w: [], f: [] }; } })();
 const isMat = (id) => MATS.w.includes(id);
 const matItems = () => MATS.w.map((id) => BYID[id]).filter(Boolean);
+// the eye on every model: seen large (photo, the face as laid, size, price) without choosing it (Raphael 13/12); peekOpen below
+const peekBtn = (id) => `<button type="button" class="mat-peek" data-peek="${id}" aria-label="${T.matPeek}" title="${T.matPeek}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>`;
 const starBtn = (id) => `<button type="button" class="mat-star" data-mat="${id}" aria-pressed="${isMat(id)}" aria-label="${T.matKeep}">${isMat(id) ? '★' : '☆'}</button>`;
 
 // ---------------------------------------------------------------- renderer + post chain (scene, MSAA HDR, bloom, ACES, room composite, grain)
@@ -544,7 +546,7 @@ function renderTabs() {
   const mine = matItems();
   $('#tabs').innerHTML = `<button type="button" data-tab="mine" aria-pressed="${tab === 'mine'}">★ ${T.matMine} ${mine.length ? '(' + fmt(mine.length) + ')' : ''}</button>` + E.cats.map((c) => `<button type="button" data-tab="${c.c}" aria-pressed="${c.c === tab}">${c.n}</button>`).join('');
   const list = tab === 'mine' ? mine : ITEMS.filter((it) => it.c === tab);
-  $('#grid').innerHTML = list.map((it) => `<div class="pickw"><button type="button" class="pick" data-id="${it.id}" aria-pressed="${it.id === pid}"><img src="${it.th}" alt="" loading="lazy" width="130" height="163"><b>${it.n}</b><small>${priceText(it)}</small></button>${starBtn(it.id)}</div>`).join('') +
+  $('#grid').innerHTML = list.map((it) => `<div class="pickw"><button type="button" class="pick" data-id="${it.id}" aria-pressed="${it.id === pid}"><img src="${it.th}" alt="" loading="lazy" width="130" height="163"><b>${it.n}</b><small>${priceText(it)}</small></button>${peekBtn(it.id)}${starBtn(it.id)}</div>`).join('') +
     (tab !== 'mine' ? '' : mine.length ? `<p class="mat-note"><button type="button" class="chip plain" data-mat-clear>${T.matClear}</button></p>` : `<p class="mat-note">${T.matEmpty}</p>`);
 }
 $('#tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) { tab = b.dataset.tab; renderTabs(); } });
@@ -1042,14 +1044,14 @@ function edUI() {
   const fam = ED.fam && FAMS.find((f) => f.key === ED.fam);
   $('#edMats').classList.toggle('ed-famon', !!fam && !onFloor);
   if (!onFloor && fam) {   // one family: all its colours in one row, one tap dresses the selected walls
-    $('#edMats').innerHTML = fam.items.map((it) => `<button type="button" class="sw${isMat(it.id) ? ' mine' : ''}" data-id="${it.id}" aria-pressed="${it.id === pid}" title="${it.n.replace(/"/g, '&quot;')}"><i style="background:url('${it.th}') center/cover"></i>${it.n.split(',')[0]}<small>${it.r}${it.p != null ? ' · ' + fmt(it.p) + ' ₪' : ''}</small></button>`).join('') +
+    $('#edMats').innerHTML = fam.items.map((it) => `<span class="sww"><button type="button" class="sw${isMat(it.id) ? ' mine' : ''}" data-id="${it.id}" aria-pressed="${it.id === pid}" title="${it.n.replace(/"/g, '&quot;')}"><i style="background:url('${it.th}') center/cover"></i>${it.n.split(',')[0]}<small>${it.r}${it.p != null ? ' · ' + fmt(it.p) + ' ₪' : ''}</small></button>${peekBtn(it.id)}</span>`).join('') +
       `<button type="button" class="chip plain" data-ed-more>${T.allModels}</button><button type="button" class="chip plain" data-ed-none aria-pressed="${ws.length > 0 && ws.every((i) => !r.walls[i].item)}">${T.edNone}</button>`;
   }
   else if (!onFloor) {   // my materials first (★), then the quick models and the last ones used
     const mine = matItems(), quick = E.quick.map((q) => BYID[q.id]).filter(Boolean), list = [...mine, ...[...quick, ...ED.recent].filter((it, k, a) => !mine.includes(it) && a.indexOf(it) === k)];
     $('#edMats').innerHTML = list.map((it) => {
       const q = E.quick.find((x) => x.id === it.id);
-      return `<button type="button" class="sw${isMat(it.id) ? ' mine' : ''}" data-id="${it.id}" aria-pressed="${it.id === pid}"><i style="${q ? '--c:' + q.c : `background:url('${it.th}') center/cover`}"></i>${q ? q.n : it.n.split(',')[0]}</button>`;
+      return `<span class="sww"><button type="button" class="sw${isMat(it.id) ? ' mine' : ''}" data-id="${it.id}" aria-pressed="${it.id === pid}"><i style="${q ? '--c:' + q.c : `background:url('${it.th}') center/cover`}"></i>${q ? q.n : it.n.split(',')[0]}</button>${peekBtn(it.id)}</span>`;
     }).join('') + `<button type="button" class="chip plain" data-ed-more>${T.allModels}</button><button type="button" class="chip plain" data-ed-none aria-pressed="${ws.length > 0 && ws.every((i) => !r.walls[i].item)}">${T.edNone}</button>`;
   }
   const hint = $('#edHint');
@@ -1058,9 +1060,12 @@ function edUI() {
   const dims = one ? ' · ' + fill(T.edDims, { w: fmt(od.w, od.exact || one.mw ? 2 : 1), h: fmt(od.h, 2) }) : onFloor ? ' · ' + fill(T.edFloorDims, { w: fmt(fl.w, 1), d: fmt(fl.d, 1) }) : '';
   hint.textContent = ED.cut >= 0 ? (RT.mode === 'tap' ? T.edTapHint : T.edCutHint) : ED.fix >= 0 ? T.edFixHint + dims : onFloor ? fill(T.edFloorPick, { w: T.edFloor }) + dims : ED.sel.size ? fill(T.edPick, { w: [...ED.sel].sort().map((i) => r.walls[i].name).join(', ') }) + dims : T.edHint;
   const busyMode = ED.fix >= 0 || ED.cut >= 0;
-  $('#edFixBtn').hidden = !one || busyMode;
-  $('#edCompBtn').hidden = !one || busyMode;
-  $('#edCutBtn').hidden = !one || busyMode;
+  // the one-wall tools stay in view (Raphael 13/12: "Composer n'apparait pas tout le temps"); with no wall or several walls
+  // selected, the tool takes the main one of them (toolWall)
+  const noTool = onFloor || busyMode || !r.walls.length;
+  $('#edFixBtn').hidden = noTool;
+  $('#edCompBtn').hidden = noTool;
+  $('#edCutBtn').hidden = noTool;
   $('#edFixBar').hidden = ED.fix < 0;
   $('#edCutBar').hidden = ED.cut < 0;
   edPanel.classList.toggle('fixing', busyMode);
@@ -1617,7 +1622,7 @@ function cpPalette() {
   if (CP.wf) list = list.filter((it) => it.w === CP.wf);
   $('#cpCats').innerHTML = `<button type="button" class="cp-chip cp-qchip" data-cp="q" aria-label="${T.cpSearch}">⌕</button>` + (q ? '' : groups.map(([k, n, l]) => `<button type="button" class="cp-chip" data-cp-cat="${k}" aria-pressed="${k === CP.cat}">${k === 'mine' ? '★ ' : k === 'sel' ? '🛒 ' : ''}${n}<i>${fmt(l.length)}</i></button>`).join(''));
   $('#cpWidths').innerHTML = widths.length > 1 ? `<button type="button" class="cp-chip" data-cp-wf="0" aria-pressed="${!CP.wf}">${T.cpWidthAll}</button>` + widths.map((w) => `<button type="button" class="cp-chip" data-cp-wf="${w}" aria-pressed="${w === CP.wf}">${fmt(w, 0)} ${T.cpCm}</button>`).join('') : '';
-  $('#cpPal').innerHTML = list.length ? list.map((it) => `<div class="cp-itw"><button type="button" class="cp-it" data-cp-tool="${it.id}" aria-pressed="${CP.tool === it.id}" title="${it.n.replace(/"/g, '&quot;')}"><img src="${it.th}" alt="" loading="lazy"><b>${it.r}</b><small>${fmt(it.w, 0)} × ${fmt(it.h, 0)} ${T.cpCm}</small><small class="cp-pr">${it.p != null ? fmt(it.p) + ' ₪' : T.cpOnReq}</small></button>${starBtn(it.id)}</div>`).join('') : `<p class="cp-none">${!q && CP.cat === 'mine' ? T.matEmpty : T.cpNone}</p>`;
+  $('#cpPal').innerHTML = list.length ? list.map((it) => `<div class="cp-itw"><button type="button" class="cp-it" data-cp-tool="${it.id}" aria-pressed="${CP.tool === it.id}" title="${it.n.replace(/"/g, '&quot;')}"><img src="${it.th}" alt="" loading="lazy"><b>${it.r}</b><small>${fmt(it.w, 0)} × ${fmt(it.h, 0)} ${T.cpCm}</small><small class="cp-pr">${it.p != null ? fmt(it.p) + ' ₪' : T.cpOnReq}</small></button>${peekBtn(it.id)}${starBtn(it.id)}</div>`).join('') : `<p class="cp-none">${!q && CP.cat === 'mine' ? T.matEmpty : T.cpNone}</p>`;
 }
 // layers list, top layer first like in drawing apps: pick (where new pieces go), name, count, show, lock, up, down, delete
 const icoEye = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
@@ -1707,6 +1712,7 @@ async function resumeLast() {
 }
 function cpUI() {
   const wl = cpWall(); if (!wl) return;
+  cpWallsUI();
   const d = dimsOf(wl), idx = selIdx(), p = idx.length ? wl.comp[CP.sel] || wl.comp[idx[0]] : null;
   $('#cpTitle').textContent = fill(T.cpTitle, { w: wl.name });
   cpLayers(wl);
@@ -1759,17 +1765,38 @@ async function cpPlan() {
   setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast(T.cpPlanDone);
 }
 async function cpOpen() {
-  const ws = wallSel(); if (ws.length !== 1) return;
-  CP.wall = ws[0]; const wl = cpWall();
+  const w0 = toolWall(); if (w0 == null) return;
+  CP.open = true; cpEl.hidden = false;
+  if (history.pushState) history.pushState({ ed: 1, cp: 1 }, '', location.pathname + location.search + '#compose');
+  await cpLoadWall(w0);
+}
+async function cpLoadWall(i) {
+  CP.wall = i; const wl = cpWall();
   if (!wl.comp) wl.comp = [];
   // always a model in hand (no blank taps): the wall's model, the last one used, else the first quick model
   if (wl.item) CP.tool = wl.item.id;
   else if (!CP.tool || !BYID[CP.tool]) CP.tool = (wl.comp[wl.comp.length - 1] || {}).id || (MYSEL[0] && MYSEL[0].id) || (ED.recent[0] && ED.recent[0].id) || (E.quick[0] && E.quick[0].id) || ITEMS[0].id;
   cpLayers(wl);
-  selSet([]); CP.selMode = false; CP.zoom = 1; CP.pan = [0, 0]; CP.undo = []; CP.redo = []; CP.open = true; cpEl.hidden = false;
-  if (history.pushState) history.pushState({ ed: 1, cp: 1 }, '', location.pathname + location.search + '#compose');
+  selSet([]); CP.selMode = false; CP.zoom = 1; CP.pan = [0, 0]; CP.undo = []; CP.redo = [];
   cpUI(); requestAnimationFrame(cpDraw);
   await cpLoadFaces(wl.comp.map((p) => p.id).concat(CP.tool ? [CP.tool] : [])); cpDraw();
+}
+// the walls of the room above the drawing (Raphael 13/12: "je ne vois pas la possibilite de toucher a l'autre mur, et des fois
+// je veux laisser un mur vide"): one tap composes another wall, the current one is kept as it is
+function cpWallsUI() {
+  const r = ED.room, el = $('#cpWalls'); if (!r || !el) return;
+  const look = (w) => (w.compOn && w.comp && w.comp.length ? BYID[w.comp[w.comp.length - 1].id] : w.item) || null;
+  const cur = cpWall(), bare = !cur || (!(cur.comp && cur.comp.length) && !cur.item);
+  el.innerHTML = r.walls.map((w, i) => {
+    const it = look(w), st = w.compOn && w.comp && w.comp.length ? T.cpWallComp : it ? it.r : T.cpWallEmpty;
+    return `<button type="button" class="chip plain cp-wl" data-cp-wall="${i}" aria-pressed="${i === CP.wall}">${it ? `<i style="background-image:url('${it.th}')"></i>` : '<i class="cp-wl0"></i>'}<span><b>${w.name}</b><small>${st}</small></span></button>`;
+  }).join('') + `<button type="button" class="chip plain cp-wl-empty" data-cp="wallempty"${bare ? ' disabled' : ''}>${T.cpWallLeave}</button>`;
+}
+async function cpSwitch(i) {
+  if (i === CP.wall || !ED.room || !ED.room.walls[i]) return;
+  const cur = cpWall(); if (cur) { cur.compOn = cur.comp.length > 0; compTexOf(cur); }
+  ED.sel = new Set([i]); ED.applied = false; tap(0.3);
+  await cpLoadWall(i); edUniforms(); edUI(); compSave();
 }
 function cpClose(fromPop) {
   if (!CP.open) return;
@@ -1791,6 +1818,7 @@ cpViewUI();
 addEventListener('resize', () => { if (CP.open) cpDraw(); });
 cpEl.addEventListener('click', (e) => {
   const idea = e.target.closest('[data-idea]'); if (idea) { cpIdeaApply(+idea.dataset.idea); return; }
+  const swl = e.target.closest('[data-cp-wall]'); if (swl) { cpSwitch(+swl.dataset.cpWall); return; }
   const cat = e.target.closest('[data-cp-cat]'); if (cat) { CP.cat = cat.dataset.cpCat; CP.catSet = true; CP.wf = 0; cpPalette(); $('#cpPal').scrollTop = 0; return; }
   const wf = e.target.closest('[data-cp-wf]'); if (wf) { CP.wf = +wf.dataset.cpWf; cpPalette(); return; }
   const gp = e.target.closest('[data-cp-gap]');
@@ -1821,6 +1849,7 @@ cpEl.addEventListener('click', (e) => {
   const wl = cpWall(), a = b.dataset.cp, idx = selIdx();
   if (a === 'undo' && CP.undo.length) { CP.redo.push(cpState(wl)); cpRestore(wl, CP.undo.pop()); selSet([]); cpCommit(); }
   else if (a === 'redo' && CP.redo.length) { CP.undo.push(cpState(wl)); cpRestore(wl, CP.redo.pop()); selSet([]); cpCommit(); }
+  else if (a === 'wallempty') { if (!wl.comp.length && !wl.item) return; if (!confirm(T.cpWallLeaveQ)) return; cpPush(); wl.comp = []; wl.item = null; selSet([]); cpCommit(); toast(T.cpWallLeft); }
   else if (a === 'clear' && wl.comp.length) { if (!confirm(T.cpConfirmClear)) return; cpPush(); wl.comp = []; selSet([]); cpCommit(); toast(T.cpCleared); }
   else if (a === 'fill' && CP.tool) cpFill(CP.tool);
   else if (a === 'repeat') cpRepeat();
@@ -2292,6 +2321,14 @@ function roomTiles() {
 function roomsOpen(on) { $('#edRooms').hidden = !on; $('#edRoomsBtn').setAttribute('aria-expanded', String(on)); if (on) roomTiles(); }
 $('#edRoomsBtn').addEventListener('click', () => roomsOpen($('#edRooms').hidden));
 // the wall chosen when a room opens: the one that takes the most of the photo (the wall the visitor faces)
+// a one-wall tool (compose, corners, cut-out) works on the selected wall; with none or several selected, on the main one of
+// them, which becomes the selection
+function toolWall() {
+  const r = ED.room, ws = wallSel(); if (!r || !r.walls.length) return null; if (ws.length === 1) return ws[0];
+  const m = mainWall(r), pool = ws.length ? ws : r.walls.map((_, k) => k);
+  const i = pool.includes(m) ? m : pool[0];
+  ED.sel = new Set([i]); ED.applied = false; edUniforms(); edUI(); return i;
+}
 function mainWall(room) {
   if (room.order && room.order.length) return room.order[0];
   let bi = 0, ba = -1; room.walls.forEach((wl, i) => { const q = wl.q; let a = 0; for (let k = 0; k < 4; k++) { const [x1, y1] = q[k], [x2, y2] = q[(k + 1) % 4]; a += x1 * y2 - x2 * y1; } a = Math.abs(a); if (a > ba) { ba = a; bi = i; } });
@@ -2415,7 +2452,7 @@ function fixFrame() {
   fixPoly.setAttribute('points', pts.join(' '));
 }
 function fixStart() {
-  const i = [...ED.sel][0]; if (i == null) return;
+  const i = toolWall(); if (i == null) return;
   const r = ED.room, wl = r.walls[i];
   ED.fix = i; fixEl.hidden = false;
   // zoom out so the whole quad (or most of it) is on screen
@@ -2555,7 +2592,7 @@ function cutUI() {
 const brushEl = $('#edBrush');
 function brushAt(e) { if (!brushEl) return; brushEl.hidden = ED.cut < 0 || RT.mode === 'tap' || e.pointerType === 'touch' && !RT.st; brushEl.style.width = brushEl.style.height = RT.size * 2 + 'px'; brushEl.style.transform = `translate(${e.clientX - RT.size}px, ${e.clientY - RT.size}px)`; }
 function cutStart() {
-  const i = [...ED.sel][0]; if (i == null) return;
+  const i = toolWall(); if (i == null) return;
   try { rtInit(ED.room); } catch (er) { console.error(er); toast(T.error); return; }
   ED.cut = i; RT.pts.clear(); cutUI(); edUI();
 }
@@ -2576,6 +2613,51 @@ $('#rtReset').addEventListener('click', () => {
 const clock = new THREE.Clock();
 let fpsT = 0, fpsN = 0, lastCount = -1;
 const tgt = new THREE.Vector3();
+// tall screens (tablet or phone upright): the photo of the story is a band with dark space under it, so the bar and the
+// facts card go right under the photo instead of the bottom of the screen (Raphael 13/12: "afficher ici"); pb = photo bottom
+let dockPb = -2, dockSz = null;
+addEventListener('resize', () => { dockSz = null; dockPb = -2; });
+function dockUp(pb) {
+  pb = Math.round(pb); if (pb === dockPb) return; dockPb = pb;
+  const root = document.documentElement, hud = $('#room .hud'), din = $('#dock .dock-in');
+  if (!dockSz) { root.classList.remove('dock-up'); dockSz = [din ? din.offsetHeight : 56, hud ? hud.offsetHeight : 0]; }
+  const [dh, hh] = dockSz, up = pb > 0 && innerHeight - pb >= dh + hh + 48;
+  root.classList.toggle('dock-up', up);
+  if (up) { root.style.setProperty('--dock-y', (pb + 14) + 'px'); root.style.setProperty('--hud-y', (pb + 14 + dh + 12) + 'px'); }
+}
+// a studio tab left open for hours (a tablet keeps it) still runs the old site: coming back to the front after 5 minutes or
+// more, it asks the site's version and reloads when a newer one is online. The rooms, walls and the visitor's photo are
+// kept on the device (compSave, mineSave), so nothing is lost; never while a photo is being read or the composer is open.
+let hiddenAt = 0;
+document.addEventListener('visibilitychange', async () => {
+  if (document.hidden) { hiddenAt = Date.now(); return; }
+  if (!E.verUrl || !hiddenAt || Date.now() - hiddenAt < 5 * 60e3 || CP.open || ED.fix >= 0 || ED.cut >= 0 || !$('#edBusy').hidden) return;
+  try {
+    const v = (await (await fetch(E.verUrl + '?t=' + Date.now(), { cache: 'no-store' })).text()).trim();
+    if (/^\d{12}$/.test(v) && v > String(E.ver)) { try { compSave(); } catch (er) { /* fine */ } location.reload(); }
+  } catch (er) { /* offline: keep this one */ }
+});
+// peek: the eye of a model; Choose = the tap on the model's own tile (same effect as choosing it there)
+let peekTile = null;
+function peekOpen(id, tile) {
+  const it = BYID[id]; if (!it) return; peekTile = tile;
+  $('#peekImg').src = it.th; $('#peekImg').alt = it.n; $('#peekFace').src = E.img + 'face/' + id + '.jpg';
+  $('#peekName').textContent = it.n;
+  $('#peekRef').textContent = it.r + ' · ' + fmt(it.w, 0) + ' × ' + fmt(it.h, 0) + ' ' + T.cpCm;
+  $('#peekPrice').textContent = it.p != null ? fmt(it.p) + ' ₪' + priceTag() : T.onRequest;
+  $('#peekLink').href = it.u; $('#peekPick').hidden = !tile;
+  $('#peek').hidden = false; $('#peekX').focus();
+}
+function peekClose() { $('#peek').hidden = true; peekTile = null; }
+document.addEventListener('click', (e) => {   // capture: the eye never also chooses the model under it
+  const b = e.target.closest('[data-peek]'); if (!b) return;
+  e.preventDefault(); e.stopPropagation(); tap(0.2);
+  peekOpen(b.dataset.peek, b.parentElement.querySelector('[data-id], [data-cp-tool]'));
+}, true);
+$('#peekX').addEventListener('click', peekClose);
+$('#peek').addEventListener('click', (e) => { if (e.target.id === 'peek') peekClose(); });
+$('#peekPick').addEventListener('click', () => { const t = peekTile; peekClose(); if (t && t.isConnected) t.click(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#peek').hidden) { e.stopPropagation(); peekClose(); } }, true);
 function frame() {
   const dt = Math.min(0.05, clock.getDelta()), time = clock.elapsedTime, y = scrollY;
   if (ED.open) { edFrame(dt, time); grainPass.uniforms.uTime.value = time; composer.render(dt); requestAnimationFrame(frame); return; }
@@ -2623,6 +2705,7 @@ function frame() {
   state.pan = lerp(state.pan, lerp(0.5, follow, 0.7), 1 - Math.exp(-dt * 1.6));
   RU.uBand.value = wh > 1 ? 1 : 0;
   RU.uWin.value.set(clamp(state.pan, ww / 2, 1 - ww / 2) - ww / 2, wh <= 1 ? 0.5 - wh / 2 : 0.5 - wh * 0.56, ww, wh);
+  dockUp(wh > 1 ? innerHeight * (0.44 + 0.5 / wh) : 0);
   const placed = Math.floor(state.count + 1e-4);
   if (placed !== lastCount) {
     if (placed > lastCount && lastCount >= 0 && mix > 0.5) tap(0.35);

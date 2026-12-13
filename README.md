@@ -79,6 +79,13 @@ d'export (SegFormer b5 + SAM), puis copie de `mask.png`, `light.png`, `thumb.jpg
 `floor` existante de `room.json`).
 Depuis le 8/12/2026 les bords sont aussi recalés sur la couleur locale mur / objet (`snapEdges` dans `experience-detect.js`,
 `data/experience.json > detect` : `snap: false` pour l'éteindre). Banc sur 8 pièces : bords sur un vrai contour 59-86 % → 64-90 %.
+Depuis le 13/12/2026, dernière passe sur les contours (`refineMasks` dans `experience-detect.js`, `detect.refine: false` pour
+l'éteindre) : dans une bande autour du contour, chaque pixel va au côté (mur / objet) qu'il atteint le plus facilement en
+suivant la photo (distance géodésique : traverser un bord de la photo coûte cher), donc le contour tombe sur le vrai bord ;
+plus de liseré du vieux mur autour des meubles, plus de zones à moitié transparentes, petits trous couleur mur rebouchés,
+petites taches de mur sur les meubles retirées. Sur un mur texturé (briques, lames déjà posées) la passe reste prudente.
+Les 12 pièces préparées ont été repassées une fois avec elle (masques dans `rooms/<id>/mask.png`), plus une coupe à la main
+dans n20 (la porte du couloir était prise pour du mur). 
 Retouche (« Affiner le détourage ») : en plus des pinceaux, « Toucher un objet » le détoure d'un toucher (Segment Anything,
 ~10 Mo téléchargés une fois sur les pièces de la galerie, déjà prêt sur la photo du visiteur) ; ↶ annule.
 Composeur : « Répéter le motif » répète les plaques posées (ex. 120 + 40 + 20) jusqu'au bout du mur ; les quantités sont les
