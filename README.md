@@ -86,6 +86,14 @@ plus de liseré du vieux mur autour des meubles, plus de zones à moitié transp
 petites taches de mur sur les meubles retirées. Sur un mur texturé (briques, lames déjà posées) la passe reste prudente.
 Les 12 pièces préparées ont été repassées une fois avec elle (masques dans `rooms/<id>/mask.png`), plus une coupe à la main
 dans n20 (la porte du couloir était prise pour du mur). 
+Le 13/12/2026, les 13 pièces préparées ont reçu une 2e passe hors ligne, détecteur + SAM 2 (`scripts/rooms-sam/`, voir son
+README) : un détecteur interrogé en texte (Grounding DINO : « canapé, plante, lampe, placard, rideau… ») encadre chaque
+objet, SAM 2.1 large le découpe dans son cadre, puis seuls les pixels proches d'un objet détecté changent de côté, et
+seulement si leur couleur ressemble nettement plus à l'objet qu'au mur (ou l'inverse). Les plantes, vases, tables, chaises
+et étagères (on voit le mur au travers) ne peuvent qu'enlever du mur, jamais en ajouter. Résultat : placards de la cuisine
+n20 et climatiseur de n05 n'ont plus de mur peint dessus, lampes / frigo / radiateurs / commode mieux détourés, liseré de
+mur autour du rideau de r31 repris. Trop lourd pour le téléphone d'un visiteur (≈ 470 Mo de modèles, 2 min par photo
+sur un PC) : la détection « Ma photo » reste celle du navigateur.
 Retouche (« Affiner le détourage ») : en plus des pinceaux, « Toucher un objet » le détoure d'un toucher (Segment Anything,
 ~10 Mo téléchargés une fois sur les pièces de la galerie, déjà prêt sur la photo du visiteur) ; ↶ annule.
 Composeur : « Répéter le motif » répète les plaques posées (ex. 120 + 40 + 20) jusqu'au bout du mur ; les quantités sont les
