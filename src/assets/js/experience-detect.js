@@ -489,7 +489,8 @@ export function refineMasks(mask, rgb, W, H, nW, opt = {}) {
     LT.push({ bn, bc });
   }
   const sm = (e0_, e1_, x) => { const t = clamp((x - e0_) / (e1_ - e0_), 0, 1); return t * t * (3 - 2 * t); };
-  const wallLike = (i) => {
+  // loose: the wall in its own shadow (darker, and often tinted warm or cold by the light bounced from the floor or furniture)
+  const wallLike = (i, loose) => {
     const x = i % W, y = (i / W) | 0, g = Math.min(gh - 1, (y / q) | 0) * gw + Math.min(gw - 1, (x / q) | 0);
     const r = LIN[rgb[i * 4]], gg = LIN[rgb[i * 4 + 1]], b = LIN[rgb[i * 4 + 2]], lp = 0.2126 * r + 0.7152 * gg + 0.0722 * b + 0.004;
     let best = -1;
@@ -497,7 +498,8 @@ export function refineMasks(mask, rgb, W, H, nW, opt = {}) {
       if (bn[g] < 0.02) continue;
       const er = bc[0][g] / bn[g], eg = bc[1][g] / bn[g], eb = bc[2][g] / bn[g], le = 0.2126 * er + 0.7152 * eg + 0.0722 * eb + 0.004, ratio = lp / le;
       const chroma = Math.abs(r / lp - er / le) + Math.abs(gg / lp - eg / le) + Math.abs(b / lp - eb / le);
-      const v = 1 - Math.max(sm(0.45, 0.25, ratio), sm(1.9, 2.6, ratio), sm(0.16, 0.32, chroma)); if (v > best) best = v;
+      const v = loose ? 1 - Math.max(sm(0.3, 0.18, ratio), sm(1.35, 1.6, ratio), sm(0.45, 0.7, chroma)) : 1 - Math.max(sm(0.45, 0.25, ratio), sm(1.9, 2.6, ratio), sm(0.16, 0.32, chroma));
+      if (v > best) best = v;
     }
     return best < 0 ? 0.5 : best;
   };
@@ -518,7 +520,9 @@ export function refineMasks(mask, rgb, W, H, nW, opt = {}) {
   const near = boxBlur(nw, W, H, RO);
   let nb = 0;
   for (let i = 0; i < N; i++) {
-    if (fz && fz[i] < 0.5) ST[i] = 3; else if (e1[i] > 0.999) ST[i] = 1;
+    if (fz && fz[i] < 0.5) ST[i] = 3;
+    // sure wall: deep inside the wall, or wall that looks just like it (a narrow piece of wall seen between leaves has no core)
+    else if (e1[i] > 0.999 || (plain && u[i] >= 0.9 && wallLike(i) >= 0.9)) ST[i] = 1;
     // sure object: far from the wall, or clearly not of the wall's colour (a thin leaf or stem has no core far from the wall)
     else if (e0[i] > 0.999 || (u[i] <= 0.1 && WL[i] < 0.5) || (e0s[i] > 0.999 && (WL[i] < 0.7 || near[i] < 0.02))) ST[i] = 2; else nb++;
   }
@@ -558,6 +562,66 @@ export function refineMasks(mask, rgb, W, H, nW, opt = {}) {
   }
   const B = new Uint8Array(N);
   for (let i = 0; i < N; i++) B[i] = ST[i] === 1 ? 1 : ST[i] === 2 ? 0 : ST[i] === 3 ? (u[i] >= 0.5 ? 1 : 0) : D1[i] < D0[i] ? 1 : D1[i] > D0[i] ? 0 : (u[i] >= 0.5 ? 1 : 0);
+  // reclaim (13/12, second round: "le detourage est toujours mal fait entre les objets, il y a toujours cette petite lueur"): bare
+  // wall left in wide patches beside objects (beyond the band), along thin things (a lamp pole) and in the gaps of a plant. Only on
+  // a plain wall, only inside the walls' own outlines (opt.quads: never onto the floor or the ceiling), only what looks like the
+  // wall and is smooth; from the wall, a step never crosses an edge of the photo, and goes at most W/30 far.
+  let reclaimed = 0;
+  if (plain && opt.reclaim !== false) {
+    let inQ = null;
+    if (opt.quads && opt.quads.length) {
+      inQ = new Uint8Array(N);
+      for (const Q of opt.quads) {
+        const ys = Q.map((p) => p[1]), y0 = Math.max(0, Math.floor(Math.min(...ys))), y1 = Math.min(H - 1, Math.ceil(Math.max(...ys)));
+        for (let y = y0; y <= y1; y++) {
+          const yc = y + 0.5, xs = [];
+          for (let k = 0; k < Q.length; k++) { const [ax, ay] = Q[k], [bx, by] = Q[(k + 1) % Q.length]; if ((ay <= yc && by > yc) || (by <= yc && ay > yc)) xs.push(ax + (yc - ay) / (by - ay) * (bx - ax)); }
+          xs.sort((p, q2) => p - q2);
+          for (let k = 0; k + 1 < xs.length; k += 2) { const xa = Math.max(0, Math.ceil(xs[k] - 0.5)), xb = Math.min(W - 1, Math.floor(xs[k + 1] - 0.5)); for (let x = xa; x <= xb; x++) inQ[y * W + x] = 1; }
+        }
+      }
+    }
+    const G = new Float32Array(N), L = F[2];
+    for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { const i = y * W + x; G[i] = Math.abs(L[i + 1] - L[i - 1]) + Math.abs(L[i + W] - L[i - W]) + Math.abs(F[0][i + 1] - F[0][i - 1]) * 0.5 + Math.abs(F[1][i + W] - F[1][i - W]) * 0.5; }
+    const WL2 = new Float32Array(N).fill(-1), wl2 = (j) => (WL2[j] < 0 ? (WL2[j] = wallLike(j)) : WL2[j]);
+    const WL3 = new Float32Array(N).fill(-1), wl3 = (j) => (WL3[j] < 0 ? (WL3[j] = wallLike(j, true)) : WL3[j]);
+    const gMax = opt.reclaimGrad || 0.03, tau = opt.reclaimStep || 0.03;
+    const ok = (j) => !B[j] && ST[j] !== 3 && (!inQ || inQ[j]) && G[j] < gMax && wl2(j) >= 0.85;
+    // the flood only works beside a solid object darker than the wall or of another colour (a sofa, a plant, a chest): that is
+    // where the old cut-outs left bare wall and shadow; a white curtain or door on a white wall, beside a bright window, is left
+    const dk = new Float32Array(N);
+    for (let i = 0; i < N; i += 1) if (u[i] <= 0.1 && WL[i] < 0.5) { const l = 0.299 * rgb[i * 4] + 0.587 * rgb[i * 4 + 1] + 0.114 * rgb[i * 4 + 2]; if (l < 150 || (l < 200 && wl3(i) < 0.5)) dk[i] = 1; }
+    const nearDk = boxBlur(dk, W, H, Math.max(8, Math.round(W / 20)));
+    const okFlood = (j) => !B[j] && ST[j] !== 3 && (!inQ || inQ[j]) && G[j] < gMax && nearDk[j] > 0.05 && wl3(j) >= 0.85;
+    const fd = (i, j) => Math.abs(F[0][i] - F[0][j]) + Math.abs(F[1][i] - F[1][j]) + Math.abs(F[2][i] - F[2][j]);
+    const Dmax = opt.reachMax || Math.max(8, Math.round(W / 30)), dist = new Uint16Array(N), q = new Int32Array(N), vis = new Uint8Array(N);
+    let qh = 0, qt = 0;
+    for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { const i = y * W + x; if (B[i] && (!B[i - 1] || !B[i + 1] || !B[i - W] || !B[i + W])) { q[qt++] = i; vis[i] = 1; } }
+    while (qh < qt) {
+      const i = q[qh++], d = dist[i]; if (d >= Dmax) continue; const x = i % W;
+      for (const j of [x > 0 ? i - 1 : -1, x < W - 1 ? i + 1 : -1, i - W, i + W]) {
+        if (j < 0 || j >= N || vis[j] || !okFlood(j) || fd(i, j) > tau) continue;
+        vis[j] = 1; B[j] = 1; dist[j] = d + 1; q[qt++] = j; reclaimed++;
+      }
+    }
+    // the gaps of a plant (or of a chair back): small closed patches that look just like the wall, smooth, all around them an
+    // object of another colour; a white frame on a dresser or a pillow fails (its border looks like the wall, or it is bigger)
+    const gapMax = N * (opt.gapMax || 0.0015), seenG = new Uint8Array(N), stG = new Int32Array(N), pxG = [];
+    for (let s0_ = 0; s0_ < N; s0_++) {
+      if (seenG[s0_] || !ok(s0_) || wl2(s0_) < 0.92) continue;
+      let sp = 0; stG[sp++] = s0_; seenG[s0_] = 1; pxG.length = 0; let big = false, edge = false, bs = 0, bn = 0;
+      while (sp) {
+        const j = stG[--sp]; if (pxG.length <= gapMax) pxG.push(j); else big = true;
+        const x = j % W, y = (j / W) | 0; if (x === 0 || y === 0 || x === W - 1 || y === H - 1) edge = true;
+        for (const k of [x > 0 ? j - 1 : -1, x < W - 1 ? j + 1 : -1, y > 0 ? j - W : -1, y < H - 1 ? j + W : -1]) {
+          if (k < 0 || seenG[k]) continue;
+          if (ok(k) && wl2(k) >= 0.92) { seenG[k] = 1; stG[sp++] = k; } else { bn++; bs += B[k] ? 1 : wl2(k); }
+        }
+      }
+      if (big || edge || !bn || bs / bn > 0.45) continue;
+      for (const j of pxG) B[j] = 1; reclaimed += pxG.length;
+    }
+  }
   // components: holes (not wall) and islands (wall)
   const seen = new Uint8Array(N), st = new Int32Array(N), px = [];
   const holeMax = N * (opt.holeMax || 0.006), speck = Math.max(12, N * 0.00003), islandMax = N * (opt.islandMax || 0.0004);
@@ -611,7 +675,7 @@ export function refineMasks(mask, rgb, W, H, nW, opt = {}) {
     if (u[i] >= 0.02) { const k_ = nu / u[i]; for (let k = 0; k < nW; k++) mask[i * 4 + k] = Math.min(255, Math.round(mask[i * 4 + k] * k_)); }
     else if (lab[i] >= 0) mask[i * 4 + lab[i]] = Math.round(nu * 255);
   }
-  return { band: nb, moved, filled, dropped, plain, ms: Math.round(performance.now() - t0) };
+  return { band: nb, moved, filled, dropped, reclaimed, plain, ms: Math.round(performance.now() - t0) };
 }
 function fitPlane(pts, idx) {   // least squares d = a x + b y + c over pts[idx]
   let sxx = 0, sxy = 0, sx = 0, syy = 0, sy = 0, n = 0, sxd = 0, syd = 0, sd = 0;
@@ -1058,7 +1122,7 @@ export async function analyze(source, onProgress = () => {}, opt = {}) {
   if (opt.refine !== false) {   // last pass on the outlines (refineMasks): halos, bumps, see-through patches, bare specks
     const fz = new Float32Array(MW * MH).fill(1);
     for (const G of geo) if (G) for (let i = 0; i < fz.length; i++) if (G[i] > 0.001 && G[i] < 0.999) fz[i] = 0;
-    try { const rs = refineMasks(mask, g, MW, MH, out2.length, Object.assign({ freeze: fz, times: T }, opt.refineOpt || {})); T.refine = rs.moved; T.refineMs = rs.ms; }
+    try { const rs = refineMasks(mask, g, MW, MH, out2.length, Object.assign({ freeze: fz, times: T, quads: out2.map((w) => w.q.map(([x, y]) => [x * MW / W0, y * MW / W0])) }, opt.refineOpt || {})); T.refine = rs.moved; T.refineMs = rs.ms; }
     catch (e) { console.warn('outline pass skipped', e); }
   }
   T.mask = performance.now() - tt; tt = performance.now();
