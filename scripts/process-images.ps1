@@ -20,6 +20,9 @@ Add-Type -Path (Join-Path $PSScriptRoot 'ImageKit.cs') -ReferencedAssemblies Sys
 
 $Prods = @(Get-Content -Raw -Encoding UTF8 (Join-Path $root 'data/products.json') | ConvertFrom-Json | ForEach-Object { $_ })
 $srcmap = @(Get-Content -Raw -Encoding UTF8 (Join-Path $root 'data/srcmap.json') | ConvertFrom-Json | ForEach-Object { $_ })
+# products whose photos come finished (scripts/supplier-photos.ps1): never rebuilt from shop photos here
+$ownFile = Join-Path $root 'data/supplier-photos.json'
+$ownPhotos = @(); if (Test-Path $ownFile) { $ownPhotos = @(Get-Content -Raw -Encoding UTF8 $ownFile | ConvertFrom-Json | ForEach-Object { $_ } | ForEach-Object { [string]$_ }) }
 if ($srcmap.Count -ne $Prods.Count) { throw "srcmap ($($srcmap.Count)) and products ($($Prods.Count)) differ" }
 $dark = [string][char]0x05E9 + [char]0x05D7 + [char]0x05D5 + [char]0x05E8 + '|' + [char]0x05DB + [char]0x05D4 + [char]0x05D4   # black | dark
 $white = [string][char]0x05DC + [char]0x05D1 + [char]0x05DF + '(?!' + [char]0x05D9 + [char]0x05DD + ')|' + [char]0x05DC + [char]0x05D1 + [char]0x05E0 + [char]0x05D4   # white (not bricks)
@@ -67,7 +70,7 @@ Write-Host ("matched {0} / {1}" -f $assign.Count, $Prods.Count)
 # ---- extract, enhance, render ----
 $report = New-Object System.Collections.ArrayList
 $byPhoto = @{}
-for ($i = 0; $i -lt $Prods.Count; $i++) { if ($Only -and $Prods[$i].img -ne $Only) { continue }; $ph = if ($assign.ContainsKey($i)) { $frames[$assign[$i].j].Photo } else { '_none' }; if (-not $byPhoto.ContainsKey($ph)) { $byPhoto[$ph] = @() }; $byPhoto[$ph] += $i }
+for ($i = 0; $i -lt $Prods.Count; $i++) { if ($Only -and $Prods[$i].img -ne $Only) { continue }; if ($ownPhotos -contains [string]$Prods[$i].img) { continue }; $ph = if ($assign.ContainsKey($i)) { $frames[$assign[$i].j].Photo } else { '_none' }; if (-not $byPhoto.ContainsKey($ph)) { $byPhoto[$ph] = @() }; $byPhoto[$ph] += $i }
 foreach ($ph in $byPhoto.Keys) {
   $src = if ($ph -ne '_none') { [KImg]::Load((Join-Path $srcDir "$ph.jpg")) } else { $null }
   foreach ($i in $byPhoto[$ph]) {
@@ -104,6 +107,9 @@ $json = ConvertTo-Json -InputObject @($report) -Depth 4
 [IO.File]::WriteAllText((Join-Path $root 'data/image-report.json'), $json, (New-Object Text.UTF8Encoding($false)))
 # image dimensions used by the site (tex sizes)
 $dims = [ordered]@{}
+# keep the sizes of photos made elsewhere (scripts/supplier-photos.ps1)
+$dimFile = Join-Path $root 'data/tex-dims.json'
+if (Test-Path $dimFile) { $old = Get-Content -Raw -Encoding UTF8 $dimFile | ConvertFrom-Json; foreach ($id in $ownPhotos) { $d = $old.PSObject.Properties[$id]; if ($d) { $dims[$id] = @{ w = [int]$d.Value.w; h = [int]$d.Value.h } } } }
 foreach ($r in $report) { $wh = $r.tex -split 'x'; $dims[$r.img] = @{ w = [int]$wh[0]; h = [int]$wh[1] } }
 if (-not $Only) { [IO.File]::WriteAllText((Join-Path $root 'data/tex-dims.json'), (ConvertTo-Json -InputObject $dims -Depth 3), (New-Object Text.UTF8Encoding($false))) }
 Write-Host ("done: {0} products, {1} need AI (native < 700px), {2} without frame" -f $report.Count, @($report | Where-Object { $_.needAI }).Count, @($report | Where-Object { $_.note -like 'no frame*' }).Count)

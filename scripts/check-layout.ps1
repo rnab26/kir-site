@@ -11,7 +11,7 @@
   Reports each problem (page, language, screen) and saves a screenshot of every page with a problem in _check/.
   Exit code 1 when a problem is found. Keep this file ASCII-only.
 #>
-param([string]$Base = 'http://localhost:8765', [switch]$Quick, [int]$Wait = 4)
+param([string]$Base = 'http://localhost:8765', [switch]$Quick, [int]$Wait = 4, [string[]]$Extra = @())   # -Extra p/slat-rd15-series/,c/stone/ = more pages to check
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $outDir = Join-Path $root '_check'; if (-not (Test-Path $outDir)) { New-Item -ItemType Directory $outDir | Out-Null }
@@ -19,6 +19,7 @@ $outDir = Join-Path $root '_check'; if (-not (Test-Path $outDir)) { New-Item -It
 $prod = Get-ChildItem (Join-Path $root '_site/p') -Directory -ErrorAction SilentlyContinue | Select-Object -First 1
 $pages = @('', 'catalog/', 'contact/', 'experience/', 'cart/', 'checkout/', 'pro/')
 if ($prod) { $pages += ('p/' + $prod.Name + '/') }
+$pages += @($Extra | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
 $langs = @(@{ code = 'he'; prefix = '' }, @{ code = 'en'; prefix = 'en/' }, @{ code = 'fr'; prefix = 'fr/' })
 # short phone = what is left of a phone screen under the browser bars; the case Raphael reported
 $screens = @(@{ name = 'phone-short'; w = 384; h = 700; mobile = $true }, @{ name = 'phone-narrow'; w = 360; h = 640; mobile = $true }, @{ name = 'phone'; w = 390; h = 844; mobile = $true }, @{ name = 'desktop'; w = 1366; h = 768; mobile = $false })

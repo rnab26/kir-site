@@ -11,10 +11,14 @@ Add-Type -Path (Join-Path $PSScriptRoot 'ImageKit.cs') -ReferencedAssemblies Sys
 . (Join-Path $PSScriptRoot 'plate-model.ps1')
 if ($OutDir) { New-Item -ItemType Directory -Force $OutDir | Out-Null }
 $Prods = @(Get-Content -Raw -Encoding UTF8 (Join-Path $root 'data/products.json') | ConvertFrom-Json | ForEach-Object { $_ })
+# products whose photos come finished (scripts/supplier-photos.ps1): their pack/ and thumb/ are real photos, not renders
+$ownFile = Join-Path $root 'data/supplier-photos.json'
+$ownPhotos = @(); if (Test-Path $ownFile) { $ownPhotos = @(Get-Content -Raw -Encoding UTF8 $ownFile | ConvertFrom-Json | ForEach-Object { $_ } | ForEach-Object { [string]$_ }) }
 $n = 0; $sw = [Diagnostics.Stopwatch]::StartNew()
 foreach ($p in $Prods) {
   if ($Only.Count -and $Only -notcontains $p.img) { continue }
   if ($Cats.Count -and $Cats -notcontains $p.c) { continue }
+  if (-not $FaceOnly -and -not $OutDir -and $ownPhotos -contains [string]$p.img) { continue }
   $texPath = Join-Path $img "tex/$($p.img).jpg"
   if (-not (Test-Path $texPath)) { continue }
   if ((PlateModel $p).kind -eq 'photo') { continue }   # product shots (mirrors, moldings...) are left as they are

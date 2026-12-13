@@ -46,6 +46,8 @@ $Tax = Read-Json 'data/taxonomy.json'
 $Raw = @(Read-Json 'data/products.json' | ForEach-Object { $_ })  # PS 5.1 emits JSON arrays as one object: unroll
 $Dims = Read-Json 'data/images.json'
 $TexDims = if (Test-Path (Join-Path $Root 'data/tex-dims.json')) { Read-Json 'data/tex-dims.json' } else { $null }
+# products shown with finished catalogue photos (scripts/supplier-photos.ps1): their main view is a real photo, not a rendered plate
+$OwnPhotos = @{}; if (Test-Path (Join-Path $Root 'data/supplier-photos.json')) { foreach ($ownList in @(Read-Json 'data/supplier-photos.json')) { foreach ($ownId in @($ownList)) { $OwnPhotos[[string]$ownId] = $true } } }
 if ($SiteUrl) { $Site.baseUrl = $SiteUrl }
 $Base = ([string]$Site.baseUrl).TrimEnd('/')
 $BasePath = ([Uri]($Base + '/')).AbsolutePath.TrimEnd('/')
@@ -670,13 +672,15 @@ function VariantGallery($L, $it, [bool]$sel) {
   if ($it.c -notin $PlateCats) { return '<div class="gallery" data-vg="' + $it.slug + '"' + $hid + '><div class="g-stage">' + $photo + '</div></div>' }
   $slats = ($it.c -eq 'slat')
   $vk = if ($slats) { 'viewSlats' } else { 'viewPlate' }
+  $realShot = $OwnPhotos.ContainsKey([string]$it.img)
+  $plateAlt = if ($realShot) { $name } else { $name + ' - ' + (T $L $vk) }
   '<div class="gallery" data-vg="' + $it.slug + '"' + $hid + '><div class="g-stage">' +
-  '<figure class="g-view" data-view="plate"><div class="tilt" data-tilt3d><img src="' + (PackUrl $it.img) + '" alt="' + (Enc ($name + ' - ' + (T $L $vk))) + '" width="1000" height="1250" loading="' + $ld + '"' + $(if ($sel) { ' fetchpriority="high"' } else { '' }) + '></div></figure>' + $photo +
+  '<figure class="g-view" data-view="plate"><div class="tilt" data-tilt3d><img src="' + (PackUrl $it.img) + '" alt="' + (Enc $plateAlt) + '" width="1000" height="1250" loading="' + $ld + '"' + $(if ($sel) { ' fetchpriority="high"' } else { '' }) + '></div></figure>' + $photo +
   # second view: the product laid in a real room (src/assets/img/room/<id>.jpg, rendered from the wall studio); no text tabs
   $(if (HasImg 'room' $it.img) { '<figure class="g-view g-room" data-view="room" hidden><img src="' + $BasePath + '/assets/img/room/' + $it.img + '.jpg" alt="' + (Enc ($name + ' - ' + (T $L 'inRoom'))) + '" width="1500" height="1000" loading="lazy"></figure>' } else { '' }) +
-  '</div>' + $(if (HasImg 'room' $it.img) { '<div class="g-tabs g-thumbs" role="tablist"><button type="button" role="tab" aria-selected="true" data-show="plate" aria-label="' + (Enc (T $L $vk)) + '"><img src="' + (ImgUrl $it.img) + '" alt="" width="44" height="55" loading="lazy"></button>' +
+  '</div>' + $(if (HasImg 'room' $it.img) { '<div class="g-tabs g-thumbs" role="tablist"><button type="button" role="tab" aria-selected="true" data-show="plate" aria-label="' + (Enc $(if ($realShot) { $name } else { T $L $vk })) + '"><img src="' + (ImgUrl $it.img) + '" alt="" width="44" height="55" loading="lazy"></button>' +
   '<button type="button" role="tab" aria-selected="false" data-show="room" aria-label="' + (Enc (T $L 'inRoom')) + '"><img src="' + $BasePath + '/assets/img/room/' + $it.img + '.jpg" alt="" width="66" height="44" loading="lazy"></button></div>' } else { '' }) +
-  $(if ($slats) { '' } else { '<p class="g-note">' + (Enc (T $L 'plateNote')) + '</p>' }) + '</div>'
+  $(if ($slats -or $realShot) { '' } else { '<p class="g-note">' + (Enc (T $L 'plateNote')) + '</p>' }) + '</div>'
 }
 function VariantBlock($L, $it, $cat, [bool]$sel) {
   $name = NameOf $L $it
