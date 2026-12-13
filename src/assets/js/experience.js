@@ -189,7 +189,7 @@ for (let i = -3; i <= 3; i++) {
 const hero = slats[3].m;
 
 // ---------------------------------------------------------------- textures
-const loader = new THREE.TextureLoader(), maxAniso = renderer.capabilities.getMaxAnisotropy();
+const loader = new THREE.TextureLoader().setCrossOrigin(undefined), maxAniso = renderer.capabilities.getMaxAnisotropy();
 const load = (url, srgb = true) => new Promise((res, rej) => loader.load(url, (t) => {
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = Math.min(8, maxAniso); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; res(t);
@@ -2639,6 +2639,9 @@ async function boot() {
   const at = parseFloat(params.get('at'));   // ?at=0.6: open the room part with 60 % of the pieces laid (screens, demos)
   if (at >= 0 && at <= 1) requestAnimationFrame(() => { measure(); scrollTo(0, roomTop + roomLen * (0.07 + 0.86 * at)); });
   if (location.hash === '#walls' || location.hash === '#photo') { ED.boot = true; edOpen(false); if (location.hash === '#photo') roomsOpen(true); }
-  (window.requestIdleCallback || setTimeout)(() => E.quick.forEach((m) => { faceOf(m.id).catch(() => {}); albedoOf(m.id).catch(() => {}); }));
+  // the other quick colours are fetched ahead only on a good connection, once the page is idle, and not with "save data" (they
+  // weigh up to 0.6 MB each; on a phone the first tap on a colour loads it instead)
+  const cn = navigator.connection || {}, slow = cn.saveData || /(^|-)2g|3g/.test(cn.effectiveType || '');
+  if (!slow) setTimeout(() => (window.requestIdleCallback || setTimeout)(() => E.quick.forEach((m) => { faceOf(m.id).catch(() => {}); albedoOf(m.id).catch(() => {}); }), { timeout: 8000 }), 2500);
 }
 boot().catch((e) => { $('#loading').textContent = T.error; console.error(e); });

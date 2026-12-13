@@ -221,6 +221,7 @@ $script:ExistCache = @{}
 function HasImg([string]$kind, [string]$id) { $k = "$kind/$id"; if (-not $script:ExistCache.ContainsKey($k)) { $script:ExistCache[$k] = Test-Path (Join-Path $Root "src/assets/img/$kind/$id.jpg") }; $script:ExistCache[$k] }
 function ImgUrl([string]$id) { if (HasImg 'thumb' $id) { $BasePath + '/assets/img/thumb/' + $id + '.jpg' } else { $BasePath + '/assets/img/products/' + $id + '.jpg' } }
 function PackUrl([string]$id) { if (HasImg 'pack' $id) { $BasePath + '/assets/img/pack/' + $id + '.jpg' } else { ImgUrl $id } }
+function CoverUrl([string]$id) { if (Test-Path (Join-Path $Root ('src/assets/img/cover/' + $id + '.jpg'))) { $BasePath + '/assets/img/cover/' + $id + '.jpg' } else { TexUrl $id } }   # small copy for the material cards (scripts/optimize-images.ps1)
 function TexUrl([string]$id) { if (HasImg 'tex' $id) { $BasePath + '/assets/img/tex/' + $id + '.jpg' } else { $BasePath + '/assets/img/products/' + $id + '.jpg' } }
 function ImgAbs([string]$id) { $Base + (PackUrl $id).Substring($BasePath.Length) }
 function TexDim([string]$id) { $d = P $TexDims $id; if ($d) { @([int]$d.w, [int]$d.h) } else { @(400, 500) } }
@@ -558,7 +559,7 @@ function LookTiles($L, [string]$tag = 'h3') {
   foreach ($k in $LookOrder) {
     $lk = LookOf $L $k
     $cnt = @($Fams | Where-Object { $_.looks -contains $k }).Count
-    $t += '<a class="mat reveal" href="' + (Href $L ('look/' + $lk.slug + '/')) + '" style="--img:url(' + (TexUrl (P $Tax.lookCover $k)) + ')"><span class="mat-tex" aria-hidden="true"></span><span class="mat-sheen" aria-hidden="true"></span><span class="mat-body"><' + $tag + '>' + (Enc $lk.name) + '</' + $tag + '><span>' + (CountTxt $L $cnt) + '</span></span></a>'
+    $t += '<a class="mat reveal" href="' + (Href $L ('look/' + $lk.slug + '/')) + '" style="--img:url(' + (CoverUrl (P $Tax.lookCover $k)) + ')"><span class="mat-tex" aria-hidden="true"></span><span class="mat-sheen" aria-hidden="true"></span><span class="mat-body"><' + $tag + '>' + (Enc $lk.name) + '</' + $tag + '><span>' + (CountTxt $L $cnt) + '</span></span></a>'
   }
   '<div class="mats" data-tilt>' + $t + '</div>'
 }

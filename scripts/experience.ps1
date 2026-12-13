@@ -102,8 +102,8 @@ function ExpTeaser($L, $first, [string]$tag = 'h2') {
   '<section class="exp-teaser" id="studio"><div class="wrap exp-grid">' +
   '<div class="exp-copy reveal"><p class="kicker">' + (Enc $x.teaserKicker) + '</p><' + $tag + '>' + (Enc $x.teaserTitle) + '</' + $tag + '><p class="lead">' + (Enc $x.teaserLead) + '</p>' +
   '<p class="exp-actions"><a class="btn btn-dark" href="' + (ExpHref $L $img) + '">' + (Enc $x.teaserBtn) + $Icons.arrow + '</a> <a class="btn btn-ghost-dark" href="' + (Href $L 'experience/') + '#photo">' + (Enc $x.edTry) + '</a></p></div>' +
-  '<figure class="ba reveal" dir="ltr" data-ba style="--p:55%"><img src="' + (AssetUrl 'exp/before.jpg') + '" alt="" width="1600" height="889" loading="lazy">' +
-  '<img class="ba-after" src="' + (AssetUrl 'exp/after-035.jpg') + '" alt="' + (Enc $x.teaserTitle) + '" width="1600" height="889" loading="lazy">' +
+  '<figure class="ba reveal" dir="ltr" data-ba style="--p:55%"><img src="' + (AssetUrl 'exp/before-1200.jpg') + '" srcset="' + (AssetUrl 'exp/before-800.jpg') + ' 800w, ' + (AssetUrl 'exp/before-1200.jpg') + ' 1200w, ' + (AssetUrl 'exp/before.jpg') + ' 1600w" sizes="(max-width: 900px) 100vw, 1000px" alt="" width="1600" height="889" loading="lazy" decoding="async">' +
+  '<img class="ba-after" src="' + (AssetUrl 'exp/after-035-1200.jpg') + '" srcset="' + (AssetUrl 'exp/after-035-800.jpg') + ' 800w, ' + (AssetUrl 'exp/after-035-1200.jpg') + ' 1200w, ' + (AssetUrl 'exp/after-035.jpg') + ' 1600w" sizes="(max-width: 900px) 100vw, 1000px" decoding="async" alt="' + (Enc $x.teaserTitle) + '" width="1600" height="889" loading="lazy">' +
   '<span class="ba-line" aria-hidden="true"></span><span class="ba-tag ba-b">' + (Enc $x.teaserBefore) + '</span><span class="ba-tag ba-a">' + (Enc $x.teaserAfter) + '</span>' +
   '<input type="range" min="0" max="100" value="55" aria-label="' + (Enc ($x.teaserBefore + ' / ' + $x.teaserAfter)) + '" data-ba-range></figure>' +
   '</div></section>'
