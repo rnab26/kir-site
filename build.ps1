@@ -706,6 +706,7 @@ function VariantBlock($L, $it, $cat, [bool]$sel) {
 if (Test-Path $OutDir) { Remove-Item -Recurse -Force $OutDir }
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 Copy-Item -Recurse -Force (Join-Path $Root 'src/*') $OutDir
+Write-Out 'assets/version.txt' $Ver   # read by an open studio tab coming back to the front: a newer site reloads it (experience.js)
 
 $script:CalcCache = @{}
 $sitemap = New-Object System.Collections.ArrayList

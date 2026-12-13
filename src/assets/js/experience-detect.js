@@ -453,6 +453,166 @@ function snapEdges(m, rgb, MW, MH, freeze, opt = {}) {
   }
   return changed;
 }
+// ---------------------------------------------------------------- final outline pass (13/12/2026)
+// Raphael: "le detourage sort toujours degueulasse", on his photos and on the prepared rooms. What the steps above still left:
+// a band of the old wall around objects (halo), bumpy outlines where object and wall have close colours, see-through patches
+// (half covered pixels over several pixels), bare wall in patches the segmentation doubted, wall specks on furniture.
+// On the union of the walls (a corner between two walls does not move), in a band around the outline, each pixel goes to the
+// side it reaches more cheaply: geodesic distance from the sure wall and from the sure object, where crossing an edge of the
+// photo or a change of the local vote (looks like the wall beside it / like the object beside it) is expensive. The outline so
+// lands on the real edge. Then a 1 px anti-aliased edge, holes that look like the wall and have no outline of their own are
+// wall again, small wall specks that do not look like the wall go. Pixels next to a straight geometric edge (ceiling, floor,
+// room corner: opt.freeze < 0.5) keep their value.
+// mask: RGBA, walls in channels 0..nW-1 (changed in place); rgb: the photo, RGBA at the same size.
+export function refineMasks(mask, rgb, W, H, nW, opt = {}) {
+  const N = W * H, t0 = performance.now(), INF = 1e9;
+  const rb = opt.band || Math.max(3, Math.round(W / 170));
+  const u = new Float32Array(N);
+  for (let i = 0; i < N; i++) { let s = 0; for (let k = 0; k < nW; k++) s += mask[i * 4 + k]; u[i] = Math.min(1, s / 255); }
+  // features: chromaticity (counts more: a soft shadow keeps the wall colour) and brightness, smoothed over 3x3 (fabric, grain)
+  const f0 = new Float32Array(N), f1 = new Float32Array(N), f2 = new Float32Array(N);
+  for (let i = 0; i < N; i++) { const r = rgb[i * 4] / 255, g = rgb[i * 4 + 1] / 255, b = rgb[i * 4 + 2] / 255, s = r + g + b + 0.03; f0[i] = (r / s) * 2.6; f1[i] = (g / s) * 2.6; f2[i] = 0.299 * r + 0.587 * g + 0.114 * b; }
+  const F = [boxBlur(f0, W, H, 1), boxBlur(f1, W, H, 1), boxBlur(f2, W, H, 1)];
+  // looks like the wall: close to the smooth light of a wall around it (normalised convolution at 1/4, linear colour, one light
+  // per wall: two walls can be painted differently), as the object test of analyze: really darker, brighter or of another
+  // colour is an object
+  const q = 4, gw = Math.ceil(W / q), gh = Math.ceil(H / q), GN = gw * gh, LIN = new Float32Array(256), LR = Math.max(3, Math.round(gw / (opt.lightDiv || 60)));
+  for (let v = 0; v < 256; v++) LIN[v] = Math.pow(v / 255, 2.2);
+  const LT = [];
+  for (let k = 0; k < nW; k++) {
+    const gc = [new Float32Array(GN), new Float32Array(GN), new Float32Array(GN)], gn = new Float32Array(GN);
+    let any = false;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; if (mask[i * 4 + k] < 230) continue; const g = ((y / q) | 0) * gw + ((x / q) | 0); gn[g]++; any = true; for (let c = 0; c < 3; c++) gc[c][g] += LIN[rgb[i * 4 + c]]; }
+    if (!any) continue;
+    let bn = gn; const bc = gc.slice();
+    for (let pass = 0; pass < 3; pass++) { bn = boxBlur(bn, gw, gh, LR); for (let c = 0; c < 3; c++) bc[c] = boxBlur(bc[c], gw, gh, LR); }
+    LT.push({ bn, bc });
+  }
+  const sm = (e0_, e1_, x) => { const t = clamp((x - e0_) / (e1_ - e0_), 0, 1); return t * t * (3 - 2 * t); };
+  const wallLike = (i) => {
+    const x = i % W, y = (i / W) | 0, g = Math.min(gh - 1, (y / q) | 0) * gw + Math.min(gw - 1, (x / q) | 0);
+    const r = LIN[rgb[i * 4]], gg = LIN[rgb[i * 4 + 1]], b = LIN[rgb[i * 4 + 2]], lp = 0.2126 * r + 0.7152 * gg + 0.0722 * b + 0.004;
+    let best = -1;
+    for (const { bn, bc } of LT) {
+      if (bn[g] < 0.02) continue;
+      const er = bc[0][g] / bn[g], eg = bc[1][g] / bn[g], eb = bc[2][g] / bn[g], le = 0.2126 * er + 0.7152 * eg + 0.0722 * eb + 0.004, ratio = lp / le;
+      const chroma = Math.abs(r / lp - er / le) + Math.abs(gg / lp - eg / le) + Math.abs(b / lp - eb / le);
+      const v = 1 - Math.max(sm(0.45, 0.25, ratio), sm(1.9, 2.6, ratio), sm(0.16, 0.32, chroma)); if (v > best) best = v;
+    }
+    return best < 0 ? 0.5 : best;
+  };
+  // 1 sure wall, 2 sure not wall, 3 frozen, 0 band
+  const a = new Float32Array(N); for (let i = 0; i < N; i++) a[i] = u[i] >= 0.9 ? 1 : 0;
+  const e1 = boxBlur(a, W, H, rb); for (let i = 0; i < N; i++) a[i] = u[i] <= 0.1 ? 1 : 0;
+  // wider on the object side: the usual fault is a band of bare wall left around an object (the cut-outs were made generous);
+  // a smaller object keeps its core as sure object when it does not look like the wall (a frame, a vase), so it is not swallowed
+  // The wider zone only stays open next to an object of another colour than the wall (a halo is bare wall beside it): a white
+  // curtain or frame on a white wall keeps the narrow band, else the wall would creep into it.
+  const RO = Math.round(rb * (opt.outK || 2.5)), e0 = boxBlur(a, W, H, RO), e0s = boxBlur(a, W, H, rb), fz = opt.freeze, ST = new Uint8Array(N);
+  // A textured wall (bricks, wood, slats already there) does not look like its own smooth light: the colour tests are then off
+  let tn = 0, to = 0; for (let i = 0; i < N; i += 7) if (e1[i] > 0.999) { tn++; if (wallLike(i) < 0.5) to++; }
+  const plain = tn > 0 && to / tn < (opt.plainMax || 0.2);
+  if (opt.times) opt.times.refinePlain = tn ? Math.round(to / tn * 1000) / 1000 : -1;
+  const WL = new Float32Array(N); for (let i = 0; i < N; i++) WL[i] = plain && u[i] <= 0.1 ? wallLike(i) : 0.5;
+  const nw = new Float32Array(N); for (let i = 0; i < N; i++) nw[i] = e0s[i] > 0.999 && WL[i] < 0.5 ? 1 : 0;
+  const near = boxBlur(nw, W, H, RO);
+  let nb = 0;
+  for (let i = 0; i < N; i++) {
+    if (fz && fz[i] < 0.5) ST[i] = 3; else if (e1[i] > 0.999) ST[i] = 1;
+    // sure object: far from the wall, or clearly not of the wall's colour (a thin leaf or stem has no core far from the wall)
+    else if (e0[i] > 0.999 || (u[i] <= 0.1 && WL[i] < 0.5) || (e0s[i] > 0.999 && (WL[i] < 0.7 || near[i] < 0.02))) ST[i] = 2; else nb++;
+  }
+  // the local vote: distance of each band pixel to the mean colour of the sure wall and of the sure object around it
+  const R = rb * 2, P = new Float32Array(N);
+  const s1 = new Float32Array(N), s0 = new Float32Array(N); for (let i = 0; i < N; i++) { s1[i] = ST[i] === 1 ? 1 : 0; s0[i] = ST[i] === 2 ? 1 : 0; }
+  const b1 = boxBlur(s1, W, H, R), b0 = boxBlur(s0, W, H, R), M1 = [], M0 = [];
+  for (let c = 0; c < 3; c++) { const x1 = new Float32Array(N), x0 = new Float32Array(N); for (let i = 0; i < N; i++) { x1[i] = F[c][i] * s1[i]; x0[i] = F[c][i] * s0[i]; } M1.push(boxBlur(x1, W, H, R)); M0.push(boxBlur(x0, W, H, R)); }
+  for (let i = 0; i < N; i++) {
+    if (ST[i] === 1) { P[i] = 1; continue; } if (ST[i] === 2) { P[i] = 0; continue; } if (ST[i] === 3) { P[i] = u[i]; continue; }
+    if (b1[i] < 0.02 || b0[i] < 0.02) { P[i] = 0.5; continue; }
+    let d1 = 0, d0 = 0, sep = 0;
+    for (let c = 0; c < 3; c++) { const m1 = M1[c][i] / b1[i], m0 = M0[c][i] / b0[i], f = F[c][i]; d1 += (f - m1) ** 2; d0 += (f - m0) ** 2; sep += (m1 - m0) ** 2; }
+    const lam = clamp((sep - 0.0015) / 0.012, 0, 1);   // the two sides alike: no vote
+    P[i] = 0.5 + (d0 / (d1 + d0 + 1e-9) - 0.5) * lam;
+  }
+  // geodesic distances from both sides, raster scans (two forward / backward rounds), only band pixels move
+  const D1 = new Float32Array(N).fill(INF), D0 = new Float32Array(N).fill(INF);
+  for (let i = 0; i < N; i++) { if (ST[i] === 1 || (ST[i] === 3 && u[i] >= 0.5)) D1[i] = 0; else if (ST[i] === 2 || ST[i] === 3) D0[i] = 0; }
+  const gF = opt.edgeCost || 20, gP = opt.voteCost || 20, SQ2 = Math.SQRT2;
+  const step = (i, j, len) => { const d = Math.sqrt((F[0][i] - F[0][j]) ** 2 + (F[1][i] - F[1][j]) ** 2 + (F[2][i] - F[2][j]) ** 2); return len * (1 + gF * d + gP * Math.abs(P[i] - P[j])); };
+  for (let round = 0; round < 2; round++) {
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = y * W + x; if (ST[i]) continue;
+      let d1 = D1[i], d0 = D0[i];
+      const nbs = [x > 0 ? i - 1 : -1, 1, y > 0 && x > 0 ? i - W - 1 : -1, SQ2, y > 0 ? i - W : -1, 1, y > 0 && x < W - 1 ? i - W + 1 : -1, SQ2];
+      for (let k = 0; k < 8; k += 2) { const j = nbs[k]; if (j < 0) continue; const c = step(i, j, nbs[k + 1]); if (D1[j] + c < d1) d1 = D1[j] + c; if (D0[j] + c < d0) d0 = D0[j] + c; }
+      D1[i] = d1; D0[i] = d0;
+    }
+    for (let y = H - 1; y >= 0; y--) for (let x = W - 1; x >= 0; x--) {
+      const i = y * W + x; if (ST[i]) continue;
+      let d1 = D1[i], d0 = D0[i];
+      const nbs = [x < W - 1 ? i + 1 : -1, 1, y < H - 1 && x < W - 1 ? i + W + 1 : -1, SQ2, y < H - 1 ? i + W : -1, 1, y < H - 1 && x > 0 ? i + W - 1 : -1, SQ2];
+      for (let k = 0; k < 8; k += 2) { const j = nbs[k]; if (j < 0) continue; const c = step(i, j, nbs[k + 1]); if (D1[j] + c < d1) d1 = D1[j] + c; if (D0[j] + c < d0) d0 = D0[j] + c; }
+      D1[i] = d1; D0[i] = d0;
+    }
+  }
+  const B = new Uint8Array(N);
+  for (let i = 0; i < N; i++) B[i] = ST[i] === 1 ? 1 : ST[i] === 2 ? 0 : ST[i] === 3 ? (u[i] >= 0.5 ? 1 : 0) : D1[i] < D0[i] ? 1 : D1[i] > D0[i] ? 0 : (u[i] >= 0.5 ? 1 : 0);
+  // components: holes (not wall) and islands (wall)
+  const seen = new Uint8Array(N), st = new Int32Array(N), px = [];
+  const holeMax = N * (opt.holeMax || 0.006), speck = Math.max(12, N * 0.00003), islandMax = N * (opt.islandMax || 0.0004);
+  let filled = 0, dropped = 0;
+  for (let s0_ = 0; s0_ < N; s0_++) {
+    if (seen[s0_] || ST[s0_] === 3) continue;
+    const side = B[s0_]; let sp = 0; st[sp++] = s0_; seen[s0_] = 1; px.length = 0; let border = 0, perim = 0, grad = 0, big = false;
+    while (sp) {
+      const j = st[--sp]; if (!big) px.push(j); if (px.length > holeMax) big = true;
+      const x = j % W, y = (j / W) | 0; let edge = false;
+      if (x === 0 || y === 0 || x === W - 1 || y === H - 1) border++;
+      for (const k of [x > 0 ? j - 1 : -1, x < W - 1 ? j + 1 : -1, y > 0 ? j - W : -1, y < H - 1 ? j + W : -1]) {
+        if (k < 0) continue;
+        if (B[k] !== side || ST[k] === 3) { edge = true; continue; }
+        if (!seen[k]) { seen[k] = 1; st[sp++] = k; }
+      }
+      if (edge && !big) { perim++; const xl = Math.max(0, x - 1), xr = Math.min(W - 1, x + 1), yu = Math.max(0, y - 1), yd = Math.min(H - 1, y + 1); grad += Math.abs(F[2][y * W + xr] - F[2][y * W + xl]) + Math.abs(F[2][yd * W + x] - F[2][yu * W + x]); }
+    }
+    if (big) continue;
+    const A = px.length;
+    if (side === 0) {   // a hole in the wall
+      if (A > speck) {
+        if (border > perim * 0.3) continue;
+        if (grad / Math.max(1, perim) > (opt.holeEdge || 0.035)) continue;   // it has an outline of its own: an object (switch, frame)
+        if (!plain) continue;
+        let wl = 0; for (let n = 0; n < A; n += 3) wl += wallLike(px[n]); if (wl / Math.ceil(A / 3) < 0.85) continue;
+      }
+      for (const j of px) B[j] = 1; filled += A;
+    } else if (A <= islandMax && plain) {   // a wall speck
+      let wl = 0; for (let n = 0; n < A; n += 3) wl += wallLike(px[n]); if (wl / Math.ceil(A / 3) >= 0.5) continue;
+      for (const j of px) B[j] = 0; dropped += A;
+    }
+  }
+  // 1 px anti-aliased edge, then back to the walls: each pixel keeps its walls' shares; a new wall pixel takes its neighbour's wall
+  const Bf = new Float32Array(N); for (let i = 0; i < N; i++) Bf[i] = B[i];
+  const v = boxBlur(Bf, W, H, 1), lab = new Int8Array(N).fill(-1);
+  for (let i = 0; i < N; i++) { if (u[i] < 0.02) continue; let m = -1, mk = -1; for (let k = 0; k < nW; k++) if (mask[i * 4 + k] > m) { m = mask[i * 4 + k]; mk = k; } lab[i] = mk; }
+  for (let pass = 0, todo = true; pass < rb + 4 && todo; pass++) {
+    todo = false; const add = [];
+    for (let i = 0; i < N; i++) {
+      if (lab[i] >= 0 || v[i] <= 0) continue; const x = i % W;
+      const l = (x > 0 && lab[i - 1] >= 0) ? lab[i - 1] : (x < W - 1 && lab[i + 1] >= 0) ? lab[i + 1] : (i >= W && lab[i - W] >= 0) ? lab[i - W] : (i + W < N && lab[i + W] >= 0) ? lab[i + W] : -1;
+      if (l >= 0) add.push(i, l); else todo = true;
+    }
+    for (let n = 0; n < add.length; n += 2) lab[add[n]] = add[n + 1];
+  }
+  let moved = 0;
+  for (let i = 0; i < N; i++) {
+    if (ST[i] === 3) continue;
+    const nu = v[i]; if (Math.abs(nu - u[i]) < 0.004) continue; moved++;
+    if (u[i] >= 0.02) { const k_ = nu / u[i]; for (let k = 0; k < nW; k++) mask[i * 4 + k] = Math.min(255, Math.round(mask[i * 4 + k] * k_)); }
+    else if (lab[i] >= 0) mask[i * 4 + lab[i]] = Math.round(nu * 255);
+  }
+  return { band: nb, moved, filled, dropped, plain, ms: Math.round(performance.now() - t0) };
+}
 function fitPlane(pts, idx) {   // least squares d = a x + b y + c over pts[idx]
   let sxx = 0, sxy = 0, sx = 0, syy = 0, sy = 0, n = 0, sxd = 0, syd = 0, sd = 0;
   for (const i of idx) { const x = pts.x[i], y = pts.y[i], d = pts.d[i]; sxx += x * x; sxy += x * y; sx += x; syy += y * y; sy += y; n++; sxd += x * d; syd += y * d; sd += d; }
@@ -894,6 +1054,12 @@ export async function analyze(source, onProgress = () => {}, opt = {}) {
       for (let i = 0; i < MW * MH; i++) mask[i * 4 + k] = ch[i];
     }
     T.snap = n; T.snapMs = Math.round(performance.now() - t0);
+  }
+  if (opt.refine !== false) {   // last pass on the outlines (refineMasks): halos, bumps, see-through patches, bare specks
+    const fz = new Float32Array(MW * MH).fill(1);
+    for (const G of geo) if (G) for (let i = 0; i < fz.length; i++) if (G[i] > 0.001 && G[i] < 0.999) fz[i] = 0;
+    try { const rs = refineMasks(mask, g, MW, MH, out2.length, Object.assign({ freeze: fz, times: T }, opt.refineOpt || {})); T.refine = rs.moved; T.refineMs = rs.ms; }
+    catch (e) { console.warn('outline pass skipped', e); }
   }
   T.mask = performance.now() - tt; tt = performance.now();
   // opt.room = {fpx, walls: [{q, w}]} (a prepared room.json): the floor follows that stored geometry instead of this run's walls
