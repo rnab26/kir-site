@@ -17,7 +17,7 @@ async function start(sec) {
   const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
-  const loader = new THREE.TextureLoader();
+  const loader = new THREE.TextureLoader(); loader.setCrossOrigin(undefined);   // same-origin pictures: a plain request, so the poster photo already downloaded by the CSS is reused from the cache (it used to be fetched twice)
   const load = (u, srgb = true) => new Promise((res, rej) => loader.load(u, (t) => { if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; res(t); }, undefined, rej));
 
   const hom = (q) => {   // unit square -> quad
@@ -34,7 +34,8 @@ async function start(sec) {
   for (const f of C.faces || []) { const t = await load(f.img); t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; t.needsUpdate = true; faceTex[f.id] = { t, w: f.w / 100, h: f.h / 100 }; }
   const PW = (C.plate && C.plate.w ? C.plate.w : 122) / 100, PH = (C.plate && C.plate.h ? C.plate.h : 280) / 100;
   // the rooms: photo, wall masks (R G B), the walls' smoothed light (= the bare wall), quads
-  const scenes = await Promise.all(C.scenes.map(async (s) => {
+  // the first room only before the first picture; the others load in the background while the visitor reads (faster first paint)
+  const loadScene = async (s) => {
     const base = s.base;
     const [meta, photo, mask, light] = await Promise.all([fetch(base + 'room.json').then((r) => r.json()), load(base + 'photo.jpg'), load(base + 'mask.png', false), load(base + 'light.png')]);
     let n0 = 0;
@@ -47,7 +48,10 @@ async function start(sec) {
     let src = photo.image; for (const w of [256, 64, 16]) { const c = document.createElement('canvas'); c.width = w; c.height = Math.max(2, Math.round(w * meta.H / meta.W)); const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, c.width, c.height); src = c; }
     const amb = new THREE.CanvasTexture(src); amb.colorSpace = THREE.SRGBColorSpace; amb.generateMipmaps = false; amb.minFilter = amb.magFilter = THREE.LinearFilter;
     return { meta, photo, mask, light, walls, total: n0, amb };
-  }));
+  };
+  const scenes = new Array(C.scenes.length).fill(null);
+  scenes[0] = await loadScene(C.scenes[0]);
+  C.scenes.slice(1).forEach((s, k) => { loadScene(s).then((v) => { scenes[k + 1] = v; }).catch((e) => console.warn('home room skipped', e)); });
 
   const m3 = () => new THREE.Matrix3();
   const U = {
@@ -149,7 +153,8 @@ async function start(sec) {
     const p = pcur;
     sec.style.setProperty('--logo', smooth(LOGO[0], LOGO[1], p).toFixed(4));
     sec.style.setProperty('--intro', (1 - smooth(0.0, SPAN * 0.18, p)).toFixed(4));
-    const si = Math.min(scenes.length - 1, Math.floor(p / SPAN)), lp = clamp((p - si * SPAN) / SPAN);
+    let si = Math.min(scenes.length - 1, Math.floor(p / SPAN)); const lp = clamp((p - si * SPAN) / SPAN);
+    while (si > 0 && !scenes[si]) si--;   // a room not loaded yet: stay on the last ready one
     use(si);
     const s = scenes[si], laid = s.total * clamp((lp - 0.14) / 0.72);
     const cnt = s.walls.map((w) => clamp(laid - w.start, 0, w.n));
