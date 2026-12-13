@@ -194,7 +194,7 @@ Il ouvre les pages principales en hébreu, anglais et français sur 4 écrans (t
 téléphone étroit 360×640, téléphone 390×844, ordinateur 1366×768) et signale tout texte passé sous
 l'en-tête, coupé au bord de l'écran, ou des éléments d'en-tête qui se chevauchent ; capture dans `_check/`.
 Sur l'accueil, il contrôle aussi la fin de l'animation 3D (logo HI en relief + nom) et signale si l'animation ne démarre pas.
-`-Quick` = seulement les deux téléphones. On ne pousse pas tant qu'il signale un problème. `scripts/make-assets.ps1` régénère le logo et l'image de partage.
+`-Quick` = seulement les deux téléphones. `-Extra p/slat-sq16-series/,c/stone/` ajoute des pages au contrôle. On ne pousse pas tant qu'il signale un problème. `scripts/make-assets.ps1` régénère le logo et l'image de partage.
 
 ## Nom de domaine
 
@@ -225,3 +225,10 @@ docs/SEO-strategie.md   mots-clés, plan de contenu, actions de référencement
 - `scripts/process-images.ps1` : repère les cadres rouges des photos sources, recadre le produit redressé en pleine résolution, corrige la lumière et génère : la photo réelle (`tex/`), le rendu « plaque entière + loupe » (`pack/`) et la vignette (`thumb/`).
 - `scripts/ai-upscale.ps1` : rend nettes les photos trop petites avec l'IA Real-ESRGAN. Relancer ensuite `process-images.ps1` puis `build.ps1`.
 - Les photos sources et l'outil IA sont dans `../tools-ext/` (non publiés).
+- `scripts/supplier-photos.ps1 -List <liste.json>` : produits livrés avec des photos de catalogue finies (fournisseur S2 depuis le
+  13/12/2026). Pour chaque produit, photo A = le panneau seul (`tex/`, `pack/` = vue principale de la fiche, `thumb/`, `products/`) et
+  photo B = le panneau posé (`room/` = 2e vue « dans une pièce »). Les fichiers sont réencodés : aucune métadonnée (EXIF, GPS) ne passe.
+  La liste et les photos d'origine restent dans `../tools-ext/s2/` (jamais dans le dépôt). Les produits traités sont listés dans
+  `data/supplier-photos.json` : `process-images.ps1` et `render-packs.ps1` ne les refont pas, `detect-colors.ps1` garde leur couleur
+  (réglée à la main dans `data/colors.json`, la photo montrant aussi le mur ou la table), et la fiche n'affiche pas la mention
+  « simulation » sous une vraie photo.

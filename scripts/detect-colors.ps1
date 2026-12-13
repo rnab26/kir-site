@@ -57,7 +57,15 @@ function Classify([double]$L, [double]$a, [double]$b) {
 }
 $out = New-Object System.Collections.ArrayList   # pairs [id, colour]: image ids differ only by case sometimes, JSON objects would clash in PowerShell
 $files = Get-ChildItem (Join-Path $Root 'src/assets/img/tex') -Filter '*.jpg' | Sort-Object Name
+# catalogue shots of finished photos (scripts/supplier-photos.ps1) show the product on a wall or a table: their colour is set
+# by hand in data/colors.json and kept here
+$own = @{}; $ownFile = Join-Path $Root 'data/supplier-photos.json'; $colFile = Join-Path $Root 'data/colors.json'
+if ((Test-Path $ownFile) -and (Test-Path $colFile)) {
+  $ids = @(Get-Content -Raw -Encoding UTF8 $ownFile | ConvertFrom-Json | ForEach-Object { $_ } | ForEach-Object { [string]$_ })
+  foreach ($pr in (Get-Content -Raw -Encoding UTF8 $colFile | ConvertFrom-Json).list) { if ($ids -contains [string]$pr[0]) { $own[[string]$pr[0]] = [string]$pr[1] } }
+}
 foreach ($f in $files) {
+  if ($own.ContainsKey($f.BaseName)) { [void]$out.Add(@($f.BaseName, $own[$f.BaseName])); continue }
   $lab = [ProdColor]::Lab($f.FullName)
   [void]$out.Add(@($f.BaseName, (Classify $lab[0] $lab[1] $lab[2])))
 }
