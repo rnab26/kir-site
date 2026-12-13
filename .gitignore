@@ -6,3 +6,6 @@ Thumbs.db
 tools-ext/
 _preview/
 _check/
+
+# rooms-sam bench output (scripts/rooms-sam/README.md)
+scripts/rooms-sam/out/

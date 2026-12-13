@@ -1,0 +1,174 @@
+<!doctype html><meta charset="utf-8"><title>SAM refine bench</title>
+<style>body{font:13px monospace;margin:10px}#log{white-space:pre-wrap}</style>
+<div id="log"></div>
+<script type="module">
+const Q = new URLSearchParams(location.search);
+const rooms = (Q.get('rooms') || 'r24').split(',');
+const modelId = Q.get('model') || 'onnx-community/sam2.1-hiera-tiny-ONNX';
+const dtype = Q.get('dtype') || 'q8';
+const device = Q.get('device') || 'wasm';
+const tag = Q.get('tag') || 'test';
+const L = document.getElementById('log');
+window.__log = []; window.__done = false;
+const log = (...a) => { const s = a.map((x) => typeof x === 'string' ? x : JSON.stringify(x)).join(' '); window.__log.push(s); L.textContent += s + '\n'; };
+window.onerror = (m) => log('ERROR', String(m));
+window.onunhandledrejection = (e) => log('ERROR', String(e.reason && (e.reason.stack || e.reason)));
+
+const T = await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.min.js');
+const { AutoProcessor, Sam2Model, RawImage, env } = T;
+env.allowLocalModels = false;
+log('crossOriginIsolated', self.crossOriginIsolated, 'threads', navigator.hardwareConcurrency, 'webgpu', !!navigator.gpu);
+const t0 = performance.now();
+const processor = await AutoProcessor.from_pretrained(modelId);
+const model = await Sam2Model.from_pretrained(modelId, { dtype, device });
+log('model', modelId, dtype, device, ((performance.now() - t0) / 1000).toFixed(1) + 's');
+const GD = Q.get('gd') || 'onnx-community/grounding-dino-tiny-ONNX';
+const gdp = await AutoProcessor.from_pretrained(GD);
+const gdm = await T.AutoModelForZeroShotObjectDetection.from_pretrained(GD, { dtype: Q.get('gdtype') || 'q8', device });
+const LABELS = (Q.get('labels') || 'sofa. armchair. chair. table.|potted plant. flowers. vase.|lamp. picture frame. painting. mirror.|cabinet. chest of drawers. shelf. television.|curtain. door. window. refrigerator.').split('|');
+const FINE = /plant|flower|vase|grass|basket|table|chair|shelf|desk/;
+log('detector', GD, ((performance.now() - t0) / 1000).toFixed(1) + 's');
+
+const loadImg = (u) => new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = u; });
+function pixels(im) { const c = new OffscreenCanvas(im.naturalWidth, im.naturalHeight); const g = c.getContext('2d', { colorSpace: 'srgb' }); g.drawImage(im, 0, 0); return g.getImageData(0, 0, c.width, c.height).data; }
+async function save(name, blob) { await fetch('/save/' + tag + '/' + name, { method: 'POST', body: blob }); }
+async function toBlob(data, W, H, type = 'image/png', q) { const c = new OffscreenCanvas(W, H); c.getContext('2d').putImageData(new ImageData(data, W, H), 0, 0); return c.convertToBlob({ type, quality: q }); }
+
+for (const id of rooms) {
+  const room = await (await fetch(`/rooms/${id}/room.json`)).json();
+  const pim = await loadImg(`/rooms/${id}/photo.jpg`), mim = await loadImg(`/rooms/${id}/mask.png`);
+  const rgb = pixels(pim), mk = pixels(mim);
+  const W = pim.naturalWidth, H = pim.naturalHeight, N = W * H, sx = W / room.W;
+  const wall = new Uint8Array(N); for (let i = 0; i < N; i++) wall[i] = (mk[i * 4] + mk[i * 4 + 1] + mk[i * 4 + 2]) > 127 ? 1 : 0;
+  const inQ = new Uint8Array(N);
+  for (const w of room.walls) {
+    const q = w.q.map(([x, y]) => [x * sx, y * sx]);
+    for (let y = 0; y < H; y++) { const xs = [];
+      for (let k = 0; k < q.length; k++) { const [x1, y1] = q[k], [x2, y2] = q[(k + 1) % q.length]; if ((y1 <= y + 0.5) !== (y2 <= y + 0.5)) xs.push(x1 + (y + 0.5 - y1) / (y2 - y1) * (x2 - x1)); }
+      xs.sort((a, b) => a - b);
+      for (let k = 0; k + 1 < xs.length; k += 2) for (let x = Math.max(0, Math.ceil(xs[k])); x < Math.min(W, xs[k + 1]); x++) inQ[y * W + x] = 1; }
+  }
+  const dist = (src) => { const d = new Float32Array(N); for (let i = 0; i < N; i++) d[i] = src[i] ? 1e9 : 0;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; if (!d[i]) continue; let v = d[i];
+      if (x > 0) v = Math.min(v, d[i - 1] + 1); if (y > 0) { v = Math.min(v, d[i - W] + 1); if (x > 0) v = Math.min(v, d[i - W - 1] + 1.414); if (x < W - 1) v = Math.min(v, d[i - W + 1] + 1.414); } d[i] = v; }
+    for (let y = H - 1; y >= 0; y--) for (let x = W - 1; x >= 0; x--) { const i = y * W + x; if (!d[i]) continue; let v = d[i];
+      if (x < W - 1) v = Math.min(v, d[i + 1] + 1); if (y < H - 1) { v = Math.min(v, d[i + W] + 1); if (x < W - 1) v = Math.min(v, d[i + W + 1] + 1.414); if (x > 0) v = Math.min(v, d[i + W - 1] + 1.414); } d[i] = v; }
+    return d; };
+  const obj = new Uint8Array(N); for (let i = 0; i < N; i++) obj[i] = inQ[i] && !wall[i] ? 1 : 0;
+  const lab = new Int32Array(N).fill(-1), comps = [], stack = new Int32Array(N);
+  for (let s = 0; s < N; s++) { if (!obj[s] || lab[s] >= 0) continue;
+    let sp = 0, cid = comps.length, n = 0, x0 = W, y0 = H, x1 = 0, y1 = 0; stack[sp++] = s; lab[s] = cid;
+    while (sp) { const i = stack[--sp]; n++; const x = i % W, y = (i / W) | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      if (x > 0 && obj[i - 1] && lab[i - 1] < 0) { lab[i - 1] = cid; stack[sp++] = i - 1; }
+      if (x < W - 1 && obj[i + 1] && lab[i + 1] < 0) { lab[i + 1] = cid; stack[sp++] = i + 1; }
+      if (y > 0 && obj[i - W] && lab[i - W] < 0) { lab[i - W] = cid; stack[sp++] = i - W; }
+      if (y < H - 1 && obj[i + W] && lab[i + W] < 0) { lab[i + W] = cid; stack[sp++] = i + W; } }
+    comps.push({ id: cid, n, x0, y0, x1, y1 }); }
+  const big = comps.filter((c) => c.n >= N * 0.0006).sort((a, b) => b.n - a.n).slice(0, 30);
+  const dObj = dist(obj); const dWall = dist(wall);   // on the wall: distance to the nearest non-wall pixel
+  const image = await RawImage.fromURL(`/rooms/${id}/photo.jpg`);
+  const t1 = performance.now();
+  const emb = await model.get_image_embeddings(await processor(image));
+  const tEmb = (performance.now() - t1) / 1000;
+  const rb = Math.max(3, W / 170), band = Math.max(8, W / 70);
+  // local wall colour (sure wall pixels, box mean through integral images) -> wall-likeness test
+  const sure = new Uint8Array(N); for (let i = 0; i < N; i++) sure[i] = wall[i] && dWall[i] > 2 * rb ? 1 : 0;
+  const R = Math.round(W / 40), I = (W + 1) * (H + 1), iS = new Float64Array(I), iR = new Float64Array(I), iG = new Float64Array(I), iB = new Float64Array(I);
+  for (let y = 0; y < H; y++) { let s = 0, r = 0, gg = 0, b = 0; for (let x = 0; x < W; x++) { const i = y * W + x, m = sure[i]; s += m; r += m * rgb[i * 4]; gg += m * rgb[i * 4 + 1]; b += m * rgb[i * 4 + 2];
+    const j = (y + 1) * (W + 1) + x + 1; iS[j] = iS[j - W - 1] + s; iR[j] = iR[j - W - 1] + r; iG[j] = iG[j - W - 1] + gg; iB[j] = iB[j - W - 1] + b; } }
+  const sObj = new Uint8Array(N); for (let i = 0; i < N; i++) sObj[i] = obj[i] && dObj[i] > 2 * rb ? 1 : 0;
+  const oS = new Float64Array(I), oR = new Float64Array(I), oG = new Float64Array(I), oB = new Float64Array(I);
+  for (let y = 0; y < H; y++) { let s1 = 0, r = 0, gg = 0, b = 0; for (let x = 0; x < W; x++) { const i = y * W + x, m = sObj[i]; s1 += m; r += m * rgb[i * 4]; gg += m * rgb[i * 4 + 1]; b += m * rgb[i * 4 + 2];
+    const j = (y + 1) * (W + 1) + x + 1; oS[j] = oS[j - W - 1] + s1; oR[j] = oR[j - W - 1] + r; oG[j] = oG[j - W - 1] + gg; oB[j] = oB[j - W - 1] + b; } }
+  const sm = new Float32Array(N * 3); { const jR = new Float64Array(I), jG = new Float64Array(I), jB = new Float64Array(I);
+    for (let y = 0; y < H; y++) { let r = 0, gg = 0, b = 0; for (let x = 0; x < W; x++) { const i = y * W + x; r += rgb[i * 4]; gg += rgb[i * 4 + 1]; b += rgb[i * 4 + 2]; const j = (y + 1) * (W + 1) + x + 1; jR[j] = jR[j - W - 1] + r; jG[j] = jG[j - W - 1] + gg; jB[j] = jB[j - W - 1] + b; } }
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const x0 = Math.max(0, x - 2), y0 = Math.max(0, y - 2), x1 = Math.min(W, x + 3), y1 = Math.min(H, y + 3), n = (x1 - x0) * (y1 - y0), i = y * W + x;
+      const bs = (A) => A[y1 * (W + 1) + x1] - A[y0 * (W + 1) + x1] - A[y1 * (W + 1) + x0] + A[y0 * (W + 1) + x0]; sm[i * 3] = bs(jR) / n; sm[i * 3 + 1] = bs(jG) / n; sm[i * 3 + 2] = bs(jB) / n; } }
+  const boxSum = (A, x0, y0, x1, y1) => A[y1 * (W + 1) + x1] - A[y0 * (W + 1) + x1] - A[y1 * (W + 1) + x0] + A[y0 * (W + 1) + x0];
+  const wallDiff = (i) => { const x = i % W, y = (i / W) | 0; let r = R, n = 0, x0, y0, x1, y1;
+    for (let t = 0; t < 4; t++, r *= 2) { x0 = Math.max(0, x - r); y0 = Math.max(0, y - r); x1 = Math.min(W, x + r + 1); y1 = Math.min(H, y + r + 1); n = boxSum(iS, x0, y0, x1, y1); if (n > 30) break; }
+    if (n < 1) return [99, 99];
+    const mr = boxSum(iR, x0, y0, x1, y1) / n, mg = boxSum(iG, x0, y0, x1, y1) / n, mb = boxSum(iB, x0, y0, x1, y1) / n;
+    const pr = sm[i * 3], pg = sm[i * 3 + 1], pb = sm[i * 3 + 2], lp = (pr + pg + pb) / 3, lm = (mr + mg + mb) / 3;
+    const k = lm > 1 ? lp / lm : 1;   // shading-invariant chroma: compare after matching brightness
+    return [Math.abs(lp - lm), (Math.abs(pr - mr * k) + Math.abs(pg - mg * k) + Math.abs(pb - mb * k)) / 3]; };
+  const sideD = (i) => { const x = i % W, y = (i / W) | 0, pr = sm[i * 3], pg = sm[i * 3 + 1], pb = sm[i * 3 + 2]; const out = [];
+    for (const [S0, R0, G0, B0] of [[iS, iR, iG, iB], [oS, oR, oG, oB]]) { let r = R, n = 0, x0, y0, x1, y1;
+      for (let t = 0; t < 4; t++, r *= 2) { x0 = Math.max(0, x - r); y0 = Math.max(0, y - r); x1 = Math.min(W, x + r + 1); y1 = Math.min(H, y + r + 1); n = boxSum(S0, x0, y0, x1, y1); if (n > 30) break; }
+      if (n < 1) { out.push(999); continue; }
+      out.push(Math.abs(pr - boxSum(R0, x0, y0, x1, y1) / n) + Math.abs(pg - boxSum(G0, x0, y0, x1, y1) / n) + Math.abs(pb - boxSum(B0, x0, y0, x1, y1) / n)); }
+    return out; };   // [to wall, to object]
+  const sam = new Int8Array(N).fill(-1), report = [];
+  const t2 = performance.now();
+  // 1) text-prompted detector: one box per object in front of the walls
+  const det = { boxes: [], labels: [], scores: [] };
+  for (const grp of LABELS) {
+    const gin = await gdp(image, grp);
+    const gout = await gdm(gin);
+    const r = gdp.post_process_grounded_object_detection(gout, gin.input_ids, { box_threshold: +(Q.get('bt') || 0.25), text_threshold: 0.2, target_sizes: [[H, W]] })[0];
+    det.boxes.push(...r.boxes); det.labels.push(...r.labels); det.scores.push(...r.scores);
+  }
+  const boxes = [];
+  for (let k = 0; k < det.boxes.length; k++) {
+    const [bx0, by0, bx1, by1] = det.boxes[k].map((v) => Math.round(v)); const lab2 = (det.labels[k] || '').trim();
+    const x0 = Math.max(0, bx0), y0 = Math.max(0, by0), x1 = Math.min(W - 1, bx1), y1 = Math.min(H - 1, by1);
+    const area = (x1 - x0 + 1) * (y1 - y0 + 1); if (area <= 0 || area > 0.5 * N || !lab2 || /wall|ceiling|floor|room/.test(lab2)) continue;
+    let inq = 0; for (let y = y0; y <= y1; y += 4) for (let x = x0; x <= x1; x += 4) inq += inQ[y * W + x]; if (inq * 16 < 0.15 * area) continue;
+    boxes.push({ label: lab2, score: +det.scores[k].toFixed(2), box: [x0, y0, x1, y1], fine: FINE.test(lab2) });
+  }
+  const tDet = (performance.now() - t2) / 1000;
+  // 2) SAM 2 cuts each box; union of objects (fine = plants / dried flowers: only trusted where the pixel does not look like the wall)
+  const U = new Uint8Array(N), Fn = new Uint8Array(N), inBox = new Uint8Array(N);
+  for (const b of boxes) {
+    const [x0, y0, x1, y1] = b.box;
+    const inp = await processor(image, { input_boxes: [[[x0, y0, x1, y1]]] });
+    const out = await model({ ...emb, input_boxes: inp.input_boxes });
+    const masks = (await processor.post_process_masks(out.pred_masks, inp.original_sizes, inp.reshaped_input_sizes))[0];
+    const [, nm, mh, mw] = masks.dims, md = masks.data, sc = out.iou_scores.data;
+    let m = 0; for (let j = 1; j < nm; j++) if (sc[j] > sc[m]) m = j;
+    { const o0 = m * mh * mw; let nt = 0, nl = 0; for (let y = y0; y <= y1; y += 3) for (let x = x0; x <= x1; x += 3) { const i = y * W + x; if (!md[o0 + i]) continue; nt++; if (wall[i]) { const [dl, dc] = wallDiff(i); if (dc < 10 && dl < 28) nl++; } }
+      b.wallLike = nt ? +(nl / nt).toFixed(2) : 0; if (nt > 50 && nl / nt > 0.5) { b.skipped = true; b.iou = +sc[m].toFixed(2); b.mask = 0; continue; } }
+    const off = m * mh * mw, ex = Math.round(0.02 * Math.max(x1 - x0, y1 - y0)); let n = 0;
+    for (let y = Math.max(0, y0 - ex); y <= Math.min(H - 1, y1 + ex); y++) for (let x = Math.max(0, x0 - ex); x <= Math.min(W - 1, x1 + ex); x++) { const i = y * W + x; inBox[i] = 1; if (md[off + i]) { if (b.fine) { if (!U[i]) Fn[i] = 1; } else Fn[i] = 0; U[i] = 1; n++; } }
+    b.mask = n; b.iou = +sc[m].toFixed(2);
+  }
+  // 3) decide near the detected objects only
+  const nU = new Uint8Array(N); for (let i = 0; i < N; i++) nU[i] = U[i] ? 0 : 1; const dU = dist(nU);   // outside U: distance to the nearest detected object
+  for (let i = 0; i < N; i++) { if (!inQ[i] || !inBox[i]) continue;
+    if (wall[i] && U[i]) { const [dl, dc] = wallDiff(i); const strict = dc < 10 && dl < 28, loose = dc < 14 && dl < 60; if (!Fn[i] && !strict) { const [dw, dob] = sideD(i); if (dob < dw) sam[i] = 1; } }
+    else if (!wall[i] && !U[i] && dU[i] < band && dObj[i] < band) { const [dl, dc] = wallDiff(i); if (dc < 14 && dl < 60) { const [dw, dob] = sideD(i); if (dw < 0.5 * dob) sam[i] = 0; } } }
+  for (const b of boxes) report.push({ label: b.label, score: b.score, box: b.box, fine: b.fine, iou: b.iou, px: b.mask, wallLike: b.wallLike, skipped: !!b.skipped });
+  log(id, 'detector', tDet.toFixed(1) + 's', boxes.length + ' objects:', boxes.map((b) => b.label + ' ' + b.score).join(', '));
+  const tDec = (performance.now() - t2) / 1000;
+  const om = new Uint8ClampedArray(mk); let toObj = 0, toWall = 0; const need = [];
+  for (let i = 0; i < N; i++) { if (sam[i] === 1 && wall[i]) { om[i * 4] = om[i * 4 + 1] = om[i * 4 + 2] = 0; toObj++; } else if (sam[i] === 0 && !wall[i]) { need.push(i); toWall++; } }
+  const own = new Int8Array(N).fill(-1), want = new Uint8Array(N); for (const i of need) want[i] = 1;
+  for (let i = 0; i < N; i++) if (wall[i] && sam[i] !== 1) { const r = mk[i * 4], g = mk[i * 4 + 1], b = mk[i * 4 + 2]; own[i] = r >= g && r >= b ? 0 : g >= b ? 1 : 2; }
+  let front = need;
+  for (let it = 0; it < 600 && front.length; it++) { const nxt = [], got = [];
+    for (const i of front) { if (own[i] >= 0) continue; const x = i % W, y = (i / W) | 0; let o = -1;
+      if (x > 0 && own[i - 1] >= 0) o = own[i - 1]; else if (x < W - 1 && own[i + 1] >= 0) o = own[i + 1]; else if (y > 0 && own[i - W] >= 0) o = own[i - W]; else if (y < H - 1 && own[i + W] >= 0) o = own[i + W];
+      if (o >= 0) got.push([i, o]); else nxt.push(i); }
+    for (const [i, o] of got) own[i] = o; if (!got.length) break; front = nxt; }
+  for (const i of need) if (own[i] >= 0) { om[i * 4] = om[i * 4 + 1] = om[i * 4 + 2] = 0; om[i * 4 + own[i]] = 255; }
+  await save(`${id}/mask.png`, await toBlob(om, W, H));
+  const tint = (m) => { const o = new Uint8ClampedArray(N * 4); for (let i = 0; i < N; i++) { const a = Math.min(1, (m[i * 4] + m[i * 4 + 1] + m[i * 4 + 2]) / 255) * 0.6;
+    o[i * 4] = rgb[i * 4] * (1 - a) + 255 * a; o[i * 4 + 1] = rgb[i * 4 + 1] * (1 - a) + 40 * a; o[i * 4 + 2] = rgb[i * 4 + 2] * (1 - a) + 200 * a; o[i * 4 + 3] = 255; } return o; };
+  const A = tint(mk), B = tint(om);
+  const ca = new OffscreenCanvas(W, H); ca.getContext('2d').putImageData(new ImageData(A, W, H), 0, 0);
+  const cb = new OffscreenCanvas(W, H); cb.getContext('2d').putImageData(new ImageData(B, W, H), 0, 0);
+  const hw = 900, hh = Math.round(H * hw / W), cmp = new OffscreenCanvas(hw * 2 + 10, hh), g = cmp.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, cmp.width, hh); g.drawImage(ca, 0, 0, hw, hh); g.drawImage(cb, hw + 10, 0, hw, hh);
+  g.strokeStyle = '#00e0ff'; g.fillStyle = '#00e0ff'; g.lineWidth = 2; g.font = '13px sans-serif'; for (const r of report) if (r.box) { const s2 = hw / W; g.strokeRect(hw + 10 + r.box[0] * s2, r.box[1] * s2, (r.box[2] - r.box[0]) * s2, (r.box[3] - r.box[1]) * s2); g.fillText(r.label, hw + 12 + r.box[0] * s2, r.box[1] * s2 + 13); }
+  await save(`${id}/compare.jpg`, await cmp.convertToBlob({ type: 'image/jpeg', quality: 0.85 }));
+  let k = 0;
+  for (const c of big.slice(0, 4)) { const pad = 40, l = Math.max(0, c.x0 - pad), t = Math.max(0, c.y0 - pad), w = Math.min(W, c.x1 + pad) - l, h = Math.min(H, c.y1 + pad) - t;
+    const s = Math.min(700 / w, 700 / h, 3), zw = Math.round(w * s), zh = Math.round(h * s), z = new OffscreenCanvas(zw * 2 + 10, zh), gz = z.getContext('2d');
+    gz.fillStyle = '#fff'; gz.fillRect(0, 0, z.width, zh); gz.drawImage(ca, l, t, w, h, 0, 0, zw, zh); gz.drawImage(cb, l, t, w, h, zw + 10, 0, zw, zh);
+    await save(`${id}/zoom${++k}.jpg`, await z.convertToBlob({ type: 'image/jpeg', quality: 0.88 })); }
+  const rep = { room: id, model: modelId, dtype, device, parts: comps.length, refined: big.length, embS: +tEmb.toFixed(1), decS: +tDec.toFixed(1), toObj, toWall, report };
+  await save(`${id}/report.json`, new Blob([JSON.stringify(rep, null, 1)]));
+  log(id, 'emb', rep.embS + 's', 'det+sam', rep.decS + 's', 'wall->obj', toObj, 'obj->wall', toWall);
+}
+log('ALL DONE'); window.__done = true;
+</script>
