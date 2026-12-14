@@ -244,3 +244,8 @@ docs/SEO-strategie.md   mots-clés, plan de contenu, actions de référencement
   `data/supplier-photos.json` : `process-images.ps1` et `render-packs.ps1` ne les refont pas, `detect-colors.ps1` garde leur couleur
   (réglée à la main dans `data/colors.json`, la photo montrant aussi le mur ou la table), et la fiche n'affiche pas la mention
   « simulation » sous une vraie photo.
+- **Miroirs LED** (14/12/2026, `scripts/mirrors-render/`, voir son README) : les 8 miroirs n'existaient qu'en photos de magasin
+  (coupées, pleines de reflets, une personne dedans). Ils sont redessinés à leur vraie taille (colonne `s`) : forme exacte (ronds,
+  demi-lune, capsule) ou relevée sur la photo (formes organiques, proportions vérifiées à 2 % près), face miroir neutre, rétroéclairage
+  LED allumé. Photo A = fond clair + cotes en cm, B = posé allumé sur un mur habillé de nos lames. Installés par
+  `supplier-photos.ps1` ; la fiche d'un produit hors lames/plaques montre maintenant aussi la vue B quand elle existe (`room/`).

@@ -1,0 +1,194 @@
+<!doctype html><meta charset="utf-8"><title>mirror renders</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@600;700&display=swap">
+<style>body{font:13px monospace;margin:10px;background:#222;color:#ddd}#log{white-space:pre-wrap}canvas{max-width:30%;margin:4px;vertical-align:top}</style>
+<div id="log"></div><div id="cvs"></div>
+<script type="module">
+// LED mirrors of the catalogue drawn clean: the real outline (traced on the shop photo by SAM 2, or exact geometry), the real
+// size from the Sheet, a neutral mirror face (no reflection), the LED backlight lit all around the outline.
+// A = light studio background with the dimensions (main picture), B = the mirror lit on a wall dressed with one of our finishes.
+const L = document.getElementById('log'); window.__done = false;
+const log = (...a) => { L.textContent += a.map((x) => typeof x === 'string' ? x : JSON.stringify(x)).join(' ') + '\n'; };
+window.onerror = (m) => log('ERROR', String(m)); window.onunhandledrejection = (e) => log('ERROR', String(e.reason && (e.reason.stack || e.reason)));
+const Q = new URLSearchParams(location.search);
+const MIR = {
+  'LED-10': { w: 60, h: 60, shape: 'circle', wall: ['1epSj9dgoV8vVvdXR-KXYniyzgUE0Cl_n', 20, 290] },          // walnut slats
+  'LED-11': { w: 80, h: 80, shape: 'circle', wall: ['1jLQhol2OT1inpkLCqZphSuCaz425Pi25', 20, 290] },          // travertine slats
+  // LED-12: its warm light and busy reflection fool SAM, the outline is read by eye on a gridded crop (grid.html, crop x 120 / y 860, x2)
+  'LED-12': { w: 60, h: 80, shape: 'pts', off: [120, 860, 2], pts: [[340,180],[370,120],[400,85],[440,62],[500,52],[560,53],[610,60],[645,85],[700,122],[750,150],[800,178],[850,198],[900,215],[940,240],[975,280],[995,330],[1000,380],[990,430],[975,480],[963,540],[962,600],[970,660],[985,720],[1000,790],[1013,860],[1015,930],[1005,1000],[990,1070],[978,1140],[965,1210],[950,1270],[900,1292],[750,1300],[600,1302],[450,1300],[300,1292],[245,1270],[220,1200],[195,1120],[160,1060],[110,1000],[85,930],[80,850],[82,760],[95,700],[125,640],[165,580],[205,520],[240,455],[270,400],[300,320],[320,250]], wall: ['1njVWGQBUTAHAKbMFNgzGSbCVi2D33Kh6', 20, 290] },            // black slats
+  // LED-13 / LED-17: SAM follows the rough stone around them (jagged); read by eye like the others. LED-13's top is above the photo:
+  // its dome is closed from the measured ratio (90 / 70 puts the top about 45 px above the frame)
+  'LED-13': { w: 70, h: 90, shape: 'pts', off: [190, 0, 1.5], pts: [[220,95],[240,62],[262,35],[282,10],[300,-25],[330,-50],[380,-66],[440,-66],[490,-50],[512,-25],[522,5],[545,35],[580,58],[620,75],[660,86],[700,96],[740,115],[770,150],[795,190],[810,240],[818,300],[823,360],[830,420],[845,480],[860,540],[869,600],[868,660],[858,720],[840,780],[822,840],[808,890],[795,935],[775,968],[730,986],[650,990],[550,990],[450,990],[350,989],[260,985],[215,972],[202,940],[198,900],[190,860],[175,820],[145,770],[105,715],[72,655],[53,590],[47,520],[50,450],[60,395],[78,345],[102,300],[132,262],[165,232],[186,200],[197,160],[206,122]], wall: ['167taG-eCAzs7iVtevdNEv8-igUc9lnU4', 20, 290] },            // light oak slats
+  'LED-15': { w: 80, h: 160, shape: 'half', wall: ['1h5fSEsLWXXAa1TQ0EFTALmCGlGEoWoQ9', 40, 290] },          // smooth travertine 40 cm (5005-1)
+  // LED-16: SAM took the person in the reflection; read by eye (crop x 740 / y 630, x1.5; the tip under y 1500 closed by its curve)
+  'LED-16': { w: 60, h: 120, shape: 'pts', off: [740, 630, 1.5], pts: [[300,28],[360,35],[420,55],[480,85],[540,125],[590,165],[630,220],[665,280],[690,340],[705,400],[712,460],[715,520],[713,600],[705,700],[690,800],[670,900],[645,1000],[610,1100],[575,1200],[545,1270],[510,1328],[460,1350],[380,1360],[290,1352],[240,1330],[210,1280],[190,1230],[170,1170],[150,1110],[130,1040],[112,960],[95,880],[80,800],[68,720],[58,640],[52,560],[50,480],[52,400],[58,320],[70,250],[90,190],[115,140],[150,95],[190,60],[240,38]], wall: ['1gixBAjxGXYFvYt4vQVzjey2DWDLZ1rkM', 20, 290] },           // taupe slats
+  'LED-17': { w: 50, h: 80, shape: 'pts', off: [1530, 190, 1.6], pts: [[250,45],[300,48],[350,60],[400,85],[450,115],[500,160],[540,210],[570,260],[590,305],[602,355],[605,410],[600,460],[592,510],[580,560],[566,620],[549,680],[526,740],[497,800],[462,852],[422,900],[380,938],[330,958],[280,960],[235,945],[190,915],[150,870],[116,812],[90,750],[72,682],[58,600],[48,520],[45,440],[48,370],[58,300],[75,230],[100,165],[130,112],[165,77],[205,55]], wall: ['1UJFGoYwM3BiF3-UU_VYY_h0AUBuubf6B', 40, 290] },           // smooth travertine 40 cm
+  'LED-19': { w: 60, h: 180, shape: 'capsule', wall: ['1U7LiwoEvQ-tzhER0nzWsGZau_N5GCZQS', 15, 290] },        // walnut slats 15 cm
+};
+const only = (Q.get('only') || '').split(',').filter(Boolean);
+const loadImg = (src) => new Promise((ok, ko) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = () => ko(new Error('img ' + src)); i.src = src; });
+const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+
+// ---------- outlines (cm, origin top-left of the bounding box)
+function geo(m) {
+  const N = 720, P = [];
+  if (m.shape === 'circle') for (let i = 0; i < N; i++) { const a = i / N * Math.PI * 2; P.push([m.w / 2 + Math.cos(a) * m.w / 2, m.h / 2 + Math.sin(a) * m.h / 2]); }
+  if (m.shape === 'half') {   // half disc, flat side on the right (as hung in the shop): radius = width, height = 2 x width
+    const r = m.w; for (let i = 0; i <= 600; i++) { const a = Math.PI / 2 + i / 600 * Math.PI; P.push([m.w + Math.cos(a) * r, m.h / 2 - Math.sin(a) * r * (m.h / 2) / r]); }
+    for (let i = 1; i < 120; i++) P.push([m.w, m.h - i / 120 * m.h]);
+  }
+  if (m.shape === 'capsule') {
+    const r = m.w / 2, s = m.h - m.w, per = Math.PI * 2 * r + 2 * s;
+    for (let i = 0; i < N; i++) {
+      let d = i / N * per;
+      if (d < Math.PI * r) { const a = Math.PI + d / r; P.push([r + Math.cos(a) * r, r + Math.sin(a) * r]); continue; } d -= Math.PI * r;
+      if (d < s) { P.push([m.w, r + d]); continue; } d -= s;
+      if (d < Math.PI * r) { const a = d / r; P.push([r + Math.cos(a) * r, r + s + Math.sin(a) * r]); continue; } d -= Math.PI * r;
+      P.push([0, r + s - d]);
+    }
+  }
+  return P;
+}
+async function traced(sku, m) {
+  const im = await loadImg('/out/masks/' + sku + '.png'), W = im.width, H = im.height;
+  const c = mk(W, H), x = c.getContext('2d'); x.filter = 'blur(2.5px)'; x.drawImage(im, 0, 0); x.filter = 'none';
+  const d = x.getImageData(0, 0, W, H).data, B = new Uint8Array(W * H); for (let p = 0; p < W * H; p++) B[p] = d[p * 4] > 127 ? 1 : 0;
+  // largest component
+  const lab = new Int32Array(W * H), st = []; let best = 0, bestN = 0, k = 0;
+  for (let p = 0; p < W * H; p++) if (B[p] && !lab[p]) { k++; let n = 0; st.push(p); lab[p] = k; while (st.length) { const q = st.pop(); n++; const qx = q % W, qy = (q / W) | 0; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = qx + dx, ny = qy + dy; if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue; const r = ny * W + nx; if (B[r] && !lab[r]) { lab[r] = k; st.push(r); } } } if (n > bestN) { bestN = n; best = k; } }
+  const In = (px, py) => px >= 0 && py >= 0 && px < W && py < H && lab[py * W + px] === best;
+  // outline read along rays from the centre (the shapes are star-shaped): the outermost pixel of the mirror on each ray;
+  // a ray that ends on the border of the photo (or on the annotation strip, y >= 1497) is cut: the mirror goes on there
+  let sx = 0, sy = 0, sn = 0; for (let p = 0; p < W * H; p++) if (lab[p] === best) { sx += p % W; sy += (p / W) | 0; sn++; }
+  const cx0 = sx / sn, cy0 = sy / sn, NA = 1440, R = new Float64Array(NA), cutA = new Uint8Array(NA);
+  for (let a = 0; a < NA; a++) {
+    const th = a / NA * Math.PI * 2, dx = Math.cos(th), dy = Math.sin(th); let last = 0, r = 0;
+    for (r = 0; r < 2000; r += 0.5) { const px = Math.round(cx0 + dx * r), py = Math.round(cy0 + dy * r); if (px < 0 || py < 0 || px >= W || py >= 1499) break; if (In(px, py)) last = r; }
+    R[a] = last; const ex = cx0 + dx * last, ey = cy0 + dy * last; cutA[a] = ey <= 2 || ey >= 1496 || ex <= 2 || ex >= W - 3 ? 1 : 0;
+  }
+  // close the cut parts: cubic between the radii on both sides (with their slopes)
+  const n = NA; let st0 = -1; for (let a = 0; a < n; a++) if (!cutA[a] && cutA[(a + 1) % n]) { st0 = a; break; }
+  if (st0 >= 0) for (let a = st0, steps = 0; steps < n;) {
+    const b = (a + 1) % n; if (!cutA[b]) { a = b; steps++; continue; }
+    let e = b, len = 0; while (cutA[e] && len < n) { e = (e + 1) % n; len++; }
+    const r0 = R[a], r1 = R[e], s0 = (R[a] - R[(a - 20 + n) % n]) / 20, s1 = (R[(e + 20) % n] - R[e]) / 20, L = len + 1;
+    for (let k = 1; k <= len; k++) { const t = k / L, h00 = 2 * t ** 3 - 3 * t * t + 1, h10 = t ** 3 - 2 * t * t + t, h01 = -2 * t ** 3 + 3 * t * t, h11 = t ** 3 - t * t; R[(a + k) % n] = h00 * r0 + h10 * s0 * L + h01 * r1 + h11 * s1 * L; }
+    a = e; steps += len + 1;
+  }
+  const out = []; for (let a = 0; a < n; a++) { const th = a / n * Math.PI * 2; out.push([cx0 + Math.cos(th) * R[a], cy0 + Math.sin(th) * R[a]]); }
+  const pts = out, cut = [...cutA].map(Boolean);
+  // smooth (circular moving average), resample by arc length, then the real size
+  const sm = (A, r) => A.map((_, q) => { let sx = 0, sy = 0; for (let o = -r; o <= r; o++) { const p = A[(q + o + A.length) % A.length]; sx += p[0]; sy += p[1]; } return [sx / (2 * r + 1), sy / (2 * r + 1)]; });
+  let S = sm(sm(out, 5), 5);
+  const len = [0]; for (let q = 1; q <= S.length; q++) len.push(len[q - 1] + Math.hypot(S[q % S.length][0] - S[q - 1][0], S[q % S.length][1] - S[q - 1][1]));
+  const N = 720, RS = []; let q = 0; for (let s = 0; s < N; s++) { const t = s / N * len[S.length]; while (len[q + 1] < t) q++; const f = (t - len[q]) / (len[q + 1] - len[q] || 1), A = S[q], Bp = S[(q + 1) % S.length]; RS.push([A[0] + (Bp[0] - A[0]) * f, A[1] + (Bp[1] - A[1]) * f]); }
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const [px, py] of RS) { x0 = Math.min(x0, px); y0 = Math.min(y0, py); x1 = Math.max(x1, px); y1 = Math.max(y1, py); }
+  log(sku, 'traced', n, 'pts, cut', cut.filter(Boolean).length, 'bbox px', Math.round(x1 - x0), 'x', Math.round(y1 - y0), 'ratio', ((x1 - x0) / (y1 - y0)).toFixed(3), 'vs', (m.w / m.h).toFixed(3));
+  return RS.map(([px, py]) => [(px - x0) / (x1 - x0) * m.w, (py - y0) / (y1 - y0) * m.h]);
+}
+
+function fromPts(m) {   // hand-read outline: closed Catmull-Rom curve through the points, smoothed, resampled, then the real size
+  const [ox, oy, k] = m.off, A = m.pts.map(([x, y]) => [ox + x / k, oy + y / k]), n = A.length, D = [];
+  for (let i = 0; i < n; i++) { const p0 = A[(i - 1 + n) % n], p1 = A[i], p2 = A[(i + 1) % n], p3 = A[(i + 2) % n]; for (let s = 0; s < 20; s++) { const t = s / 20, t2 = t * t, t3 = t2 * t; D.push([0, 1].map((c) => 0.5 * (2 * p1[c] + (-p0[c] + p2[c]) * t + (2 * p0[c] - 5 * p1[c] + 4 * p2[c] - p3[c]) * t2 + (-p0[c] + 3 * p1[c] - 3 * p2[c] + p3[c]) * t3))); } }
+  const sm = (B, r) => B.map((_, q) => { let sx = 0, sy = 0; for (let o = -r; o <= r; o++) { const p = B[(q + o + B.length) % B.length]; sx += p[0]; sy += p[1]; } return [sx / (2 * r + 1), sy / (2 * r + 1)]; });
+  const S = sm(D, 8);
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const [px, py] of S) { x0 = Math.min(x0, px); y0 = Math.min(y0, py); x1 = Math.max(x1, px); y1 = Math.max(y1, py); }
+  log('pts bbox px', Math.round(x1 - x0), 'x', Math.round(y1 - y0), 'ratio', ((x1 - x0) / (y1 - y0)).toFixed(3), 'vs', (m.w / m.h).toFixed(3));
+  return S.map(([px, py]) => [(px - x0) / (x1 - x0) * m.w, (py - y0) / (y1 - y0) * m.h]);
+}
+// ---------- drawing
+const path = (ctx, P, s, ox, oy) => { ctx.beginPath(); P.forEach(([x, y], i) => (i ? ctx.lineTo(ox + x * s, oy + y * s) : ctx.moveTo(ox + x * s, oy + y * s))); ctx.closePath(); };
+const inside = (P, x, y) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, yi] = P[i], [xj, yj] = P[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
+const GLOW = [255, 236, 206];   // warm-neutral LED (about 4000 K)
+function glowLayer(W, H, P, s, ox, oy, k) {   // the light the backlight throws on the wall: tight bright rim + wide soft halo
+  const g = mk(W, H), x = g.getContext('2d');
+  for (const [blurCm, a] of [[0.9, 1], [2.8, 0.85], [7, 0.6], [16, 0.35]]) {
+    x.save(); x.filter = `blur(${Math.max(1, blurCm * s)}px)`; x.globalAlpha = a * k; x.fillStyle = `rgb(${GLOW})`; path(x, P, s, ox, oy); x.lineWidth = 1.2 * s; x.strokeStyle = `rgb(${GLOW})`; x.fill(); x.stroke(); x.restore();
+  }
+  return g;
+}
+function mirrorFace(ctx, P, s, ox, oy, dark) {   // a clean mirror: neutral silver, a soft sheen, no reflection
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const [px, py] of P) { x0 = Math.min(x0, px); y0 = Math.min(y0, py); x1 = Math.max(x1, px); y1 = Math.max(y1, py); }
+  const X0 = ox + x0 * s, Y0 = oy + y0 * s, X1 = ox + x1 * s, Y1 = oy + y1 * s;
+  ctx.save(); path(ctx, P, s, ox, oy); ctx.clip();
+  const g = ctx.createLinearGradient(X0, Y0, X1, Y1);
+  if (dark) { g.addColorStop(0, '#858b90'); g.addColorStop(0.55, '#5d6267'); g.addColorStop(1, '#474b4f'); }
+  else { g.addColorStop(0, '#eef1f3'); g.addColorStop(0.5, '#d3d8dc'); g.addColorStop(1, '#bfc5ca'); }
+  ctx.fillStyle = g; ctx.fillRect(X0 - 2, Y0 - 2, X1 - X0 + 4, Y1 - Y0 + 4);
+  const vg = ctx.createLinearGradient(0, Y0, 0, Y1); vg.addColorStop(0, dark ? 'rgba(255,255,255,.13)' : 'rgba(255,255,255,.25)'); vg.addColorStop(0.6, 'rgba(255,255,255,0)'); vg.addColorStop(1, dark ? 'rgba(0,0,0,.14)' : 'rgba(40,50,60,.06)');
+  ctx.fillStyle = vg; ctx.fillRect(X0 - 2, Y0 - 2, X1 - X0 + 4, Y1 - Y0 + 4);   // light from above, darker towards the floor
+  // two soft diagonal sheens
+  const d = Math.hypot(X1 - X0, Y1 - Y0);
+  for (const [c, wdt, a] of [[0.33, 0.16, dark ? 0.16 : 0.42], [0.52, 0.05, dark ? 0.1 : 0.3]]) {
+    const sg = ctx.createLinearGradient(X0, Y0, X0 + (X1 - X0) * 0.9, Y0 + (Y1 - Y0) * 1.1);
+    sg.addColorStop(Math.max(0, c - wdt), 'rgba(255,255,255,0)'); sg.addColorStop(c, `rgba(255,255,255,${a})`); sg.addColorStop(Math.min(1, c + wdt), 'rgba(255,255,255,0)');
+    ctx.fillStyle = sg; ctx.fillRect(X0 - 2, Y0 - 2, X1 - X0 + 4, Y1 - Y0 + 4);
+  }
+  // depth at the edge (the glass is 5 mm thick, its edge catches the light)
+  ctx.filter = `blur(${Math.max(2, 1.2 * s)}px)`; ctx.lineWidth = 2.4 * s; ctx.strokeStyle = dark ? 'rgba(0,0,0,.35)' : 'rgba(60,66,72,.18)'; path(ctx, P, s, ox, oy); ctx.stroke(); ctx.filter = 'none';
+  ctx.restore();
+  ctx.save(); ctx.lineWidth = Math.max(1.5, 0.22 * s); ctx.strokeStyle = dark ? 'rgba(255,246,228,.9)' : 'rgba(255,255,255,.95)'; path(ctx, P, s, ox, oy); ctx.stroke();
+  ctx.lineWidth = Math.max(1, 0.08 * s); ctx.strokeStyle = dark ? 'rgba(20,20,20,.5)' : 'rgba(90,96,102,.45)'; path(ctx, P, s, ox - 0.12 * s, oy - 0.12 * s); ctx.stroke(); ctx.restore();
+  // the touch switch, low in the middle (as on the real mirrors)
+  const cxm = (x0 + x1) / 2; let cym = y1 - Math.min(9, (y1 - y0) * 0.1); while (!inside(P, cxm, cym) && cym > y0) cym -= 1;
+  const R = 1.25 * s; ctx.save(); ctx.strokeStyle = dark ? 'rgba(255,255,255,.75)' : 'rgba(255,255,255,.9)'; ctx.lineWidth = Math.max(1.2, 0.18 * s); ctx.beginPath(); ctx.arc(ox + cxm * s, oy + cym * s, R, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.arc(ox + cxm * s, oy + cym * s, R * 0.45, -Math.PI * 0.32, Math.PI * 1.32); ctx.stroke(); ctx.beginPath(); ctx.moveTo(ox + cxm * s, oy + cym * s - R * 0.62); ctx.lineTo(ox + cxm * s, oy + cym * s - R * 0.1); ctx.stroke(); ctx.restore();
+}
+function dims(ctx, m, s, ox, oy, W) {   // dimension lines in cm, outside the glow
+  const col = '#3b3631', off = 9 * s, tk = 1.6 * s, fs = Math.round(Math.max(44, Math.min(72, W * 0.031)));
+  ctx.save(); ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = Math.max(2, W / 900); ctx.font = `700 ${fs}px Assistant, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const bx0 = ox, bx1 = ox + m.w * s, by0 = oy, by1 = oy + m.h * s, yl = by1 + off;
+  const line = (a, b, c, d) => { ctx.beginPath(); ctx.moveTo(a, b); ctx.lineTo(c, d); ctx.stroke(); };
+  ctx.setLineDash([6, 8]); ctx.globalAlpha = 0.45; line(bx0, by1 + 0.6 * off, bx0, yl + tk); line(bx1, by1 + 0.6 * off, bx1, yl + tk); ctx.setLineDash([]); ctx.globalAlpha = 1;
+  const lw = (m.shape === 'circle' ? 'Ø ' : '') + m.w + ' cm'; const tw = ctx.measureText(lw).width + fs * 0.8, mx = (bx0 + bx1) / 2;
+  line(bx0, yl, mx - tw / 2, yl); line(mx + tw / 2, yl, bx1, yl); line(bx0, yl - tk, bx0, yl + tk); line(bx1, yl - tk, bx1, yl + tk);
+  ctx.fillText(lw, mx, yl + 2);
+  if (m.shape !== 'circle') {
+    const xl = bx1 + off;
+    ctx.setLineDash([6, 8]); ctx.globalAlpha = 0.45; line(bx1 + 0.6 * off, by0, xl + tk, by0); line(bx1 + 0.6 * off, by1, xl + tk, by1); ctx.setLineDash([]); ctx.globalAlpha = 1;
+    const lh = m.h + ' cm', th = ctx.measureText(lh).width + fs * 0.8, my = (by0 + by1) / 2;
+    line(xl, by0, xl, my - th / 2); line(xl, my + th / 2, xl, by1); line(xl - tk, by0, xl + tk, by0); line(xl - tk, by1, xl + tk, by1);
+    ctx.save(); ctx.translate(xl, my); ctx.rotate(-Math.PI / 2); ctx.fillText(lh, 0, 2); ctx.restore();
+  }
+  ctx.restore();
+}
+let BGc = '#efeee9';
+async function renderA(sku, m, P) {   // main picture: light studio background, lit, dimensions
+  const W = 2000, H = 2500, c = mk(W, H), x = c.getContext('2d');
+  const bg = x.createRadialGradient(W / 2, H * 0.45, 100, W / 2, H * 0.5, H * 0.75); bg.addColorStop(0, '#e2e0db'); bg.addColorStop(1, '#cbc8c1'); x.fillStyle = bg; x.fillRect(0, 0, W, H);
+  BGc = '#ecebe6';
+  const s = Math.min((W - 700) / m.w, (H - 760) / m.h), ox = (W - m.w * s) / 2 - (m.shape === 'circle' ? 0 : 50), oy = (H - m.h * s) / 2 - 70;
+  x.globalCompositeOperation = 'source-over'; const g = glowLayer(W, H, P, s, ox, oy, 1);
+  x.save(); x.globalCompositeOperation = 'multiply'; x.globalAlpha = 0.18; x.filter = `blur(${3 * s}px)`; x.fillStyle = '#5c5246'; path(x, P, s, ox + 0.6 * s, oy + 1.4 * s); x.fill(); x.restore();   // the faint shadow of the mirror on the wall
+  x.save(); x.globalCompositeOperation = 'screen'; x.drawImage(g, 0, 0); x.drawImage(g, 0, 0); x.drawImage(g, 0, 0); x.restore();
+  mirrorFace(x, P, s, ox, oy, false);
+  dims(x, m, s, ox, oy, W);
+  return c;
+}
+async function renderB(sku, m, P) {   // the mirror lit on a dressed wall, evening light
+  const W = 3000, H = 2000, c = mk(W, H), x = c.getContext('2d');
+  const wallH = m.h + Math.max(60, m.h * 0.55), s = H / wallH, [fid, fw, fh] = m.wall;
+  const face = await loadImg('/img/face/' + fid + '.jpg');
+  const tw = fw * s, th = fh * s; let x0 = (W / 2) % tw - tw;
+  for (let xx = x0; xx < W; xx += tw) x.drawImage(face, xx, H - th * 0.98 > 0 ? 0 : (H - th) / 2, tw, th);
+  // evening: the wall darker, the LED lights it around the mirror (light map multiplied), a little bloom on top
+  const ox = (W - m.w * s) / 2, oy = (H - m.h * s) / 2 - 0.06 * H;
+  const lm = mk(W, H), lx = lm.getContext('2d'); const vg = lx.createRadialGradient(W / 2, H * 0.42, H * 0.15, W / 2, H * 0.5, W * 0.62); vg.addColorStop(0, '#8a8580'); vg.addColorStop(1, '#3c3936'); lx.fillStyle = vg; lx.fillRect(0, 0, W, H);
+  const g = glowLayer(W, H, P, s, ox, oy, 1); lx.globalCompositeOperation = 'lighter'; lx.drawImage(g, 0, 0); lx.drawImage(g, 0, 0); lx.drawImage(g, 0, 0);
+  x.save(); x.globalCompositeOperation = 'multiply'; x.drawImage(lm, 0, 0); x.restore();
+  x.save(); x.globalCompositeOperation = 'screen'; x.globalAlpha = 0.35; x.drawImage(g, 0, 0); x.restore();
+  mirrorFace(x, P, s, ox, oy, true);
+  return c;
+}
+async function save(c, p) { const b = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.93)); await fetch('/save/' + p, { method: 'POST', body: b }); }
+await document.fonts.load('700 48px Assistant');
+for (const [sku, m] of Object.entries(MIR)) {
+  if (only.length && !only.includes(sku)) continue;
+  const P = m.shape === 'mask' ? await traced(sku, m) : m.shape === 'pts' ? fromPts(m) : geo(m);
+  await fetch('/save/contours/' + sku + '.json', { method: 'POST', body: JSON.stringify(P.map(([a, b]) => [+a.toFixed(2), +b.toFixed(2)])) });
+  const a = await renderA(sku, m, P); await save(a, 'A/' + sku + '.jpg');
+  const b = await renderB(sku, m, P); await save(b, 'B/' + sku + '.jpg');
+  if (Q.get('show')) { a.style.maxWidth = '20%'; document.getElementById('cvs').append(a, b); }
+  log(sku, 'saved');
+}
+window.__done = true; log('DONE');
+</script>
