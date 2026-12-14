@@ -1,7 +1,12 @@
-/* Internal shop page (/pro/): build a quote fast by reference, send it to the customer, split it into one
-   purchase order per supplier, keep a history with statuses.
-   Everything stays in this browser (localStorage): supplier names and phone numbers are never published.
-   Texts: window.KIRproT (data/content-shop.json > pro). Documents: quote.js (window.KIRquote). */
+/* Internal shop page (/pro/): customer follow-up + quotes.
+   - To do: quotes to send, to follow up, to order, unpaid balances, tasks, paper quotes being read.
+   - Customers: one file per customer (contact, quotes, payments, tasks, notes, documents).
+   - Quotes: build a quote by reference (or free lines), send it, split it into one purchase order per supplier, payments.
+   - Paper quotes: a photo / PDF / screenshot is stored in the shop database and read by Claude on Raphael's PC
+     (scripts/crm/agent.mjs): customer + clean quote created automatically, marked "to check".
+   Signed in (Settings > Account): everything is shared through the shop database (shopdb.js, Supabase schema boutique).
+   Not signed in: quotes and customers stay in this browser (localStorage); documents need the account.
+   Texts: window.KIRproT (data/content-pro.json > pro). Documents: quote.js (window.KIRquote). */
 (function () {
   'use strict';
   var K = window.KIR || {}, PT = window.KIRproT || {}, S = K.shop || {};
@@ -9,7 +14,7 @@
   if (!root) return;
   function t(k) { return PT[k] != null ? PT[k] : k; }
   var Q = null, DATA = {}, LIST = [];
-  var LS = { draft: 'kir-pro-draft-v1', orders: 'kir-pro-orders-v1', cfg: 'kir-pro-cfg-v1', tab: 'kir-pro-tab' };
+  var LS = { draft: 'kir-pro-draft-v1', orders: 'kir-pro-orders-v1', cfg: 'kir-pro-cfg-v1', tab: 'kir-pro-tab', clients: 'kir-pro-clients-v1' };
   function load(k, d) { try { var v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } }
   function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { toast(t('saveFail'), true); return false; } }
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -21,47 +26,75 @@
     toastEl.textContent = msg; toastEl.classList.toggle('bad', !!bad); toastEl.classList.add('show');
     clearTimeout(toastTimer); toastTimer = setTimeout(function () { toastEl.classList.remove('show'); }, bad ? 5000 : 2400);
   }
+  var LOC = K.lang === 'he' ? 'he-IL' : K.lang === 'fr' ? 'fr-FR' : 'en-GB';
+  function nowIso() { return new Date().toISOString(); }
+  function today() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  function ts(x) { var v = Date.parse(x); return isNaN(v) ? 0 : v; }
+  function fmtD(x) { var v = ts(x); return v ? new Date(v).toLocaleDateString(LOC) : ''; }
+  function fmtDT(x) { var v = ts(x); return v ? new Date(v).toLocaleString(LOC, { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''; }
+  function ageDays(x) { var v = ts(x); return v ? Math.floor((Date.now() - v) / 864e5) : 0; }
+  function round2(n) { return Math.round((+n || 0) * 100) / 100; }
+  function rnd(n) { var A = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ', s = '', b = new Uint8Array(n); (window.crypto || {}).getRandomValues ? crypto.getRandomValues(b) : b.forEach(function (x, i) { b[i] = Math.random() * 256; }); for (var i = 0; i < n; i++) s += A[b[i] % 36]; return s; }
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  function typing() { var a = document.activeElement; return !!(a && root.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)); }
 
   var cfg = load(LS.cfg, null) || {};
   cfg = { sups: cfg.sups || [{ code: (S.def || 'S1'), name: '', wa: '', contact: '', notes: '' }], def: cfg.def || S.def || 'S1', days: cfg.days != null ? +cfg.days : (S.days != null ? +S.days : 30),
-    staff: cfg.staff || '', note: cfg.note || '', poLang: cfg.poLang || 'he' };
+    staff: cfg.staff || '', note: cfg.note || '', poLang: cfg.poLang || 'he', followDays: cfg.followDays != null ? +cfg.followDays : 3, followMsg: cfg.followMsg || '' };
   function saveCfg() { save(LS.cfg, cfg); }
   var orders = load(LS.orders, []);
-  function saveOrders() { save(LS.orders, orders.slice(0, 1000)); }
+  function saveOrders() { save(LS.orders, orders.slice(0, 1500)); }
+  var clients = load(LS.clients, []);
+  function saveClients() { save(LS.clients, clients.slice(0, 5000)); }
+  var docs = [], docCache = {};
 
-  /* ---------- shared history (shopdb.js, Supabase): on once a staff account is signed in ---------- */
+  /* ---------- shared database (shopdb.js, Supabase): on once a staff account is signed in ---------- */
   var DB = window.KIRdb || null;
-  var cloud = { staff: false, me: null, sups: [], busy: false, err: '', at: '', checked: false };
+  var cloud = { staff: false, me: null, sups: [], busy: false, err: '', at: '', checked: false, agent: null };
   var seen = load('kir-pro-seen-v1', {});
   function sups() { return cloud.staff ? cloud.sups : cfg.sups; }
+  var LEGACY = { deposit: 'confirmed', paid: 'confirmed' };
   function normalize(o) {
     var b = blank(); o = o || {};
     o.c = Object.assign(b.c, o.c || {}); o.disc = o.disc || { v: 0, pct: false }; o.deliv = +o.deliv || 0; o.po = o.po || {};
-    o.items = (o.items || []).map(function (x) { var it = { id: x.id, q: Math.max(1, +x.q || 1), r: x.r, s: x.s, img: x.img, nm: x.nm || { he: x.n || x.r || x.id } }; if (x.p !== undefined) it.p = x.p; return it; });
-    o.lang = o.lang || 'he'; o.date = o.date || new Date().toISOString(); o.status = o.status || 'quote'; o.saved = true;
+    o.items = (o.items || []).map(function (x) {
+      var it = { id: x.id, q: Math.max(1, +x.q || 1), r: x.r, s: x.s, img: x.img, nm: x.nm || { he: x.n || x.r || x.id } };
+      if (x.p !== undefined) it.p = x.p;
+      if (x.custom) { it.custom = true; it.u = x.u || ''; it.sup = x.sup || ''; it.img = ''; }
+      return it;
+    });
+    o.payments = (o.payments || []).filter(function (p) { return p && +p.amount > 0; });
+    o.lang = o.lang || 'he'; o.date = o.date || nowIso(); o.status = LEGACY[o.status] || o.status || 'quote'; o.saved = true;
     return o;
   }
   function cloudMsg(m, bad) { cloud.err = bad ? m : ''; var el = document.querySelector('[data-cloudst]'); if (el) { el.textContent = m; el.className = 'note' + (bad ? ' err' : ' ok'); } renderTopSafe(); }
   function renderTopSafe() { if (root.querySelector('[data-top]')) renderTop(); }
   function pushOrder(o) {
     if (!cloud.staff) return Promise.resolve(false);
-    var p = JSON.parse(JSON.stringify(o)); delete p.synced;
+    var p = clone(o); delete p.synced;
     return DB.rpc('boutique_order_save', { p: p }).then(function (r) {
       for (var i = 0; i < orders.length; i++) if (orders[i].id === o.id) { orders[i].synced = r.updated_at; orders[i].updated = r.updated_at; }
-      saveOrders(); cloud.at = new Date().toISOString(); cloudMsg(t('syncOk')); return true;
+      if (draft.id === o.id) { draft.synced = r.updated_at; draft.updated = r.updated_at; save(LS.draft, draft); }
+      saveOrders(); cloud.at = nowIso(); cloudMsg(t('syncOk')); return true;
     }, function (e) { cloudMsg(t('syncFail') + ' (' + e.message + ')', true); return false; });
   }
-  function pull() {
-    if (!cloud.staff || cloud.busy) return Promise.resolve();
-    cloud.busy = true;
-    return DB.rpc('boutique_orders', { p_since: null, p_limit: 1000 }).then(function (list) {
+  function pushClient(c) {
+    if (!cloud.staff) return Promise.resolve(false);
+    var p = clone(c); delete p.synced;
+    return DB.rpc('boutique_client_save', { p: p }).then(function (r) {
+      var x = clientById(c.id); if (x) { x.synced = r.updated_at; x.updated = r.updated_at; }
+      saveClients(); return true;
+    }, function (e) { cloudMsg(t('syncFail') + ' (' + e.message + ')', true); return false; });
+  }
+  function pullOrders() {
+    return DB.rpc('boutique_orders', { p_since: null, p_limit: 1500 }).then(function (list) {
       var remote = {}; (list || []).forEach(function (r) { remote[r.id] = r; });
       var byId = {}; orders.forEach(function (o) { byId[o.id] = o; });
       var push = [];
       Object.keys(remote).forEach(function (id) {
         var r = remote[id], l = byId[id];
-        if (!l || l.synced || String(l.updated || '') <= String(r.updated_at)) {
-          var o = normalize(r.data); o.id = id; o.status = r.status; o.source = r.source; o.total = +r.total; o.updated = r.updated_at; o.synced = r.updated_at;
+        if (!l || l.synced || ts(l.updated) <= ts(r.updated_at)) {
+          var o = normalize(r.data); o.id = id; o.status = LEGACY[r.status] || r.status; o.source = r.source; o.total = +r.total; o.updated = r.updated_at; o.synced = r.updated_at;
           byId[id] = o;
         }
       });
@@ -70,36 +103,108 @@
         if (byId[id].synced) delete byId[id];     // deleted on another device
         else push.push(byId[id]);                  // made here before signing in, or offline
       });
-      orders = Object.keys(byId).map(function (k) { return byId[k]; }).sort(function (a, b) { return String(b.updated || b.date).localeCompare(String(a.updated || a.date)); });
+      orders = Object.keys(byId).map(function (k) { return byId[k]; }).sort(function (a, b) { return ts(b.updated || b.date) - ts(a.updated || a.date); });
       saveOrders();
-      if (draft.saved && byId[draft.id] && byId[draft.id].synced && byId[draft.id].synced !== draft.synced && !document.activeElement.closest('.pro-pane')) { draft = JSON.parse(JSON.stringify(byId[draft.id])); save(LS.draft, draft); }
-      cloud.at = new Date().toISOString(); cloudMsg(t('syncOk'));
+      var mine = byId[draft.id];
+      if (draft.saved && mine && mine.synced && mine.synced !== draft.synced && !typing()) { draft = clone(mine); syncC(draft); save(LS.draft, draft); }
       return Promise.all(push.map(pushOrder));
-    }, function (e) { cloudMsg(t('syncFail') + ' (' + e.message + ')', true); }).then(function () { cloud.busy = false; if (cur === 'hist' || cur === 'cfg') render(cur); else renderTopSafe(); });
+    });
+  }
+  function pullClients() {
+    return DB.rpc('boutique_clients', { p_since: null, p_limit: 5000 }).then(function (list) {
+      var remote = {}; (list || []).forEach(function (r) { remote[r.id] = r; });
+      var byId = {}; clients.forEach(function (c) { byId[c.id] = c; });
+      var push = [];
+      Object.keys(remote).forEach(function (id) {
+        var r = remote[id], l = byId[id];
+        if (!l || l.synced || ts(l.updated) <= ts(r.updated_at)) { var c = normClient(r.data); c.id = id; c.updated = r.updated_at; c.synced = r.updated_at; byId[id] = c; }
+      });
+      Object.keys(byId).forEach(function (id) { if (remote[id]) return; if (byId[id].synced) delete byId[id]; else push.push(byId[id]); });
+      clients = Object.keys(byId).map(function (k) { return byId[k]; }).sort(function (a, b) { return ts(b.updated) - ts(a.updated); });
+      saveClients();
+      return Promise.all(push.map(pushClient));
+    });
+  }
+  function pullDocs() { return DB.rpc('boutique_docs', { p_since: null }).then(function (list) { docs = list || []; }); }
+  function pull() {
+    if (!cloud.staff || cloud.busy) return Promise.resolve();
+    cloud.busy = true;
+    return Promise.all([pullOrders(), pullClients(), pullDocs()]).then(function () { cloud.at = nowIso(); cloudMsg(t('syncOk')); },
+      function (e) { cloudMsg(t('syncFail') + ' (' + e.message + ')', true); })
+      .then(function () { cloud.busy = false; refresh(); fastPoll(); });
+  }
+  function refresh() { if (typing()) { renderTopSafe(); return; } if (cur === 'edit') { drawHead(); drawPaper(); renderTop(); } else render(cur); }
+  var fastTimer = null;
+  function fastPoll() {   // while Claude reads a document: look again every 15 s
+    clearTimeout(fastTimer);
+    if (cloud.staff && docs.some(function (d) { return d.ai_state === 'pending' || d.ai_state === 'running'; })) fastTimer = setTimeout(function () { if (!document.hidden) pull(); else fastPoll(); }, 15000);
   }
   function connect() {
     if (!DB || !DB.session()) { cloud.staff = false; cloud.checked = true; return Promise.resolve(false); }
     return DB.rpc('boutique_bootstrap', {}).then(function (b) {
-      cloud.checked = true; cloud.staff = !!(b && b.staff); cloud.me = b && b.me; cloud.sups = (b && b.suppliers) || [];
+      cloud.checked = true; cloud.staff = !!(b && b.staff); cloud.me = b && b.me; cloud.sups = (b && b.suppliers) || []; cloud.agent = (b && b.agent) || null;
       if (!cloud.staff) { cloudMsg(t('notStaff'), true); return false; }
       return pull().then(function () { return true; });
     }, function (e) { cloud.checked = true; cloud.staff = false; cloudMsg(t('syncFail') + ' (' + e.message + ')', true); return false; });
   }
+  function agentOnline() { return !!(cloud.agent && cloud.agent.last_seen && Date.now() - ts(cloud.agent.last_seen) < 5 * 60000); }
   function newRequests() { return orders.filter(function (o) { return o.source === 'site' && o.status === 'check' && !seen[o.id]; }).length; }
   function markSeen(id) { seen[id] = 1; save('kir-pro-seen-v1', seen); }
   function blank() {
-    return { id: '', date: new Date().toISOString(), lang: K.lang || 'he', items: [], c: { name: '', phone: '', city: '', address: '', delivery: 'pickup', notes: '' },
-      disc: { v: 0, pct: false }, deliv: 0, status: 'draft', po: {}, saved: false, from: '' };
+    return { id: '', date: nowIso(), lang: K.lang || 'he', items: [], c: { name: '', phone: '', email: '', city: '', address: '', delivery: 'pickup', notes: '' },
+      disc: { v: 0, pct: false }, deliv: 0, status: 'draft', po: {}, payments: [], client_id: '', saved: false, from: '' };
   }
   var draft = load(LS.draft, null) || blank();
+  if (!draft.payments) draft.payments = [];
+  if (LEGACY[draft.status]) draft.status = LEGACY[draft.status];
   function touch() {
     if (!draft.id) draft.id = Q.newId();
     save(LS.draft, draft);
     if (draft.saved) upsert(false);
   }
 
-  var ST = ['draft', 'quote', 'check', 'confirmed', 'deposit', 'ordered', 'paid', 'delivered', 'cancelled'];
+  var ST = ['draft', 'quote', 'sent', 'check', 'confirmed', 'ordered', 'delivered', 'cancelled'];
   var PST = ['todo', 'sent', 'ok', 'paid', 'received', 'issue'];
+  var PM = ['cash', 'transfer', 'check', 'card', 'bit', 'other'];
+  var CF = ['name', 'phone', 'email', 'city', 'address'];   // contact fields: the customer file is the source, quotes keep a copy
+
+  /* ---------- customers ---------- */
+  function normClient(c) { c = c || {}; CF.forEach(function (k) { c[k] = c[k] || ''; }); c.notes = c.notes || ''; c.tasks = Array.isArray(c.tasks) ? c.tasks : []; return c; }
+  function newClient() { return normClient({ id: 'CL-' + rnd(8), created: nowIso(), updated: nowIso(), source: 'pro' }); }
+  function clientById(id) { if (!id) return null; for (var i = 0; i < clients.length; i++) if (clients[i].id === id) return clients[i]; return null; }
+  function phoneKey(p) { return String(p || '').replace(/\D/g, '').slice(-9); }
+  function clientByPhone(p, not) { var k = phoneKey(p); if (k.length < 9) return null; for (var i = 0; i < clients.length; i++) if (clients[i].id !== not && phoneKey(clients[i].phone) === k) return clients[i]; return null; }
+  var clientTimers = {};
+  function saveClient(c, now) {
+    c.updated = nowIso(); c.synced = false;
+    var at = -1; for (var i = 0; i < clients.length; i++) if (clients[i].id === c.id) at = i;
+    if (at >= 0) clients[at] = c; else clients.unshift(c);
+    saveClients();
+    clearTimeout(clientTimers[c.id]);
+    if (now) return pushClient(c);
+    clientTimers[c.id] = setTimeout(function () { pushClient(c); }, 900);
+    return Promise.resolve(true);
+  }
+  function syncC(o) { var c = clientById(o.client_id); if (c) CF.forEach(function (k) { o.c[k] = c[k] || ''; }); return o; }
+  function oName(o) { var c = clientById(o.client_id); return (c && c.name) || (o.c && o.c.name) || ''; }
+  function ordersOf(id) { return orders.filter(function (o) { return o.client_id === id; }); }
+  function orderById(id) { for (var i = 0; i < orders.length; i++) if (orders[i].id === id) return orders[i]; return null; }
+  function ensureClient() {
+    if (draft.client_id && clientById(draft.client_id)) return;
+    var c = draft.c; if (!c.name && !c.phone) { draft.client_id = ''; return; }
+    var ex = clientByPhone(c.phone);
+    if (ex) { CF.forEach(function (k) { if (!ex[k] && c[k]) ex[k] = c[k]; }); saveClient(ex); draft.client_id = ex.id; return; }
+    var n = newClient(); CF.forEach(function (k) { n[k] = c[k] || ''; }); n.source = draft.source || 'pro'; saveClient(n); draft.client_id = n.id;
+  }
+
+  /* ---------- money ---------- */
+  function paidOf(o) { return round2((o.payments || []).reduce(function (a, p) { return a + (+p.amount || 0); }, 0)); }
+  function totalOf(o) { return o === draft ? Q.totals(full(draft)).total : (+o.total || 0); }
+  function dueOf(o) { return Math.max(0, round2(totalOf(o) - paidOf(o))); }
+  function payState(o) { var tot = totalOf(o), p = paidOf(o); if (!tot && !p) return ''; if (p <= 0) return 'none'; return p + 0.5 >= tot ? 'full' : 'part'; }
+  function billable(o) { return o.status === 'confirmed' || o.status === 'ordered' || o.status === 'delivered'; }
+  function payBadge(o) { var s = payState(o); if (!s) return ''; if (s === 'none' && !billable(o)) return ''; return '<span class="pro-pay pay-' + s + '">' + esc(t('pay_' + s)) + (s === 'part' ? ' · ' + esc(t('dueShort')) + ' ' + money(dueOf(o)) : '') + '</span>'; }
+  function stBadge(s) { return '<span class="pro-st st-' + esc(s) + '">' + esc(t('st_' + s)) + '</span>'; }
 
   /* ---------- catalogue ---------- */
   function norm(s) { return String(s || '').toLowerCase().replace(/[\s.\-\/_״׳"']+/g, ''); }
@@ -109,11 +214,12 @@
   function full(o) {
     var miss = 0;
     var items = o.items.map(function (x) {
+      if (x.custom) return { id: x.id, custom: true, r: x.r || '', s: x.s || '', q: x.q, p: x.p, img: '', sup: x.sup || '', u: x.u || '', nm: x.nm || { he: '' } };
       var p = DATA[x.id];
       if (!p) { miss++; return { id: x.id, r: x.r || x.id, s: x.s || '', q: x.q, p: x.p, p0: x.p0, img: x.img || '', sup: x.sup || cfg.def, nm: x.nm || { he: x.id }, missing: true }; }
       return { id: p.id, f: p.f, r: p.r, s: p.s, q: x.q, p: x.p === undefined ? p.p : x.p, p0: p.p, img: p.img, sup: supOf(p), nm: { he: p.he, fr: p.fr, en: p.en } };
     });
-    var f = JSON.parse(JSON.stringify(o)); f.items = items; f.missing = miss;
+    var f = clone(o); f.items = items; f.missing = miss;
     f.days = cfg.days; f.staff = cfg.staff; f.note = cfg.note;
     return f;
   }
@@ -130,6 +236,10 @@
     out.sort(function (a, b) { return b.s - a.s || String(a.p.r).localeCompare(String(b.p.r)); });
     return out.slice(0, 8).map(function (x) { return x.p; });
   }
+  function searchClients(q, n) {
+    var k = norm(q), d = String(q || '').replace(/\D/g, ''); if (!k) return [];
+    return clients.filter(function (c) { return norm(c.name + ' ' + c.city).indexOf(k) >= 0 || (d.length >= 3 && String(c.phone).replace(/\D/g, '').indexOf(d) >= 0); }).slice(0, n || 6);
+  }
   function addItem(id, q) {
     var p = DATA[id]; if (!p) return false;
     q = Math.max(1, Math.min(99999, parseInt(q, 10) || 1));
@@ -141,45 +251,334 @@
   var money = function (n) { return Q.money(n, K.lang); };
 
   /* ---------- shell ---------- */
-  var TABS = ['items', 'client', 'sup', 'hist', 'cfg'];
+  var TOP = ['todo', 'clients', 'hist', 'edit', 'cfg'];
+  var STEPS = ['items', 'client', 'sup', 'pay'];
+  var cur = 'todo', step = 'items', view = { client: null, cq: '', cf: 'all' }, pendingLink = null;
+  function paneEl(k) { return root.querySelector('.pro > [data-pane="' + k + '"]'); }
   function shell() {
     root.innerHTML =
       '<div class="pro">' +
-      '<div class="pro-top"><p class="pro-no" data-top></p><div class="pro-top-act"><button class="btn" type="button" data-new>' + esc(t('newQuote')) + '</button></div></div>' +
-      '<nav class="pro-tabs" role="tablist">' + TABS.map(function (k) { return '<button type="button" role="tab" data-tab="' + k + '" aria-selected="false">' + esc(t('tab_' + k)) + '<span class="pro-badge" data-badge="' + k + '" hidden></span></button>'; }).join('') + '</nav>' +
-      TABS.map(function (k) { return '<section class="pro-pane" data-pane="' + k + '" role="tabpanel" hidden></section>'; }).join('') +
+      '<div class="pro-top"><p class="pro-no" data-top></p><div class="pro-top-act"><button class="btn" type="button" data-cap>' + esc(t('capBtn')) + '</button><button class="btn btn-dark" type="button" data-new>' + esc(t('newQuote')) + '</button></div></div>' +
+      '<nav class="pro-tabs" role="tablist">' + TOP.map(function (k) { return '<button type="button" role="tab" data-tab="' + k + '" aria-selected="false">' + esc(t('tab_' + k)) + '<span class="pro-badge" data-badge="' + k + '" hidden></span></button>'; }).join('') + '</nav>' +
+      TOP.map(function (k) { return '<section class="pro-pane" data-pane="' + k + '" role="tabpanel" hidden></section>'; }).join('') +
       '</div>';
-    $$('[data-tab]').forEach(function (b) { b.addEventListener('click', function () { show(b.getAttribute('data-tab')); }); });
-    $('[data-new]').addEventListener('click', function () {
-      if (draft.items.length && !draft.saved && !confirm(t('confirmNew'))) return;
-      draft = blank(); touch(); renderAll(); show('items'); toast(t('newDone'));
-      var q = $('[data-q]'); if (q) q.focus();
-    });
+    $$('[data-tab]').forEach(function (b) { b.addEventListener('click', function () { var k = b.getAttribute('data-tab'); if (k === 'clients') view.client = null; show(k); }); });
+    $('[data-new]').addEventListener('click', function () { newQuote(''); });
+    $('[data-cap]').addEventListener('click', function () { openCapture({}); });
   }
-  var cur = 'items';
-  function show(k) {
-    cur = k; try { sessionStorage.setItem(LS.tab, k); } catch (e) { }
+  function newQuote(clientId) {
+    if (draft.items.length && !draft.saved && !confirm(t('confirmNew'))) return;
+    draft = blank(); if (clientId) { draft.client_id = clientId; syncC(draft); }
+    touch(); show('items'); toast(t('newDone'));
+    var q = $('[data-q]'); if (q) q.focus();
+  }
+  function openOrder(id, st) {
+    var o = orderById(id); if (!o) { toast(t('notFound'), true); return false; }
+    if (draft.items.length && !draft.saved && draft.id !== id && !confirm(t('confirmReplace'))) return false;
+    markSeen(id);
+    draft = normalize(clone(o)); syncC(draft); if (draft.source === 'site' && !draft.from) draft.from = draft.c.name || draft.id;
+    save(LS.draft, draft); show(st || 'items'); return true;
+  }
+  function openClient(id) { view.client = id; show('clients'); }
+  function show(k, noScroll) {
+    if (STEPS.indexOf(k) >= 0) { step = k; k = 'edit'; }
+    cur = k; try { sessionStorage.setItem(LS.tab, k === 'edit' ? step : k); } catch (e) { }
     $$('[data-tab]').forEach(function (b) { b.setAttribute('aria-selected', String(b.getAttribute('data-tab') === k)); });
-    $$('[data-pane]').forEach(function (p) { p.hidden = p.getAttribute('data-pane') !== k; });
+    TOP.forEach(function (x) { paneEl(x).hidden = x !== k; });
     render(k);
-    window.scrollTo({ top: Math.max(0, root.getBoundingClientRect().top + window.scrollY - 90), behavior: 'smooth' });
+    if (!noScroll) window.scrollTo({ top: Math.max(0, root.getBoundingClientRect().top + window.scrollY - 90), behavior: 'smooth' });
   }
   function render(k) {
-    if (k === 'items') renderItems(); else if (k === 'client') renderClient(); else if (k === 'sup') renderSup(); else if (k === 'hist') renderHist(); else renderCfg();
+    if (k === 'todo') renderTodo(); else if (k === 'clients') renderClients(); else if (k === 'hist') renderHist(); else if (k === 'edit') renderEdit(); else renderCfg();
     renderTop();
   }
-  function renderAll() { render(cur); }
   function renderTop() {
+    var agent = cloud.staff ? ' · <span class="pro-cloud ' + (agentOnline() ? 'on' : 'off') + '">' + esc(agentOnline() ? t('agentOn') : t('agentOff')) + '</span>' : '';
+    $('[data-top]').innerHTML = (DB ? '<span class="pro-cloud ' + (cloud.staff ? (cloud.err ? 'bad' : 'on') : 'off') + '">' + esc(cloud.staff ? (cloud.err ? t('cloudErr') : t('cloudOn')) : t('cloudOff')) + '</span>' : '') + agent;
     var T = Q.totals(full(draft));
-    $('[data-top]').innerHTML = esc(t('quoteNo')) + ' <bdi>' + esc(draft.id || '—') + '</bdi> · <span class="pro-st st-' + draft.status + '">' + esc(t('st_' + draft.status)) + '</span>' +
-      (draft.saved ? ' · <span class="pro-saved">' + esc(t('savedHist')) + '</span>' : '') + (draft.c.name ? ' · ' + esc(draft.c.name) : '') +
-      (DB ? ' · <span class="pro-cloud ' + (cloud.staff ? (cloud.err ? 'bad' : 'on') : 'off') + '">' + esc(cloud.staff ? (cloud.err ? t('cloudErr') : t('cloudOn')) : t('cloudOff')) + '</span>' : '');
-    var bi = $('[data-badge="items"]'); bi.textContent = T.n; bi.hidden = !T.n;
-    var groups = split(full(draft)); var bs = $('[data-badge="sup"]'); bs.textContent = groups.length; bs.hidden = !groups.length;
+    var be = $('[data-badge="edit"]'); be.textContent = T.n; be.hidden = !T.n;
+    var L = todoLists(), n = L.read.length + L.review.length + L.check.length + L.send.length + L.follow.length + L.order.length + L.pay.length + L.tasks.filter(function (x) { return x.late; }).length;
+    var bt = $('[data-badge="todo"]'); bt.textContent = n; bt.hidden = !n;
     var nr = newRequests(), bh = $('[data-badge="hist"]'); bh.textContent = nr ? '+' + nr : orders.length; bh.hidden = !orders.length; bh.classList.toggle('new', !!nr);
+    var bc = $('[data-badge="clients"]'); bc.textContent = clients.length; bc.hidden = !clients.length;
   }
 
-  /* ---------- tab 1: items ---------- */
+  /* ---------- to do ---------- */
+  function poPending(o) { var g = split(full(o)); return g.length && g.some(function (x) { var p = (o.po || {})[x.code]; return !p || p.st === 'todo'; }); }
+  function todoLists() {
+    var L = { read: [], review: [], check: [], send: [], follow: [], order: [], pay: [], tasks: [] };
+    docs.forEach(function (d) { if (d.ai_state === 'pending' || d.ai_state === 'running' || d.ai_state === 'error') L.read.push(d); });
+    var reading = {}; L.read.forEach(function (d) { if (d.order_id) reading[d.order_id] = 1; });
+    orders.forEach(function (o) {
+      if (o.status === 'cancelled' || reading[o.id]) return;
+      if (o.ai && o.ai.review) { L.review.push(o); return; }
+      if (o.status === 'check') L.check.push(o);
+      else if ((o.status === 'quote' || o.status === 'draft') && o.items.length) L.send.push(o);
+      if (o.status === 'sent' && ageDays(o.lastFollow || o.sentAt || o.updated) >= Math.max(0, cfg.followDays)) L.follow.push(o);
+      if (o.status === 'confirmed' && poPending(o)) L.order.push(o);
+      if (billable(o) && dueOf(o) > 0) L.pay.push(o);
+    });
+    var td = today();
+    clients.forEach(function (c) { c.tasks.forEach(function (tk) { if (!tk.done) L.tasks.push({ c: c, tk: tk, late: !!tk.due && tk.due <= td }); }); });
+    L.tasks.sort(function (a, b) { return (a.tk.due || '9999') < (b.tk.due || '9999') ? -1 : 1; });
+    return L;
+  }
+  function orderLine(o, extra, actions) {
+    return '<li class="pro-todo-i" data-oid="' + esc(o.id) + '"><div class="pro-todo-t"><button type="button" class="link pro-todo-open" data-open="' + esc(o.id) + '">' + esc(oName(o) || t('noName')) + '</button>' +
+      '<small><bdi>' + esc(o.id) + '</bdi> · ' + money(totalOf(o)) + (extra ? ' · ' + extra : '') + '</small></div><div class="pro-todo-a">' + (actions || '') + '</div></li>';
+  }
+  function renderTodo() {
+    var pane = paneEl('todo'), L = todoLists(), sumDue = L.pay.reduce(function (a, o) { return a + dueOf(o); }, 0);
+    var h = '<div class="pro-kpis">' +
+      [['kSend', L.send.length + L.check.length + L.review.length, 'send'], ['kFollow', L.follow.length, 'follow'], ['kDue', money(sumDue), 'pay'], ['kTasks', L.tasks.length, 'tasks']].map(function (k) {
+        return '<a class="pro-kpi" href="#todo-' + k[2] + '"><b>' + esc(k[1]) + '</b><span>' + esc(t(k[0])) + '</span></a>';
+      }).join('') + '</div>';
+    if (DB && !cloud.staff) h += '<p class="note pro-private">' + esc(t('todoLocal')) + ' <button class="link" type="button" data-go="cfg">' + esc(t('tab_cfg')) + '</button></p>';
+    var sec = function (id, title, items) { return items ? '<section class="pro-todo" id="todo-' + id + '"><h3>' + esc(title) + '</h3><ul>' + items + '</ul></section>' : ''; };
+    var stale = cloud.staff && !agentOnline();
+    h += sec('read', t('tRead'), L.read.map(function (d) {
+      var o = orderById(d.order_id), who = (o && oName(o)) || d.name || t('noName');
+      var st = d.ai_state === 'error' ? '<em class="err">' + esc(t('aiFail')) + (d.ai_note ? ' : ' + esc(d.ai_note) : '') + '</em>' : esc(d.ai_state === 'running' ? t('aiRunning') : t('aiPending')) + ' · ' + esc(fmtDT(d.created_at));
+      return '<li class="pro-todo-i"><div class="pro-todo-t"><b>' + esc(who) + '</b><small>' + st + (d.ai_state !== 'error' && stale ? ' · <em class="err">' + esc(t('agentStale')) + '</em>' : '') + '</small></div>' +
+        '<div class="pro-todo-a"><button class="btn" type="button" data-doc="' + esc(d.id) + '">' + esc(t('docSee')) + '</button>' +
+        (d.ai_state === 'error' ? '<button class="btn" type="button" data-reread="' + esc(d.id) + '">' + esc(t('aiRetry')) + '</button>' : '') +
+        (o ? '<button class="btn" type="button" data-open="' + esc(o.id) + '">' + esc(t('aiManual')) + '</button>' : '') + '</div></li>';
+    }).join(''));
+    h += sec('review', t('tReview'), L.review.map(function (o) { return orderLine(o, '<span class="pro-src">' + esc(t('srcPaper')) + '</span>', '<button class="btn btn-dark" type="button" data-open="' + esc(o.id) + '">' + esc(t('aiCheckBtn')) + '</button>'); }).join(''));
+    h += sec('check', t('tCheck'), L.check.map(function (o) { return orderLine(o, '<span class="pro-src' + (seen[o.id] ? '' : ' new') + '">' + esc(seen[o.id] ? t('srcSite') : t('isNew')) + '</span>', '<button class="btn" type="button" data-open="' + esc(o.id) + '">' + esc(t('open')) + '</button>'); }).join(''));
+    h += sec('send', t('tSend'), L.send.map(function (o) { return orderLine(o, esc(fmtD(o.updated || o.date)), '<button class="btn" type="button" data-open="' + esc(o.id) + '" data-st="client">' + esc(t('sendOpen')) + '</button>'); }).join(''));
+    h += sec('follow', t('tFollow'), L.follow.map(function (o) {
+      return orderLine(o, esc(t('sentAgo').replace('{n}', ageDays(o.sentAt || o.updated))) + (o.follows ? ' · ' + esc(t('followed').replace('{n}', o.follows)) : ''),
+        '<button class="btn btn-wa" type="button" data-follow="' + esc(o.id) + '">' + esc(t('followBtn')) + '</button><button class="btn" type="button" data-setst="confirmed" data-id="' + esc(o.id) + '">' + esc(t('st_confirmed')) + '</button><button class="btn" type="button" data-setst="cancelled" data-id="' + esc(o.id) + '">' + esc(t('lostBtn')) + '</button>');
+    }).join(''));
+    h += sec('order', t('tOrder'), L.order.map(function (o) { return orderLine(o, '', '<button class="btn" type="button" data-open="' + esc(o.id) + '" data-st="sup">' + esc(t('tab_sup')) + '</button>'); }).join(''));
+    h += sec('pay', t('tPay'), L.pay.map(function (o) { return orderLine(o, '<b class="err">' + esc(t('dueShort')) + ' ' + money(dueOf(o)) + '</b>', '<button class="btn" type="button" data-open="' + esc(o.id) + '" data-st="pay">' + esc(t('payAddBtn')) + '</button>'); }).join(''));
+    h += sec('tasks', t('tTasks'), L.tasks.map(function (x) {
+      return '<li class="pro-todo-i' + (x.late ? ' late' : '') + '"><label class="pro-task-chk"><input type="checkbox" data-tdone="' + esc(x.c.id) + '|' + esc(x.tk.id) + '"><span>' + esc(x.tk.text) + '</span></label>' +
+        '<div class="pro-todo-a"><small>' + (x.tk.due ? esc(fmtD(x.tk.due + 'T12:00:00')) : '') + '</small><button type="button" class="link" data-client="' + esc(x.c.id) + '">' + esc(x.c.name || t('noName')) + '</button></div></li>';
+    }).join(''));
+    if (!L.read.length && !L.review.length && !L.check.length && !L.send.length && !L.follow.length && !L.order.length && !L.pay.length && !L.tasks.length)
+      h += '<div class="pro-empty"><p class="lead">' + esc(orders.length || clients.length ? t('todoNone') : t('todoStart')) + '</p><div class="pro-send"><button class="btn" type="button" data-cap2>' + esc(t('capBtn')) + '</button><button class="btn btn-dark" type="button" data-new2>' + esc(t('newQuote')) + '</button></div></div>';
+    pane.innerHTML = h;
+    bindCommon(pane);
+    $$('[data-follow]', pane).forEach(function (b) { b.addEventListener('click', function () { followUp(b.getAttribute('data-follow')); }); });
+    $$('[data-setst]', pane).forEach(function (b) { b.addEventListener('click', function () { setStatus(b.getAttribute('data-id'), b.getAttribute('data-setst')); renderTodo(); renderTop(); }); });
+    $$('[data-tdone]', pane).forEach(function (b) { b.addEventListener('change', function () { var p = b.getAttribute('data-tdone').split('|'); taskDone(p[0], p[1], b.checked); setTimeout(function () { renderTodo(); renderTop(); }, 350); }); });
+    var c2 = $('[data-cap2]', pane); if (c2) c2.addEventListener('click', function () { openCapture({}); });
+    var n2 = $('[data-new2]', pane); if (n2) n2.addEventListener('click', function () { newQuote(''); });
+  }
+  function bindCommon(box) {
+    $$('[data-open]', box).forEach(function (b) { b.addEventListener('click', function () { openOrder(b.getAttribute('data-open'), b.getAttribute('data-st')); }); });
+    $$('[data-client]', box).forEach(function (b) { b.addEventListener('click', function () { openClient(b.getAttribute('data-client')); }); });
+    $$('[data-doc]', box).forEach(function (b) { b.addEventListener('click', function () { openDoc(b.getAttribute('data-doc')); }); });
+    $$('[data-reread]', box).forEach(function (b) { b.addEventListener('click', function () { reread(b.getAttribute('data-reread')); }); });
+    $$('[data-go]', box).forEach(function (b) { b.addEventListener('click', function () { show(b.getAttribute('data-go')); }); });
+  }
+  function setStatus(id, st) {
+    var o = orderById(id); if (!o) return;
+    o.status = st; o.updated = nowIso(); o.synced = false; if (st === 'sent' && !o.sentAt) o.sentAt = o.updated;
+    saveOrders(); if (draft.id === id) { draft.status = st; draft.sentAt = o.sentAt; save(LS.draft, draft); }
+    pushOrder(o); toast(t('savedOk') + ' · ' + t('st_' + st));
+  }
+  function fill(s, o) { return String(s || '').replace(/\{(\w+)\}/g, function (m, k) { return o[k] != null ? o[k] : ''; }); }
+  function followUp(id) {
+    var o = orderById(id); if (!o) return;
+    var f = full(syncC(normalize(clone(o)))), lang = o.lang || 'he';
+    var msg = fill(cfg.followMsg || (PT.followDef && PT.followDef[lang]) || t('followMsgDef'), { name: o.c.name || '', id: o.id, date: fmtD(o.sentAt || o.date), link: Q.linkFor(f) });
+    o.lastFollow = nowIso(); o.follows = (o.follows || 0) + 1; o.updated = o.lastFollow; o.synced = false; saveOrders(); pushOrder(o);
+    window.open(Q.wa(o.c.phone, msg), '_blank', 'noopener');
+    renderTodo(); renderTop();
+  }
+  function taskDone(cid, tid, done) {
+    var c = clientById(cid); if (!c) return;
+    c.tasks.forEach(function (tk) { if (tk.id === tid) { tk.done = !!done; tk.doneAt = done ? nowIso() : ''; } });
+    saveClient(c); toast(done ? t('taskDoneOk') : t('savedOk'));
+  }
+
+  /* ---------- customers list + customer file ---------- */
+  function clientStats(c) {
+    var os = ordersOf(c.id), due = 0, follow = false, last = ts(c.updated);
+    os.forEach(function (o) { if (billable(o)) due += dueOf(o); if (o.status === 'sent' && ageDays(o.lastFollow || o.sentAt || o.updated) >= cfg.followDays) follow = true; last = Math.max(last, ts(o.updated || o.date)); });
+    var open = os.filter(function (o) { return o.status !== 'cancelled' && o.status !== 'delivered'; }).length;
+    var tasks = c.tasks.filter(function (x) { return !x.done; }).length;
+    return { n: os.length, due: round2(due), follow: follow, last: last, open: open, tasks: tasks };
+  }
+  function renderClients() {
+    var pane = paneEl('clients');
+    if (view.client) return renderClientFile(pane);
+    var FILT = ['all', 'open', 'follow', 'due'];
+    pane.innerHTML = '<div class="pro-hbar pro-cbar"><label class="fld"><span>' + esc(t('cSearch')) + '</span><input type="search" data-cq autocomplete="off" value="' + esc(view.cq) + '"></label>' +
+      '<button class="btn btn-dark" type="button" data-cnew>' + esc(t('cNew')) + '</button></div>' +
+      '<div class="pro-chips" role="group">' + FILT.map(function (f) { return '<button type="button" class="pro-chip" data-cf="' + f + '" aria-pressed="' + (view.cf === f) + '">' + esc(t('cf_' + f)) + '</button>'; }).join('') + '</div><div data-clist></div>';
+    $('[data-cq]', pane).addEventListener('input', function (e) { view.cq = e.target.value; drawClients(); });
+    $$('[data-cf]', pane).forEach(function (b) { b.addEventListener('click', function () { view.cf = b.getAttribute('data-cf'); $$('[data-cf]', pane).forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); }); drawClients(); }); });
+    $('[data-cnew]', pane).addEventListener('click', function () { view.client = 'new'; renderClients(); });
+    drawClients();
+  }
+  function drawClients() {
+    var pane = paneEl('clients'), box = $('[data-clist]', pane);
+    if (!clients.length) {
+      box.innerHTML = '<div class="pro-empty"><p class="lead">' + esc(t('cEmpty')) + '</p><div class="pro-send"><button class="btn" type="button" data-cap3>' + esc(t('capBtn')) + '</button></div></div>';
+      $('[data-cap3]', box).addEventListener('click', function () { openCapture({}); }); return;
+    }
+    var k = norm(view.cq), d = view.cq.replace(/\D/g, '');
+    var list = clients.map(function (c) { return { c: c, s: clientStats(c) }; }).filter(function (x) {
+      if (k && !(norm(x.c.name + ' ' + x.c.city + ' ' + x.c.email).indexOf(k) >= 0 || (d.length >= 3 && String(x.c.phone).replace(/\D/g, '').indexOf(d) >= 0))) return false;
+      return view.cf === 'all' || (view.cf === 'open' && x.s.open) || (view.cf === 'follow' && x.s.follow) || (view.cf === 'due' && x.s.due > 0);
+    }).sort(function (a, b) { return b.s.last - a.s.last; });
+    if (!list.length) { box.innerHTML = '<p class="lead">' + esc(t('noMatch')) + '</p>'; return; }
+    box.innerHTML = '<ul class="pro-clist">' + list.map(function (x) {
+      var c = x.c, s = x.s;
+      return '<li><button type="button" class="pro-crow" data-client="' + esc(c.id) + '"><span class="pro-cname">' + esc(c.name || t('noName')) + '</span>' +
+        '<small>' + [c.phone ? '<bdi>' + esc(c.phone) + '</bdi>' : '', esc(c.city), s.n ? esc(t('cQuotes').replace('{n}', s.n)) : '', esc(fmtD(new Date(s.last).toISOString()))].filter(Boolean).join(' · ') + '</small>' +
+        '<span class="pro-cflags">' + (s.due > 0 ? '<span class="pro-pay pay-none">' + esc(t('dueShort')) + ' ' + money(s.due) + '</span>' : '') + (s.follow ? '<span class="pro-pay pay-part">' + esc(t('cf_follow')) + '</span>' : '') +
+        (s.tasks ? '<span class="pro-src">' + esc(t('cTasksN').replace('{n}', s.tasks)) + '</span>' : '') + '</span></button></li>';
+    }).join('') + '</ul>';
+    bindCommon(box);
+  }
+  function clientForm(c) {
+    var f = function (k, type, extra) { return '<label class="fld"><span>' + esc(t('c_' + k)) + '</span><input name="' + k + '" type="' + type + '" value="' + esc(c[k] || '') + '"' + (extra || '') + '></label>'; };
+    return '<form class="pro-client" data-clform novalidate><div class="pro-grid2">' + f('name', 'text', ' autocomplete="off" required') + f('phone', 'tel', ' inputmode="tel" dir="ltr" autocomplete="off"') +
+      f('email', 'email', ' dir="ltr" autocomplete="off"') + f('city', 'text') + '</div>' + f('address', 'text') +
+      '<div class="pro-send"><button class="btn btn-dark" type="submit">' + esc(t('cSave')) + '</button><button class="btn" type="button" data-clcancel>' + esc(t('cancel')) + '</button></div><p class="note" data-clmsg aria-live="polite"></p></form>';
+  }
+  function bindClientForm(pane, c, isNew) {
+    var form = $('[data-clform]', pane), msg = $('[data-clmsg]', pane);
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var v = {}; CF.forEach(function (k) { v[k] = (form[k].value || '').trim(); });
+      if (!v.name && !v.phone) { msg.textContent = t('cNeedName'); msg.className = 'note err'; form.name.focus(); return; }
+      var dup = clientByPhone(v.phone, c.id);
+      if (dup && !confirm(t('cDupPhone').replace('{name}', dup.name || dup.phone))) { view.client = dup.id; renderClients(); return; }
+      CF.forEach(function (k) { c[k] = v[k]; });
+      saveClient(c, true); toast(t('savedOk'));
+      if (draft.client_id === c.id) { syncC(draft); save(LS.draft, draft); }
+      view.client = c.id; view.edit = false; renderClients(); renderTop();
+    });
+    $('[data-clcancel]', pane).addEventListener('click', function () { view.edit = false; if (isNew) view.client = null; renderClients(); });
+    form.name.focus();
+  }
+  function docsOfClient(id) { var os = {}; ordersOf(id).forEach(function (o) { os[o.id] = 1; }); return docs.filter(function (d) { return d.client_id === id || (d.order_id && os[d.order_id]); }); }
+  function docsOfOrder(id) { return id ? docs.filter(function (d) { return d.order_id === id; }) : []; }
+  function docRow(d) {
+    var st = d.ai_state === 'pending' || d.ai_state === 'running' ? ' · ' + esc(t('aiPending')) : d.ai_state === 'error' ? ' · <em class="err">' + esc(t('aiFail')) + '</em>' : '';
+    return '<li><button type="button" class="pro-docrow" data-doc="' + esc(d.id) + '"><span class="pro-docico" aria-hidden="true">' + (d.mime === 'application/pdf' ? 'PDF' : 'IMG') + '</span><span>' + esc(d.name || d.id) + '<small>' + esc(fmtDT(d.created_at)) + st + '</small></span></button></li>';
+  }
+  function renderClientFile(pane) {
+    var isNew = view.client === 'new', c = isNew ? newClient() : clientById(view.client);
+    if (!c) { view.client = null; return renderClients(); }
+    var back = '<button type="button" class="link pro-back" data-cback>← ' + esc(t('tab_clients')) + '</button>';
+    if (isNew || view.edit) { pane.innerHTML = back + '<h3>' + esc(isNew ? t('cNew') : t('cEdit')) + '</h3>' + clientForm(c); $('[data-cback]', pane).onclick = function () { view.client = null; view.edit = false; renderClients(); }; bindClientForm(pane, c, isNew); return; }
+    var os = ordersOf(c.id).sort(function (a, b) { return ts(b.updated || b.date) - ts(a.updated || a.date); }), s = clientStats(c);
+    var accepted = os.filter(billable), tot = accepted.reduce(function (a, o) { return a + totalOf(o); }, 0), pd = os.reduce(function (a, o) { return a + paidOf(o); }, 0);
+    var wa = c.phone ? Q.wa(c.phone, '') : '', tel = c.phone ? 'tel:' + String(c.phone).replace(/[^\d+]/g, '') : '';
+    var cdocs = docsOfClient(c.id);
+    pane.innerHTML = back +
+      '<article class="pro-cfile"><header class="pro-chead"><div><h3>' + esc(c.name || t('noName')) + '</h3><p>' + [c.phone ? '<bdi>' + esc(c.phone) + '</bdi>' : '', c.email ? '<bdi>' + esc(c.email) + '</bdi>' : '', esc([c.city, c.address].filter(Boolean).join(', '))].filter(Boolean).join(' · ') + '</p></div>' +
+      '<div class="pro-send">' + (wa ? '<a class="btn btn-wa" href="' + esc(wa) + '" target="_blank" rel="noopener">WhatsApp</a>' : '') + (tel ? '<a class="btn" href="' + esc(tel) + '">' + esc(t('call')) + '</a>' : '') +
+      (c.email ? '<a class="btn" href="mailto:' + esc(c.email) + '">' + esc(t('c_email')) + '</a>' : '') + '<button class="btn" type="button" data-cedit>' + esc(t('cEdit')) + '</button></div></header>' +
+      '<dl class="pro-cnums"><div><dt>' + esc(t('tab_hist')) + '</dt><dd>' + os.length + '</dd></div><div><dt>' + esc(t('cAccepted')) + '</dt><dd>' + money(tot) + '</dd></div><div><dt>' + esc(t('payPaid')) + '</dt><dd>' + money(pd) + '</dd></div><div' + (s.due > 0 ? ' class="err"' : '') + '><dt>' + esc(t('payDue')) + '</dt><dd>' + money(s.due) + '</dd></div></dl>' +
+      '<section><div class="pro-sechead"><h4>' + esc(t('tab_hist')) + '</h4><button class="btn btn-dark" type="button" data-cq-new>' + esc(t('cNewQuote')) + '</button></div>' +
+      (os.length ? '<ul class="pro-todo-list">' + os.map(function (o) { return '<li class="pro-todo-i"><div class="pro-todo-t"><button type="button" class="link" data-open="' + esc(o.id) + '"><bdi>' + esc(o.id) + '</bdi></button><small>' + esc(fmtD(o.date)) + ' · ' + money(totalOf(o)) + ' · ' + stBadge(o.status) + ' ' + payBadge(o) + (o.source === 'paper' ? ' <span class="pro-src">' + esc(t('srcPaper')) + '</span>' : '') + '</small></div></li>'; }).join('') + '</ul>' : '<p class="note">' + esc(t('cNoQuote')) + '</p>') + '</section>' +
+      '<section><h4>' + esc(t('tTasks')) + '</h4><ul class="pro-tasks">' + c.tasks.map(function (tk) {
+        return '<li data-tk="' + esc(tk.id) + '"' + (tk.done ? ' class="done"' : '') + '><input type="checkbox" data-tkdone aria-label="' + esc(t('taskDone')) + '"' + (tk.done ? ' checked' : '') + '><input type="text" data-tktext value="' + esc(tk.text) + '" aria-label="' + esc(t('taskText')) + '">' +
+          '<input type="date" data-tkdue value="' + esc(tk.due || '') + '" aria-label="' + esc(t('taskDue')) + '"><button type="button" class="qremove" data-tkdel aria-label="' + esc(t('delete')) + '">✕</button></li>';
+      }).join('') + '</ul><form class="pro-taskadd" data-tkadd><input type="text" name="text" placeholder="' + esc(t('taskPh')) + '" aria-label="' + esc(t('taskText')) + '"><input type="date" name="due" aria-label="' + esc(t('taskDue')) + '"><button class="btn" type="submit">' + esc(t('add')) + '</button></form></section>' +
+      '<section><h4>' + esc(t('c_notes')) + '</h4><textarea class="pro-notes" data-cnotes rows="3" placeholder="' + esc(t('cNotesPh')) + '">' + esc(c.notes) + '</textarea></section>' +
+      '<section><div class="pro-sechead"><h4>' + esc(t('docsTitle')) + '</h4><button class="btn" type="button" data-cdoc>' + esc(t('docAdd')) + '</button></div>' +
+      (cdocs.length ? '<ul class="pro-docs">' + cdocs.map(docRow).join('') + '</ul>' : '<p class="note">' + esc(cloud.staff ? t('docNone') : t('docNeedAcct')) + '</p>') + '</section>' +
+      '<section class="pro-danger"><button class="link danger" type="button" data-cdel>' + esc(t('cDelete')) + '</button><div data-cdelask hidden></div></section></article>';
+    $('[data-cback]', pane).onclick = function () { view.client = null; renderClients(); };
+    $('[data-cedit]', pane).onclick = function () { view.edit = true; renderClients(); };
+    $('[data-cq-new]', pane).onclick = function () { newQuote(c.id); };
+    $('[data-cdoc]', pane).onclick = function () { openCapture({ client: c.id }); };
+    bindCommon(pane);
+    $$('[data-tk]', pane).forEach(function (li) {
+      var tk = c.tasks.filter(function (x) { return x.id === li.getAttribute('data-tk'); })[0]; if (!tk) return;
+      $('[data-tkdone]', li).addEventListener('change', function (e) { tk.done = e.target.checked; tk.doneAt = tk.done ? nowIso() : ''; li.classList.toggle('done', tk.done); saveClient(c); toast(tk.done ? t('taskDoneOk') : t('savedOk')); renderTop(); });
+      $('[data-tktext]', li).addEventListener('change', function (e) { var v = e.target.value.trim(); if (!v) { e.target.value = tk.text; return; } tk.text = v; saveClient(c); toast(t('savedOk')); });
+      $('[data-tkdue]', li).addEventListener('change', function (e) { tk.due = e.target.value; saveClient(c); toast(t('savedOk')); renderTop(); });
+      $('[data-tkdel]', li).addEventListener('click', function () { if (!confirm(t('taskDelAsk').replace('{t}', tk.text))) return; c.tasks = c.tasks.filter(function (x) { return x !== tk; }); saveClient(c); toast(t('deleted')); renderClients(); renderTop(); });
+    });
+    $('[data-tkadd]', pane).addEventListener('submit', function (e) {
+      e.preventDefault(); var f = e.target, v = f.text.value.trim();
+      if (!v) { toast(t('taskEmpty'), true); f.text.focus(); return; }
+      c.tasks.push({ id: 't-' + rnd(6).toLowerCase(), text: v, due: f.due.value || '', done: false, at: nowIso() });
+      saveClient(c); toast(t('taskAdded')); renderClients(); renderTop();
+      var nf = $('[data-tkadd] input[name="text"]', pane); if (nf) nf.focus();
+    });
+    $('[data-cnotes]', pane).addEventListener('change', function (e) { c.notes = e.target.value; saveClient(c); toast(t('savedOk')); });
+    $('[data-cdel]', pane).addEventListener('click', function () {
+      var ask = $('[data-cdelask]', pane); ask.hidden = false;
+      ask.innerHTML = '<p>' + esc(t('cDelAsk').replace('{name}', c.name || c.phone || c.id)) + '</p><div class="pro-send">' +
+        (os.length ? '<button class="btn" type="button" data-cdk="keep">' + esc(t('cDelKeep').replace('{n}', os.length)) + '</button><button class="btn btn-danger" type="button" data-cdk="all">' + esc(t('cDelAll').replace('{n}', os.length)) + '</button>'
+          : '<button class="btn btn-danger" type="button" data-cdk="keep">' + esc(t('delete')) + '</button>') + '<button class="btn" type="button" data-cdk="no">' + esc(t('cancel')) + '</button></div>';
+      $$('[data-cdk]', ask).forEach(function (b) {
+        b.addEventListener('click', function () {
+          var k = b.getAttribute('data-cdk'); if (k === 'no') { ask.hidden = true; return; }
+          if (k === 'all' && !confirm(t('cDelAllSure').replace('{n}', os.length))) return;
+          deleteClient(c.id, k === 'all');
+        });
+      });
+    });
+  }
+  function deleteClient(id, withOrders) {
+    var done = function () {
+      clients = clients.filter(function (c) { return c.id !== id; }); saveClients();
+      if (withOrders) { orders = orders.filter(function (o) { return o.client_id !== id; }); docs = docs.filter(function (d) { return d.client_id !== id; }); }
+      else orders.forEach(function (o) { if (o.client_id === id) { o.client_id = ''; } });
+      saveOrders();
+      if (draft.client_id === id) { if (withOrders) { draft = blank(); } else draft.client_id = ''; save(LS.draft, draft); }
+      view.client = null; toast(t('deleted')); renderClients(); renderTop();
+    };
+    if (cloud.staff) DB.rpc('boutique_client_delete', { p_id: id, p_with_orders: !!withOrders }).then(done, function (e) { toast(t('syncFail') + ' (' + e.message + ')', true); });
+    else done();
+  }
+
+  /* ---------- quote editor: header, paper banner, steps ---------- */
+  function renderEdit() {
+    var pane = paneEl('edit');
+    if (!pane.firstChild) {
+      pane.innerHTML = '<div class="pro-edhead" data-edhead></div><div data-paper></div><nav class="pro-steps" role="tablist">' +
+        STEPS.map(function (k, i) { return '<button type="button" role="tab" data-step="' + k + '" aria-selected="false"><span class="pro-stepn">' + (i + 1) + '</span>' + esc(t('tab_' + k)) + '<span class="pro-badge" data-badge="' + k + '" hidden></span></button>'; }).join('') + '</nav>' +
+        STEPS.map(function (k) { return '<section class="pro-step" data-pane="' + k + '" role="tabpanel" hidden></section>'; }).join('');
+      $$('[data-step]', pane).forEach(function (b) { b.addEventListener('click', function () { show(b.getAttribute('data-step'), true); }); });
+    }
+    $$('[data-step]', pane).forEach(function (b) { b.setAttribute('aria-selected', String(b.getAttribute('data-step') === step)); });
+    $$('.pro-step', pane).forEach(function (s) { s.hidden = s.getAttribute('data-pane') !== step; });
+    drawHead(); drawPaper();
+    if (step === 'items') renderItems(); else if (step === 'client') renderClient(); else if (step === 'sup') renderSup(); else renderPay();
+  }
+  function drawHead() {
+    var box = $('[data-edhead]'); if (!box) return;
+    var f = full(draft), T = Q.totals(f), c = clientById(draft.client_id), groups = split(f);
+    box.innerHTML = '<p class="pro-no">' + esc(t('quoteNo')) + ' <bdi>' + esc(draft.id || '—') + '</bdi> ' + stBadge(draft.status) + ' ' + payBadge(draft) +
+      (draft.saved ? ' <span class="pro-saved">' + esc(t('savedHist')) + '</span>' : '') + '</p>' +
+      '<p class="pro-edclient">' + (c ? '<button type="button" class="link" data-client="' + esc(c.id) + '">' + esc(c.name || c.phone || t('noName')) + '</button>' : esc(draft.c.name || t('noClient'))) + ' · <b>' + money(T.total) + '</b></p>';
+    bindCommon(box);
+    var bi = $('[data-badge="items"]'); if (bi) { bi.textContent = T.n; bi.hidden = !T.n; }
+    var bs = $('[data-badge="sup"]'); if (bs) { bs.textContent = groups.length; bs.hidden = !groups.length; }
+    var bp = $('[data-badge="pay"]'); if (bp) { var ps = payState(draft); bp.textContent = ps === 'full' ? '✓' : (draft.payments || []).length; bp.hidden = !ps || ps === 'none'; }
+  }
+  function drawPaper() {
+    var box = $('[data-paper]'); if (!box) return;
+    var ds = docsOfOrder(draft.id), ai = draft.ai;
+    if (!ds.length && !(ai && ai.review)) { box.innerHTML = ''; return; }
+    var reading = ds.filter(function (d) { return d.ai_state === 'pending' || d.ai_state === 'running'; }), failed = ds.filter(function (d) { return d.ai_state === 'error'; });
+    var h = '<div class="pro-paper"><div class="pro-paper-docs"><span class="pro-src">' + esc(t('srcPaper')) + '</span>' + ds.map(function (d) { return '<button type="button" class="btn" data-doc="' + esc(d.id) + '">' + esc(t('docSee')) + (ds.length > 1 ? ' · ' + esc(d.name || '') : '') + '</button>'; }).join('') + '</div>';
+    if (reading.length) h += '<p class="note">⏳ ' + esc(t('aiReadingLong')) + (cloud.staff && !agentOnline() ? ' <em class="err">' + esc(t('agentStale')) + '</em>' : '') + '</p>';
+    failed.forEach(function (d) { h += '<p class="note err">' + esc(t('aiFail')) + (d.ai_note ? ' : ' + esc(d.ai_note) : '') + ' <button type="button" class="link" data-reread="' + esc(d.id) + '">' + esc(t('aiRetry')) + '</button></p>'; });
+    if (ai && ai.review && !reading.length) {
+      h += '<div class="pro-review"><p><b>' + esc(t('aiCheck')) + '</b>' + (ai.summary ? ' — ' + esc(ai.summary) : '') + '</p>' +
+        (ai.doubts && ai.doubts.length ? '<ul>' + ai.doubts.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : '') +
+        '<div class="pro-send"><button class="btn btn-dark" type="button" data-aiok>' + esc(t('aiOk')) + '</button>' + (ds[0] ? '<button class="btn" type="button" data-reread="' + esc(ds[0].id) + '">' + esc(t('aiReread')) + '</button>' : '') + '</div></div>';
+    }
+    box.innerHTML = h + '</div>';
+    bindCommon(box);
+    var ok = $('[data-aiok]', box); if (ok) ok.addEventListener('click', function () { draft.ai.review = false; draft.ai.checkedAt = nowIso(); touch(); drawPaper(); renderTop(); toast(t('aiOkDone')); });
+  }
+
+  /* ---------- step 1: items ---------- */
   function renderItems() {
     var pane = $('[data-pane="items"]');
     if (!pane.firstChild) {
@@ -202,7 +601,7 @@
         }).join('') : '<li class="pro-none">' + esc(t('noMatch')) + '</li>';
       };
       var pick = function (id) {
-        if (addItem(id, qn.value)) { q.value = ''; qn.value = 1; sugg.innerHTML = ''; drawLines(); renderTop(); q.focus(); }
+        if (addItem(id, qn.value)) { q.value = ''; qn.value = 1; sugg.innerHTML = ''; drawLines(); renderTop(); drawHead(); q.focus(); }
       };
       q.addEventListener('input', drawSugg);
       q.addEventListener('keydown', function (e) {
@@ -227,7 +626,7 @@
         $('[data-bulkmsg]', pane).textContent = t('bulkDone').replace('{n}', ok) + (bad.length ? ' ' + t('bulkBad') + ' ' + bad.join(', ') : '');
         $('[data-bulkmsg]', pane).className = 'note' + (bad.length ? ' err' : ' ok');
         if (!bad.length) $('[data-bulk]', pane).value = '';
-        drawLines(); renderTop();
+        drawLines(); renderTop(); drawHead();
       });
     }
     // products added from the public site (cart) can be imported
@@ -239,30 +638,38 @@
       $('[data-cartgo]', ci).onclick = function () {
         ids.forEach(function (id) { addItem(id, cart[id] || 1); });
         if (confirm(t('cartClear'))) { try { localStorage.setItem('kir-list-v1', '{}'); } catch (e) { } }
-        renderItems(); renderTop();
+        renderItems(); renderTop(); drawHead();
       };
     } else ci.hidden = true;
     drawLines();
+  }
+  function addFree() {
+    draft.items.push({ id: 'x-' + rnd(6).toLowerCase(), custom: true, q: 1, r: '', s: '', nm: { he: '', fr: '', en: '' }, p: null });
+    touch(); drawLines(); renderTop(); drawHead();
+    var ins = $$('[data-n-i]', $('[data-pane="items"]')); if (ins.length) ins[ins.length - 1].focus();
   }
   function drawLines() {
     var pane = $('[data-pane="items"]'), box = $('[data-lines]', pane), sum = $('[data-sum]', pane);
     var f = full(draft);
     if (!f.items.length) {
-      box.innerHTML = '<div class="pro-empty"><p class="lead">' + esc(t('emptyItems')) + '</p><p><a class="link" href="' + K.base + '/' + (K.prefix || '') + 'catalog/">' + esc(t('openCatalog')) + '</a></p></div>';
+      box.innerHTML = '<div class="pro-empty"><p class="lead">' + esc(t('emptyItems')) + '</p><div class="pro-send"><button class="btn" type="button" data-free>' + esc(t('freeAdd')) + '</button><a class="btn" href="' + K.base + '/' + (K.prefix || '') + 'catalog/">' + esc(t('openCatalog')) + '</a></div></div>';
+      $('[data-free]', box).onclick = addFree;
       sum.innerHTML = ''; return;
     }
     box.innerHTML = '<ul class="pro-lines">' + f.items.map(function (x, i) {
       var price = x.p == null || x.p === '' ? '' : x.p;
-      return '<li class="pro-line' + (x.missing ? ' missing' : '') + '" data-i="' + i + '">' +
+      var info = x.custom
+        ? '<input class="pro-li-name" type="text" data-n-i value="' + esc(Q.nameOf(x, K.lang)) + '" placeholder="' + esc(t('freeName')) + '" aria-label="' + esc(t('freeName')) + '"><small>' + esc(t('freeLine')) + (x.r ? ' · <bdi>' + esc(x.r) + '</bdi>' : '') + (x.s ? ' · <bdi>' + esc(x.s) + '</bdi>' : '') + (x.u ? ' · ' + esc(x.u) : '') + '</small>'
+        : '<b><bdi>' + esc(x.r) + '</bdi></b> <span>' + esc(Q.nameOf(x, K.lang)) + '</span><small><bdi>' + esc(x.s || '') + '</bdi> · <span class="pro-sup">' + esc(x.sup) + '</span> · <bdi>' + esc(Q.ourCode(x)) + '</bdi>' + (x.missing ? ' · <em class="oos">' + esc(t('missing')) + '</em>' : '') + '</small>';
+      return '<li class="pro-line' + (x.missing ? ' missing' : '') + (x.custom ? ' free' : '') + '" data-i="' + i + '">' +
         (x.img ? '<img src="' + K.base + '/assets/img/thumb/' + esc(x.img) + '.jpg" alt="" width="56" height="70" loading="lazy">' : '<span class="pro-noimg"></span>') +
-        '<div class="pro-li-info"><b><bdi>' + esc(x.r) + '</bdi></b> <span>' + esc(Q.nameOf(x, K.lang)) + '</span><small><bdi>' + esc(x.s || '') + '</bdi> · <span class="pro-sup">' + esc(x.sup) + '</span> · <bdi>' + esc(Q.ourCode(x)) + '</bdi>' +
-        (x.missing ? ' · <em class="oos">' + esc(t('missing')) + '</em>' : '') + '</small></div>' +
+        '<div class="pro-li-info">' + info + '</div>' +
         '<div class="pro-li-q"><button type="button" data-dq="-1" aria-label="−">−</button><input type="number" min="1" max="99999" inputmode="numeric" value="' + x.q + '" data-q-i aria-label="' + esc(t('qty')) + '"><button type="button" data-dq="1" aria-label="+">+</button></div>' +
         '<label class="pro-li-p"><small class="pro-li-lbl">' + esc(t('unitPrice')) + ' (₪)</small><input type="number" min="0" step="0.01" inputmode="decimal" value="' + esc(price) + '" placeholder="' + esc(t('onRequest')) + '" data-p-i>' +
-        (x.p0 != null && +x.p !== +x.p0 ? '<button type="button" class="link" data-reset-p>' + esc(t('catalogPrice')) + ' ' + money(x.p0) + '</button>' : '') + '</label>' +
+        (!x.custom && x.p0 != null && +x.p !== +x.p0 ? '<button type="button" class="link" data-reset-p>' + esc(t('catalogPrice')) + ' ' + money(x.p0) + '</button>' : '') + '</label>' +
         '<strong class="pro-li-t">' + (price !== '' ? money(x.p * x.q) : '—') + '</strong>' +
         '<button class="qremove" type="button" data-rm aria-label="' + esc(t('remove')) + '">✕</button></li>';
-    }).join('') + '</ul>';
+    }).join('') + '</ul><p><button class="link" type="button" data-free>' + esc(t('freeAdd')) + '</button></p>';
     var T = Q.totals(f);
     sum.innerHTML = '<div class="pro-sum"><div class="pro-adj">' +
       '<label class="fld"><span>' + esc(t('discount')) + '</span><span class="pro-inline"><input type="number" min="0" step="0.01" inputmode="decimal" value="' + (+draft.disc.v || '') + '" data-disc><select data-discpct><option value="0"' + (draft.disc.pct ? '' : ' selected') + '>₪</option><option value="1"' + (draft.disc.pct ? ' selected' : '') + '>%</option></select></span></label>' +
@@ -273,28 +680,30 @@
       '<div class="pro-next"><button class="btn" type="button" data-clear>' + esc(t('clear')) + '</button><button class="btn btn-dark" type="button" data-go="client">' + esc(t('nextClient')) + '</button></div></div>';
     $$('.pro-line', box).forEach(function (li) {
       var i = +li.getAttribute('data-i'), it = draft.items[i];
-      var qi = $('[data-q-i]', li), pi = $('[data-p-i]', li);
-      var upd = function () { touch(); drawLines(); renderTop(); };
+      var qi = $('[data-q-i]', li), pi = $('[data-p-i]', li), ni = $('[data-n-i]', li);
+      var upd = function () { touch(); drawLines(); renderTop(); drawHead(); };
       $$('[data-dq]', li).forEach(function (b) { b.addEventListener('click', function () { it.q = Math.max(1, it.q + +b.getAttribute('data-dq')); upd(); }); });
       qi.addEventListener('change', function () { it.q = Math.max(1, Math.min(99999, parseInt(qi.value, 10) || 1)); upd(); });
       pi.addEventListener('change', function () { var v = pi.value.trim(); it.p = v === '' ? null : Math.max(0, Math.round(parseFloat(v) * 100) / 100); upd(); });
+      if (ni) ni.addEventListener('change', function () { var v = ni.value.trim(); it.nm = { he: v, fr: v, en: v }; touch(); drawHead(); });
       var rp = $('[data-reset-p]', li); if (rp) rp.addEventListener('click', function () { delete it.p; upd(); });
       $('[data-rm]', li).addEventListener('click', function () { draft.items.splice(i, 1); upd(); toast(t('removed')); });
     });
-    $('[data-disc]', sum).addEventListener('change', function (e) { draft.disc.v = Math.max(0, parseFloat(e.target.value) || 0); touch(); drawLines(); renderTop(); });
-    $('[data-discpct]', sum).addEventListener('change', function (e) { draft.disc.pct = e.target.value === '1'; touch(); drawLines(); renderTop(); });
-    $('[data-deliv]', sum).addEventListener('change', function (e) { draft.deliv = Math.max(0, parseFloat(e.target.value) || 0); touch(); drawLines(); renderTop(); });
-    $('[data-clear]', sum).addEventListener('click', function () { if (!confirm(t('confirmClear'))) return; draft.items = []; touch(); drawLines(); renderTop(); toast(t('cleared')); });
+    $$('[data-free]', box).forEach(function (b) { b.onclick = addFree; });
+    $('[data-disc]', sum).addEventListener('change', function (e) { draft.disc.v = Math.max(0, parseFloat(e.target.value) || 0); touch(); drawLines(); renderTop(); drawHead(); });
+    $('[data-discpct]', sum).addEventListener('change', function (e) { draft.disc.pct = e.target.value === '1'; touch(); drawLines(); renderTop(); drawHead(); });
+    $('[data-deliv]', sum).addEventListener('change', function (e) { draft.deliv = Math.max(0, parseFloat(e.target.value) || 0); touch(); drawLines(); renderTop(); drawHead(); });
+    $('[data-clear]', sum).addEventListener('click', function () { if (!confirm(t('confirmClear'))) return; draft.items = []; touch(); drawLines(); renderTop(); drawHead(); toast(t('cleared')); });
     $('[data-go]', sum).addEventListener('click', function () { show('client'); });
   }
 
-  /* ---------- tab 2: customer + quote ---------- */
+  /* ---------- step 2: customer + quote ---------- */
   function upsert(announce) {
-    var f = JSON.parse(JSON.stringify(draft)); f.saved = true; f.updated = new Date().toISOString(); f.synced = false;
+    var f = clone(draft); f.saved = true; f.updated = nowIso(); f.synced = false;
     f.total = Q.totals(full(draft)).total;
     var at = -1; for (var i = 0; i < orders.length; i++) if (orders[i].id === draft.id) at = i;
     if (at >= 0) { f.source = orders[at].source || f.source; orders[at] = f; } else orders.unshift(f);
-    f.source = f.source || 'pro';
+    f.source = f.source || 'pro'; draft.source = f.source;
     saveOrders();
     if (announce) toast(t('savedOk'));
     clearTimeout(upsert.timer); upsert.timer = setTimeout(function () { pushOrder(f); }, 1200);   // shared history (one write per pause)
@@ -302,17 +711,22 @@
   function saveDraft() {
     if (!draft.items.length) { toast(t('emptyItems'), true); return false; }
     if (draft.status === 'draft') draft.status = 'quote';
-    draft.saved = true; touch(); upsert(true); renderTop(); return true;
+    ensureClient();
+    draft.saved = true; touch(); upsert(true); renderTop(); drawHead(); return true;
   }
+  function markSent() { if (['draft', 'quote', 'check'].indexOf(draft.status) >= 0) { draft.status = 'sent'; draft.sentAt = nowIso(); touch(); toast(t('markedSent')); drawHead(); } }
   function renderClient() {
-    var pane = $('[data-pane="client"]'), c = draft.c, f = full(draft);
+    var pane = $('[data-pane="client"]'), c = draft.c, f = full(draft), linked = clientById(draft.client_id);
     if (!f.items.length) { pane.innerHTML = '<div class="pro-empty"><p class="lead">' + esc(t('emptyItems')) + '</p><button class="btn" type="button" data-go="items">' + esc(t('tab_items')) + '</button></div>'; $('[data-go]', pane).onclick = function () { show('items'); }; return; }
     var fld = function (k, type, extra) { return '<label class="fld"><span>' + esc(t('c_' + k)) + '</span><input name="' + k + '" type="' + type + '" value="' + esc(c[k] || '') + '"' + (extra || '') + '></label>'; };
-    pane.innerHTML = '<form class="pro-client" data-cform novalidate>' +
+    var pickBox = linked
+      ? '<div class="pro-linked"><span>' + esc(t('linkedTo')) + ' <b>' + esc(linked.name || linked.phone || linked.id) + '</b></span><button class="link" type="button" data-client="' + esc(linked.id) + '">' + esc(t('cOpenFile')) + '</button><button class="link" type="button" data-unlink>' + esc(t('cChange')) + '</button></div>'
+      : '<div class="pro-cpick"><label class="fld"><span>' + esc(t('cPick')) + '</span><input type="search" data-cpq autocomplete="off" placeholder="' + esc(t('cPickPh')) + '"></label><ul class="pro-sugg" data-cps></ul><p class="note">' + esc(t('cPickHelp')) + '</p></div>';
+    pane.innerHTML = pickBox + '<form class="pro-client" data-cform novalidate>' +
       (draft.from ? '<p class="note ok">' + esc(t('fromLink')) + ' ' + esc(draft.from) + '</p>' : '') +
-      '<div class="pro-grid2">' + fld('name', 'text', ' autocomplete="off"') + fld('phone', 'tel', ' inputmode="tel" dir="ltr" autocomplete="off"') + fld('city', 'text') + fld('address', 'text') + '</div>' +
+      '<div class="pro-grid2">' + fld('name', 'text', ' autocomplete="off"') + fld('phone', 'tel', ' inputmode="tel" dir="ltr" autocomplete="off"') + fld('city', 'text') + fld('address', 'text') + '</div>' + fld('email', 'email', ' dir="ltr" autocomplete="off"') +
       '<fieldset class="pro-radios"><legend>' + esc(t('c_delivery')) + '</legend><label class="opt"><input type="radio" name="delivery" value="pickup"' + (c.delivery !== 'delivery' ? ' checked' : '') + '> ' + esc(t('pickup')) + '</label><label class="opt"><input type="radio" name="delivery" value="delivery"' + (c.delivery === 'delivery' ? ' checked' : '') + '> ' + esc(t('delivery')) + '</label></fieldset>' +
-      '<label class="fld"><span>' + esc(t('c_notes')) + '</span><textarea name="notes" rows="2">' + esc(c.notes || '') + '</textarea></label>' +
+      '<label class="fld"><span>' + esc(t('c_qnotes')) + '</span><textarea name="notes" rows="2">' + esc(c.notes || '') + '</textarea></label>' +
       '<div class="pro-grid2"><label class="fld"><span>' + esc(t('docLang')) + '</span><select name="lang">' + ['he', 'fr', 'en'].map(function (l) { return '<option value="' + l + '"' + (draft.lang === l ? ' selected' : '') + '>' + esc(t('lang_' + l)) + '</option>'; }).join('') + '</select></label>' +
       '<label class="fld"><span>' + esc(t('status')) + '</span><select name="status">' + ST.map(function (s) { return '<option value="' + s + '"' + (draft.status === s ? ' selected' : '') + '>' + esc(t('st_' + s)) + '</option>'; }).join('') + '</select></label></div>' +
       '</form>' +
@@ -320,29 +734,44 @@
       '<button class="btn btn-wa" type="button" data-wa-client>' + esc(t('sendClient')) + '</button><button class="btn" type="button" data-copy>' + esc(t('copyText')) + '</button></div>' +
       '<p class="note" data-cmsg aria-live="polite"></p>' +
       '<div class="pro-doc" data-doc-wrap><div data-doc></div>' + Q.actionsHtml(true) + '</div>';
+    bindCommon(pane);
+    var ul = $('[data-unlink]', pane); if (ul) ul.addEventListener('click', function () { draft.client_id = ''; CF.forEach(function (k) { draft.c[k] = ''; }); touch(); renderClient(); drawHead(); });
+    var cpq = $('[data-cpq]', pane);
+    if (cpq) {
+      var cps = $('[data-cps]', pane);
+      cpq.addEventListener('input', function () {
+        var r = searchClients(cpq.value);
+        cps.innerHTML = cpq.value.trim() ? (r.length ? r.map(function (x) { return '<li role="option" data-cpick="' + esc(x.id) + '"><span><b>' + esc(x.name || t('noName')) + '</b><small><bdi>' + esc(x.phone) + '</bdi> ' + esc(x.city) + '</small></span></li>'; }).join('') : '<li class="pro-none">' + esc(t('cNoneFound')) + '</li>') : '';
+      });
+      cps.addEventListener('click', function (e) { var li = e.target.closest('[data-cpick]'); if (!li) return; draft.client_id = li.getAttribute('data-cpick'); syncC(draft); touch(); toast(t('linkedOk')); renderClient(); drawHead(); });
+    }
     var form = $('[data-cform]', pane), act = null;
-    var drawDoc = function () {
-      $('[data-doc]', pane).innerHTML = Q.html(Q.quoteModel(full(draft), draft.lang));
-      if (act) act.reset();
-    };
+    var drawDoc = function () { $('[data-doc]', pane).innerHTML = Q.html(Q.quoteModel(full(draft), draft.lang)); if (act) act.reset(); };
     drawDoc();
     act = Q.actions($('[data-doc-actions]', pane), function () { return Q.quoteModel(full(draft), draft.lang); }, 'devis-' + draft.id, function () { return Q.quoteText(full(draft), draft.lang, 'offer', Q.linkFor(full(draft))); });
     var timer;
     form.addEventListener('input', function (e) {
       var el = e.target; if (!el.name) return;
-      if (el.name === 'lang') draft.lang = el.value; else if (el.name === 'status') draft.status = el.value; else draft.c[el.name] = el.type === 'radio' ? form.delivery.value : el.value.trim();
-      touch(); renderTop();
+      if (el.name === 'lang') draft.lang = el.value;
+      else if (el.name === 'status') { draft.status = el.value; if (el.value === 'sent' && !draft.sentAt) draft.sentAt = nowIso(); }
+      else if (el.type !== 'radio') {
+        draft.c[el.name] = el.value.trim();
+        var lc = clientById(draft.client_id);
+        if (lc && CF.indexOf(el.name) >= 0) { lc[el.name] = draft.c[el.name]; saveClient(lc); }
+      }
+      touch(); renderTop(); drawHead();
       clearTimeout(timer); timer = setTimeout(drawDoc, 400);
     });
     form.addEventListener('change', function (e) { if (e.target.name === 'delivery') { draft.c.delivery = form.delivery.value; touch(); drawDoc(); } });
     form.addEventListener('submit', function (e) { e.preventDefault(); });
-    $('[data-save]', pane).addEventListener('click', function () { if (saveDraft()) $('[data-save]', pane).textContent = t('saveAgain'); });
+    $('[data-save]', pane).addEventListener('click', function () { if (saveDraft()) { $('[data-save]', pane).textContent = t('saveAgain'); if (!linked && draft.client_id) renderClient(); } });
     var msg = $('[data-cmsg]', pane);
     $('[data-wa-client]', pane).addEventListener('click', function () {
       if (!draft.c.phone) { msg.textContent = t('noPhone'); msg.className = 'note err'; form.phone.focus(); }
-      saveDraft();
+      if (!saveDraft()) return; markSent();
       var f2 = full(draft);
       window.open(Q.wa(draft.c.phone, Q.quoteText(f2, draft.lang, 'offer', Q.linkFor(f2))), '_blank', 'noopener');
+      if (!linked && draft.client_id) renderClient(); else form.status.value = draft.status;
     });
     $('[data-copy]', pane).addEventListener('click', function () {
       var f2 = full(draft), txt = Q.quoteText(f2, draft.lang, 'offer', Q.linkFor(f2));
@@ -350,16 +779,16 @@
     });
   }
 
-  /* ---------- tab 3: purchase orders, one per supplier ---------- */
+  /* ---------- step 3: purchase orders, one per supplier ---------- */
   function split(f) {
     var g = {}, order = [];
-    f.items.forEach(function (x) { var k = String(x.sup || cfg.def).toUpperCase(); if (!g[k]) { g[k] = []; order.push(k); } g[k].push(x); });
+    f.items.forEach(function (x) { if (x.custom) return; var k = String(x.sup || cfg.def).toUpperCase(); if (!g[k]) { g[k] = []; order.push(k); } g[k].push(x); });
     return order.map(function (k) { return { code: k, items: g[k] }; });
   }
   function renderSup() {
-    var pane = $('[data-pane="sup"]'), f = full(draft), groups = split(f);
-    if (!groups.length) { pane.innerHTML = '<div class="pro-empty"><p class="lead">' + esc(t('emptyItems')) + '</p></div>'; return; }
-    pane.innerHTML = '<p class="lead pro-intro">' + esc(t('supIntro').replace('{n}', groups.length)) + '</p>' + groups.map(function (g) {
+    var pane = $('[data-pane="sup"]'), f = full(draft), groups = split(f), free = f.items.filter(function (x) { return x.custom; }).length;
+    if (!groups.length) { pane.innerHTML = '<div class="pro-empty"><p class="lead">' + esc(free ? t('supOnlyFree') : t('emptyItems')) + '</p></div>'; return; }
+    pane.innerHTML = '<p class="lead pro-intro">' + esc(t('supIntro').replace('{n}', groups.length)) + '</p>' + (free ? '<p class="note">' + esc(t('supFree').replace('{n}', free)) + '</p>' : '') + groups.map(function (g) {
       var info = supInfo(g.code), po = draft.po[g.code] || { st: 'todo', direct: false };
       return '<article class="pro-po" data-code="' + esc(g.code) + '"><header><h3>' + (info && info.name ? esc(info.name) : esc(t('supUnknown').replace('{code}', g.code))) + ' <small>' + esc(g.code) + ' · ' + g.items.length + ' ' + esc(t('lines')) + '</small></h3>' +
         '<label class="pro-inline"><span>' + esc(t('status')) + '</span><select data-pst>' + PST.map(function (s) { return '<option value="' + s + '"' + (po.st === s ? ' selected' : '') + '>' + esc(t('pst_' + s)) + '</option>'; }).join('') + '</select></label></header>' +
@@ -389,52 +818,96 @@
     });
   }
 
-  /* ---------- tab 4: history ---------- */
+  /* ---------- step 4: payments ---------- */
+  var payEdit = null;
+  function renderPay() {
+    var pane = $('[data-pane="pay"]'), T = Q.totals(full(draft)), tot = T.total, pd = paidOf(draft), due = Math.max(0, round2(tot - pd));
+    if (!draft.items.length && !(draft.payments || []).length) { pane.innerHTML = '<div class="pro-empty"><p class="lead">' + esc(t('payNeedItems')) + '</p><button class="btn" type="button" data-go="items">' + esc(t('tab_items')) + '</button></div>'; bindCommon(pane); return; }
+    var ed = payEdit ? (draft.payments || []).filter(function (p) { return p.id === payEdit; })[0] : null;
+    pane.innerHTML = '<dl class="pro-cnums"><div><dt>' + esc(t('total')) + '</dt><dd>' + money(tot) + '</dd></div><div><dt>' + esc(t('payPaid')) + '</dt><dd>' + money(pd) + '</dd></div><div' + (due > 0 ? ' class="err"' : '') + '><dt>' + esc(t('payDue')) + '</dt><dd>' + money(due) + '</dd></div></dl>' +
+      ((draft.payments || []).length ? '<ul class="pro-pays">' + draft.payments.map(function (p) {
+        return '<li data-pid="' + esc(p.id) + '"><span><b>' + money(p.amount) + '</b> · ' + esc(t('pm_' + p.method)) + ' · ' + esc(fmtD(p.date + 'T12:00:00')) + (p.note ? '<small>' + esc(p.note) + '</small>' : '') + '</span>' +
+          '<span class="pro-hact"><button class="link" type="button" data-pedit>' + esc(t('edit')) + '</button><button class="link danger" type="button" data-pdel>' + esc(t('delete')) + '</button></span></li>';
+      }).join('') + '</ul>' : '<p class="note">' + esc(t('payNone')) + '</p>') +
+      '<form class="pro-payform" data-pform novalidate><h4>' + esc(ed ? t('payEditTitle') : t('payAddTitle')) + '</h4><div class="pro-grid2">' +
+      '<label class="fld"><span>' + esc(t('payAmount')) + ' (₪)</span><input type="number" name="amount" min="0" step="0.01" inputmode="decimal" value="' + esc(ed ? ed.amount : (due || '')) + '" required></label>' +
+      '<label class="fld"><span>' + esc(t('date')) + '</span><input type="date" name="date" value="' + esc(ed ? ed.date : today()) + '"></label>' +
+      '<label class="fld"><span>' + esc(t('payMethod')) + '</span><select name="method">' + PM.map(function (m) { return '<option value="' + m + '"' + ((ed ? ed.method : 'cash') === m ? ' selected' : '') + '>' + esc(t('pm_' + m)) + '</option>'; }).join('') + '</select></label>' +
+      '<label class="fld"><span>' + esc(t('payNote')) + '</span><input type="text" name="note" value="' + esc(ed ? ed.note : '') + '"></label></div>' +
+      '<div class="pro-send"><button class="btn btn-dark" type="submit">' + esc(ed ? t('cSave') : t('payAddBtn')) + '</button>' + (ed ? '<button class="btn" type="button" data-pcancel>' + esc(t('cancel')) + '</button>' : (due > 0 && pd > 0 ? '' : '')) +
+      (!ed && due > 0 ? '<button class="btn" type="button" data-pall>' + esc(t('payAll').replace('{a}', money(due))) + '</button>' : '') + '</div><p class="note" data-pmsg aria-live="polite"></p></form>';
+    bindCommon(pane);
+    var form = $('[data-pform]', pane), msg = $('[data-pmsg]', pane);
+    var commit = function (amount) {
+      var a = round2(amount != null ? amount : parseFloat(form.amount.value));
+      if (!(a > 0)) { msg.textContent = t('payBadAmount'); msg.className = 'note err'; form.amount.focus(); return; }
+      draft.payments = draft.payments || [];
+      var row = { id: ed ? ed.id : 'p-' + rnd(6).toLowerCase(), amount: a, date: form.date.value || today(), method: form.method.value, note: form.note.value.trim() };
+      if (ed) draft.payments = draft.payments.map(function (p) { return p.id === ed.id ? row : p; }); else draft.payments.push(row);
+      payEdit = null;
+      if (['draft', 'quote', 'sent', 'check'].indexOf(draft.status) >= 0) { draft.status = 'confirmed'; toast(t('payConfirmed')); } else toast(ed ? t('savedOk') : t('payAdded'));
+      if (!draft.saved) { if (!saveDraft()) return; } else touch();
+      renderPay(); drawHead(); renderTop();
+    };
+    form.addEventListener('submit', function (e) { e.preventDefault(); commit(); });
+    var pall = $('[data-pall]', pane); if (pall) pall.addEventListener('click', function () { commit(due); });
+    var pc = $('[data-pcancel]', pane); if (pc) pc.addEventListener('click', function () { payEdit = null; renderPay(); });
+    $$('[data-pid]', pane).forEach(function (li) {
+      var id = li.getAttribute('data-pid');
+      $('[data-pedit]', li).addEventListener('click', function () { payEdit = id; renderPay(); var a = $('[data-pform] input[name="amount"]', pane); if (a) a.focus(); });
+      $('[data-pdel]', li).addEventListener('click', function () {
+        var p = draft.payments.filter(function (x) { return x.id === id; })[0]; if (!p) return;
+        if (!confirm(t('payDelAsk').replace('{a}', money(p.amount)))) return;
+        draft.payments = draft.payments.filter(function (x) { return x.id !== id; }); touch(); toast(t('deleted')); renderPay(); drawHead(); renderTop();
+      });
+    });
+  }
+
+  /* ---------- quotes list ---------- */
   function renderHist() {
-    var pane = $('[data-pane="hist"]');
-    if (!orders.length) { pane.innerHTML = '<div class="pro-empty"><p class="lead">' + esc(t('noHist')) + '</p></div>'; return; }
+    var pane = paneEl('hist');
+    if (!orders.length) { pane.innerHTML = '<div class="pro-empty"><p class="lead">' + esc(t('noHist')) + '</p><div class="pro-send"><button class="btn" type="button" data-cap4>' + esc(t('capBtn')) + '</button><button class="btn btn-dark" type="button" data-new4>' + esc(t('newQuote')) + '</button></div></div>'; $('[data-cap4]', pane).onclick = function () { openCapture({}); }; $('[data-new4]', pane).onclick = function () { newQuote(''); }; return; }
     if (!$('[data-hq]', pane)) {
-      pane.innerHTML = '<div class="pro-hbar"><label class="fld"><span>' + esc(t('histSearch')) + '</span><input type="search" data-hq autocomplete="off"></label>' +
+      pane.innerHTML = '<div class="pro-hbar pro-hbar3"><label class="fld"><span>' + esc(t('histSearch')) + '</span><input type="search" data-hq autocomplete="off"></label>' +
         '<label class="fld"><span>' + esc(t('status')) + '</span><select data-hst><option value="">' + esc(t('allStatus')) + '</option>' + ST.map(function (s) { return '<option value="' + s + '">' + esc(t('st_' + s)) + '</option>'; }).join('') + '</select></label>' +
+        '<label class="fld"><span>' + esc(t('payTitle')) + '</span><select data-hpay><option value="">' + esc(t('allPay')) + '</option>' + ['none', 'part', 'full'].map(function (s) { return '<option value="' + s + '">' + esc(t('pay_' + s)) + '</option>'; }).join('') + '</select></label>' +
         '<button class="btn" type="button" data-csv>' + esc(t('exportCsv')) + '</button></div><div data-hlist></div>';
       $('[data-hq]', pane).addEventListener('input', drawHist);
       $('[data-hst]', pane).addEventListener('change', drawHist);
+      $('[data-hpay]', pane).addEventListener('change', drawHist);
       $('[data-csv]', pane).addEventListener('click', exportCsv);
     }
     drawHist();
   }
   function drawHist() {
-    var pane = $('[data-pane="hist"]'), q = norm($('[data-hq]', pane).value), fs = $('[data-hst]', pane).value;
-    var list = orders.filter(function (o) { return (!fs || o.status === fs) && (!q || norm(o.id + ' ' + o.c.name + ' ' + o.c.phone + ' ' + o.c.city).indexOf(q) >= 0); });
+    var pane = paneEl('hist'), q = norm($('[data-hq]', pane).value), fs = $('[data-hst]', pane).value, fp = $('[data-hpay]', pane).value;
+    var list = orders.filter(function (o) { return (!fs || o.status === fs) && (!fp || payState(o) === fp) && (!q || norm(o.id + ' ' + oName(o) + ' ' + o.c.phone + ' ' + o.c.city).indexOf(q) >= 0); });
     var box = $('[data-hlist]', pane);
     if (!list.length) { box.innerHTML = '<p class="lead">' + esc(t('noMatch')) + '</p>'; return; }
     box.innerHTML = list.map(function (o) {
-      var n = o.items.reduce(function (a, x) { return a + x.q; }, 0), pos = Object.keys(o.po || {});
-      var src = o.source === 'site' ? '<span class="pro-src">' + esc(t('srcSite')) + '</span>' + (o.status === 'check' && !seen[o.id] ? '<span class="pro-src new">' + esc(t('isNew')) + '</span>' : '') : '';
-      return '<article class="pro-h" data-id="' + esc(o.id) + '"><header><strong><bdi>' + esc(o.id) + '</bdi> ' + src + '</strong><span>' + new Date(o.updated || o.date).toLocaleString(K.lang === 'he' ? 'he-IL' : K.lang === 'fr' ? 'fr-FR' : 'en-GB') + '</span></header>' +
-        '<p>' + esc(o.c.name || t('noName')) + (o.c.phone ? ' · <bdi>' + esc(o.c.phone) + '</bdi>' : '') + ' · ' + n + ' ' + esc(t('units')) + ' · <b>' + money(o.total || 0) + '</b></p>' +
+      var n = o.items.reduce(function (a, x) { return a + x.q; }, 0), pos = Object.keys(o.po || {}), cl = clientById(o.client_id);
+      var src = o.source === 'site' ? '<span class="pro-src">' + esc(t('srcSite')) + '</span>' + (o.status === 'check' && !seen[o.id] ? '<span class="pro-src new">' + esc(t('isNew')) + '</span>' : '') : o.source === 'paper' ? '<span class="pro-src">' + esc(t('srcPaper')) + '</span>' : '';
+      return '<article class="pro-h" data-id="' + esc(o.id) + '"><header><strong><bdi>' + esc(o.id) + '</bdi> ' + src + '</strong><span>' + esc(fmtDT(o.updated || o.date)) + '</span></header>' +
+        '<p>' + (cl ? '<button type="button" class="link" data-client="' + esc(cl.id) + '">' + esc(cl.name || cl.phone || t('noName')) + '</button>' : esc(o.c.name || t('noName'))) + (o.c.phone ? ' · <bdi>' + esc(o.c.phone) + '</bdi>' : '') + ' · ' + n + ' ' + esc(t('units')) + ' · <b>' + money(o.total || 0) + '</b> ' + payBadge(o) + '</p>' +
         (pos.length ? '<p class="note">' + pos.map(function (k) { var s = supInfo(k); return esc((s && s.name) || k) + ' : ' + esc(t('pst_' + o.po[k].st)); }).join(' · ') + '</p>' : '') +
         '<div class="pro-hact"><select data-hset aria-label="' + esc(t('status')) + '">' + ST.map(function (s) { return '<option value="' + s + '"' + (o.status === s ? ' selected' : '') + '>' + esc(t('st_' + s)) + '</option>'; }).join('') + '</select>' +
         '<button class="btn" type="button" data-hopen>' + esc(t('open')) + '</button><button class="btn" type="button" data-hdup>' + esc(t('duplicate')) + '</button><button class="link danger" type="button" data-hdel>' + esc(t('delete')) + '</button></div></article>';
     }).join('');
+    bindCommon(box);
     $$('.pro-h', box).forEach(function (card) {
       var id = card.getAttribute('data-id'), idx = function () { for (var i = 0; i < orders.length; i++) if (orders[i].id === id) return i; return -1; };
-      $('[data-hset]', card).addEventListener('change', function (e) { var o = orders[idx()]; o.status = e.target.value; o.updated = new Date().toISOString(); o.synced = false; markSeen(id); saveOrders(); if (draft.id === id) { draft.status = o.status; save(LS.draft, draft); } pushOrder(o); renderTop(); toast(t('savedOk')); });
-      $('[data-hopen]', card).addEventListener('click', function () {
-        if (draft.items.length && !draft.saved && draft.id !== id && !confirm(t('confirmReplace'))) return;
-        markSeen(id);
-        draft = normalize(JSON.parse(JSON.stringify(orders[idx()]))); if (draft.source === 'site' && !draft.from) draft.from = draft.c.name || draft.id;
-        save(LS.draft, draft); show('items');
-      });
+      $('[data-hset]', card).addEventListener('change', function (e) { markSeen(id); setStatus(id, e.target.value); renderTop(); });
+      $('[data-hopen]', card).addEventListener('click', function () { openOrder(id); });
       $('[data-hdup]', card).addEventListener('click', function () {
         if (draft.items.length && !draft.saved && !confirm(t('confirmReplace'))) return;
-        var o = JSON.parse(JSON.stringify(orders[idx()])); o.id = Q.newId(); o.date = new Date().toISOString(); o.status = 'draft'; o.saved = false; o.po = {}; o.from = '';
+        var o = clone(orders[idx()]); o.id = Q.newId(); o.date = nowIso(); o.status = 'draft'; o.saved = false; o.po = {}; o.from = ''; o.payments = []; delete o.sentAt; delete o.lastFollow; delete o.follows; delete o.ai; delete o.synced; if (o.source === 'paper') o.source = 'pro';
         draft = o; save(LS.draft, draft); show('items'); toast(t('duplicated'));
       });
       $('[data-hdel]', card).addEventListener('click', function () {
         if (!confirm(t('confirmDelete').replace('{id}', id))) return;
         var drop = function () {
-          var i = idx(); if (i >= 0) orders.splice(i, 1); saveOrders(); if (draft.id === id) { draft.saved = false; save(LS.draft, draft); }
+          var i = idx(); if (i >= 0) orders.splice(i, 1); saveOrders(); docs = docs.filter(function (d) { return d.order_id !== id; });
+          if (draft.id === id) { draft.saved = false; save(LS.draft, draft); }
           renderHist(); renderTop(); toast(t('deleted'));
         };
         if (cloud.staff) DB.rpc('boutique_order_delete', { p_id: id }).then(drop, function (e) { toast(t('syncFail') + ' (' + e.message + ')', true); });
@@ -443,25 +916,162 @@
     });
   }
   function exportCsv() {
-    var rows = [[t('quoteNo'), t('date'), t('c_name'), t('c_phone'), t('c_city'), t('total'), t('status')]].concat(orders.map(function (o) {
-      return [o.id, (o.updated || o.date).slice(0, 10), o.c.name, o.c.phone, o.c.city, (o.total || 0).toFixed(2), t('st_' + o.status)];
+    var rows = [[t('quoteNo'), t('date'), t('c_name'), t('c_phone'), t('c_city'), t('total'), t('payPaid'), t('payDue'), t('status')]].concat(orders.map(function (o) {
+      return [o.id, (o.updated || o.date).slice(0, 10), oName(o), o.c.phone, o.c.city, (o.total || 0).toFixed(2), paidOf(o).toFixed(2), dueOf(o).toFixed(2), t('st_' + o.status)];
     }));
     var csv = '﻿' + rows.map(function (r) { return r.map(function (v) { v = String(v == null ? '' : v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(','); }).join('\n');
-    Q.download(new Blob([csv], { type: 'text/csv;charset=utf-8' }), 'devis-' + new Date().toISOString().slice(0, 10) + '.csv');
+    Q.download(new Blob([csv], { type: 'text/csv;charset=utf-8' }), 'devis-' + today() + '.csv');
   }
 
-  /* ---------- tab 5: settings ---------- */
+  /* ---------- documents: viewer, capture (photo / PDF / screenshot), Claude reading ---------- */
+  function docById(id) { for (var i = 0; i < docs.length; i++) if (docs[i].id === id) return docs[i]; return null; }
+  function modal(html, onClose) {
+    var m = document.createElement('div'); m.className = 'pro-modal'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true');
+    m.innerHTML = '<div class="pro-modal-box">' + html + '</div>';
+    document.body.appendChild(m); document.body.classList.add('pro-modal-open');
+    var prev = document.activeElement;
+    var close = function () { if (!m.parentNode) return; m.remove(); document.body.classList.remove('pro-modal-open'); document.removeEventListener('keydown', key); if (onClose) onClose(); if (prev && prev.focus) prev.focus(); };
+    var key = function (e) { if (e.key === 'Escape') close(); };
+    document.addEventListener('keydown', key);
+    m.addEventListener('click', function (e) { if (e.target === m) close(); });
+    $$('[data-mclose]', m).forEach(function (b) { b.addEventListener('click', close); });
+    var f = m.querySelector('button, input, select, textarea'); if (f) f.focus();
+    return { el: m, close: close };
+  }
+  function b64Blob(b64, mime) { var bin = atob(b64), n = bin.length, u = new Uint8Array(n); for (var i = 0; i < n; i++) u[i] = bin.charCodeAt(i); return new Blob([u], { type: mime }); }
+  function getDoc(id) {
+    if (docCache[id]) return Promise.resolve(docCache[id]);
+    return DB.rpc('boutique_doc_get', { p_id: id }).then(function (r) {
+      if (!r || !r.b64) throw new Error(t('docGone'));
+      var blob = b64Blob(r.b64, r.mime); docCache[id] = { url: URL.createObjectURL(blob), mime: r.mime, name: r.name, blob: blob }; return docCache[id];
+    });
+  }
+  function openDoc(id) {
+    var d = docById(id); if (!d) { toast(t('docGone'), true); return; }
+    if (!cloud.staff) { toast(t('docNeedAcct'), true); return; }
+    var o = orderById(d.order_id), m = modal('<header class="pro-modal-head"><h3>' + esc(d.name || t('docsTitle')) + '</h3><button type="button" class="qremove" data-mclose aria-label="' + esc(t('close')) + '">✕</button></header>' +
+      '<div class="pro-docview" data-dv><p class="note">' + esc(t('docLoading')) + '</p></div>' +
+      '<p class="note">' + esc(fmtDT(d.created_at)) + (d.note ? ' · ' + esc(d.note) : '') + (d.ai_note ? '<br>' + esc(d.ai_note) : '') + '</p>' +
+      '<div class="pro-send" data-dact hidden><a class="btn" data-dopen target="_blank" rel="noopener">' + esc(t('docOpen')) + '</a><a class="btn" data-ddl>' + esc(t('docDownload')) + '</a>' +
+      (o ? '<button class="btn" type="button" data-dquote>' + esc(t('open')) + ' <bdi>' + esc(o.id) + '</bdi></button>' : '') +
+      (d.ai_state !== 'pending' && d.ai_state !== 'running' ? '<button class="btn" type="button" data-dreread>' + esc(t('aiReread')) + '</button>' : '') +
+      '<button class="link danger" type="button" data-ddel>' + esc(t('delete')) + '</button></div>');
+    var box = $('[data-dv]', m.el);
+    getDoc(id).then(function (x) {
+      box.innerHTML = /^image\//.test(x.mime) ? '<img src="' + x.url + '" alt="">' : '<iframe src="' + x.url + '" title="PDF"></iframe>';
+      var act = $('[data-dact]', m.el); act.hidden = false;
+      $('[data-dopen]', act).href = x.url; var dl = $('[data-ddl]', act); dl.href = x.url; dl.download = x.name || (id + (x.mime === 'application/pdf' ? '.pdf' : '.jpg'));
+    }, function (e) { box.innerHTML = '<p class="note err">' + esc(t('docFail')) + ' (' + esc(e.message) + ')</p>'; });
+    var q = $('[data-dquote]', m.el); if (q) q.addEventListener('click', function () { m.close(); openOrder(o.id); });
+    var rr = $('[data-dreread]', m.el); if (rr) rr.addEventListener('click', function () { m.close(); reread(id); });
+    $('[data-ddel]', m.el).addEventListener('click', function () {
+      if (!confirm(t('docDelAsk').replace('{name}', d.name || d.id))) return;
+      DB.rpc('boutique_doc_delete', { p_id: id }).then(function () { docs = docs.filter(function (x) { return x.id !== id; }); if (docCache[id]) { URL.revokeObjectURL(docCache[id].url); delete docCache[id]; } m.close(); toast(t('deleted')); refresh(); renderTop(); },
+        function (e) { toast(t('syncFail') + ' (' + e.message + ')', true); });
+    });
+  }
+  function reread(id) {
+    if (!cloud.staff) { toast(t('docNeedAcct'), true); return; }
+    DB.rpc('boutique_doc_update', { p_id: id, p: { analyze: true } }).then(function () {
+      var d = docById(id); if (d) { d.ai_state = 'pending'; d.ai_note = ''; }
+      toast(agentOnline() ? t('aiSent') : t('aiSentOffline')); refresh(); renderTop(); fastPoll();
+    }, function (e) { toast(t('syncFail') + ' (' + e.message + ')', true); });
+  }
+  function readB64(blob) { return new Promise(function (res, rej) { var r = new FileReader(); r.onload = function () { res(String(r.result).split(',')[1] || ''); }; r.onerror = function () { rej(new Error('read')); }; r.readAsDataURL(blob); }); }
+  function prepFile(file) {   // photos shrunk to 2000 px JPEG (enough to read handwriting), PDF kept as it is
+    if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
+      if (file.size > 10 * 1024 * 1024) return Promise.reject(new Error(t('capTooBig')));
+      return readB64(file).then(function (b) { return { name: file.name, mime: 'application/pdf', b64: b }; });
+    }
+    return new Promise(function (res, rej) {
+      var url = URL.createObjectURL(file), im = new Image();
+      im.onload = function () {
+        var k = Math.min(1, 2000 / Math.max(im.naturalWidth, im.naturalHeight)), w = Math.round(im.naturalWidth * k), h = Math.round(im.naturalHeight * k);
+        var cv = document.createElement('canvas'); cv.width = w; cv.height = h; var cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, w, h); cx.drawImage(im, 0, 0, w, h);
+        URL.revokeObjectURL(url);
+        cv.toBlob(function (b) { if (!b) return rej(new Error(t('capBadImg'))); readB64(b).then(function (s) { res({ name: (file.name || 'photo').replace(/\.\w+$/, '') + '.jpg', mime: 'image/jpeg', b64: s }); }, rej); }, 'image/jpeg', 0.86);
+      };
+      im.onerror = function () { URL.revokeObjectURL(url); rej(new Error(t('capBadImg'))); };
+      im.src = url;
+    });
+  }
+  function openCapture(opts) {
+    opts = opts || {};
+    if (!cloud.staff) {
+      var mm = modal('<header class="pro-modal-head"><h3>' + esc(t('capTitle')) + '</h3><button type="button" class="qremove" data-mclose aria-label="' + esc(t('close')) + '">✕</button></header><p>' + esc(t('capNeedAcct')) + '</p><div class="pro-send"><button class="btn btn-dark" type="button" data-capacct>' + esc(t('login')) + '</button></div>');
+      $('[data-capacct]', mm.el).addEventListener('click', function () { mm.close(); show('cfg'); }); return;
+    }
+    var files = [], sorted = clients.slice().sort(function (a, b) { return String(a.name).localeCompare(String(b.name)); });
+    var m = modal('<header class="pro-modal-head"><h3>' + esc(t('capTitle')) + '</h3><button type="button" class="qremove" data-mclose aria-label="' + esc(t('close')) + '">✕</button></header>' +
+      '<p class="note">' + esc(t('capHelp')) + '</p>' +
+      '<label class="btn btn-dark pro-file pro-capfile">' + esc(t('capPick')) + '<input type="file" accept="image/*,application/pdf" multiple hidden data-capin></label>' +
+      '<ul class="pro-capfiles" data-capfiles></ul>' +
+      '<fieldset class="pro-radios"><legend>' + esc(t('capWhat')) + '</legend>' +
+      '<label class="opt"><input type="radio" name="capmode" value="read" checked> ' + esc(t('capRead')) + '</label>' +
+      '<label class="opt"><input type="radio" name="capmode" value="manual"> ' + esc(t('capManual')) + '</label>' +
+      '<label class="opt"><input type="radio" name="capmode" value="file"' + (opts.client ? '' : ' disabled') + '> ' + esc(t('capFile')) + '</label></fieldset>' +
+      '<label class="fld"><span>' + esc(t('capClient')) + '</span><select data-capcl><option value="">' + esc(t('capClientAuto')) + '</option>' + sorted.map(function (c) { return '<option value="' + esc(c.id) + '"' + (opts.client === c.id ? ' selected' : '') + '>' + esc((c.name || t('noName')) + (c.phone ? ' · ' + c.phone : '')) + '</option>'; }).join('') + '</select></label>' +
+      '<label class="fld"><span>' + esc(t('capNote')) + '</span><textarea rows="2" data-capnote placeholder="' + esc(t('capNotePh')) + '"></textarea></label>' +
+      '<p class="note" data-capmsg aria-live="polite">' + esc(agentOnline() ? '' : t('agentStaleCap')) + '</p>' +
+      '<div class="pro-send"><button class="btn btn-dark" type="button" data-capgo disabled>' + esc(t('capSend')) + '</button><button class="btn" type="button" data-mclose>' + esc(t('cancel')) + '</button></div>');
+    var el = m.el, inp = $('[data-capin]', el), list = $('[data-capfiles]', el), go = $('[data-capgo]', el), msg = $('[data-capmsg]', el), sel = $('[data-capcl]', el);
+    var fileRadio = el.querySelector('input[value="file"]');
+    sel.addEventListener('change', function () { fileRadio.disabled = !sel.value; if (!sel.value && fileRadio.checked) el.querySelector('input[value="read"]').checked = true; });
+    var draw = function () {
+      list.innerHTML = files.map(function (f, i) { return '<li><span>' + esc(f.name) + ' <small>' + Math.round(f.size / 1024) + ' Ko</small></span><button type="button" class="qremove" data-capdel="' + i + '" aria-label="' + esc(t('remove')) + '">✕</button></li>'; }).join('');
+      $$('[data-capdel]', list).forEach(function (b) { b.addEventListener('click', function () { files.splice(+b.getAttribute('data-capdel'), 1); draw(); }); });
+      go.disabled = !files.length;
+      if (files.length > 1) { msg.textContent = t('capMany').replace('{n}', files.length); msg.className = 'note'; }
+    };
+    inp.addEventListener('change', function () { Array.prototype.forEach.call(inp.files || [], function (f) { files.push(f); }); inp.value = ''; draw(); });
+    go.addEventListener('click', function () {
+      var mode = el.querySelector('input[name="capmode"]:checked').value, cl = sel.value, note = $('[data-capnote]', el).value.trim();
+      go.disabled = true; var made = [], i = 0;
+      var next = function () {
+        if (i >= files.length) return finish();
+        msg.textContent = t('capSending').replace('{i}', i + 1).replace('{n}', files.length); msg.className = 'note';
+        var file = files[i++];
+        prepFile(file).then(function (f) {
+          var did = 'DOC-' + rnd(10), o = null, chain = Promise.resolve();
+          if (mode !== 'file') {
+            o = blank(); o.id = Q.newId(); o.source = 'paper'; o.saved = true; o.client_id = cl || ''; if (cl) syncC(o);
+            o.updated = nowIso(); o.total = 0; orders.unshift(o); saveOrders(); chain = pushOrder(o);
+          }
+          return chain.then(function () {
+            return DB.rpc('boutique_doc_add', { p: { id: did, order_id: o ? o.id : '', client_id: cl || '', name: f.name, mime: f.mime, b64: f.b64, note: note, analyze: mode === 'read' } });
+          }).then(function (r) {
+            docs.unshift({ id: did, order_id: o ? o.id : null, client_id: cl || null, name: f.name, mime: f.mime, size: r.size, note: note, ai_state: mode === 'read' ? 'pending' : 'none', ai_note: '', created_at: nowIso(), updated_at: nowIso() });
+            made.push(o ? o.id : did); next();
+          });
+        }).catch(function (e) { msg.textContent = t('capFail').replace('{name}', file.name) + ' (' + e.message + ')'; msg.className = 'note err'; go.disabled = false; files = files.slice(i - 1); draw(); });
+      };
+      var finish = function () {
+        m.close();
+        if (mode === 'read') { toast(agentOnline() ? t('capOkRead') : t('aiSentOffline')); show('todo'); fastPoll(); }
+        else if (mode === 'manual') { toast(t('capOkManual')); if (made.length) openOrder(made[0], 'items'); }
+        else { toast(t('capOkFile')); view.client = cl; show('clients'); }
+        renderTop();
+      };
+      next();
+    });
+  }
+
+  /* ---------- settings ---------- */
   function renderCfg() {
-    var pane = $('[data-pane="cfg"]'), s = DB && DB.session();
+    var pane = paneEl('cfg'), s = DB && DB.session();
     var acct = !DB ? '' : '<section class="pro-acct"><h3>' + esc(t('acct')) + '</h3>' + (s ?
       '<p>' + esc(t('loggedAs')) + ' <b><bdi>' + esc(s.email || '') + '</bdi></b>' + (cloud.me && cloud.me.name ? ' (' + esc(cloud.me.name) + ')' : '') + '</p>' +
-      '<p class="note" data-cloudst aria-live="polite">' + esc(cloud.err || (cloud.staff ? t('syncOk') + (cloud.at ? ' · ' + new Date(cloud.at).toLocaleTimeString(K.lang === 'he' ? 'he-IL' : K.lang === 'fr' ? 'fr-FR' : 'en-GB', { hour: '2-digit', minute: '2-digit' }) : '') : (cloud.checked ? t('notStaff') : t('syncing')))) + '</p>' +
+      '<p class="note" data-cloudst aria-live="polite">' + esc(cloud.err || (cloud.staff ? t('syncOk') + (cloud.at ? ' · ' + new Date(cloud.at).toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit' }) : '') : (cloud.checked ? t('notStaff') : t('syncing')))) + '</p>' +
       '<div class="pro-send">' + (cloud.staff ? '<button class="btn" type="button" data-syncnow>' + esc(t('syncNow')) + '</button>' : '') + '<button class="btn" type="button" data-logout>' + esc(t('logout')) + '</button></div>'
       : '<p class="note">' + esc(t('acctHelp')) + '</p><form class="pro-login" data-login novalidate><div class="pro-grid2">' +
       '<label class="fld"><span>' + esc(t('email')) + '</span><input type="email" name="email" autocomplete="username" dir="ltr" required></label>' +
       '<label class="fld"><span>' + esc(t('password')) + '</span><input type="password" name="password" autocomplete="current-password" dir="ltr" required></label></div>' +
       '<button class="btn btn-dark" type="submit">' + esc(t('login')) + '</button><p class="note" data-loginmsg aria-live="polite"></p></form>') + '</section>';
-    pane.innerHTML = acct + '<p class="note pro-private">' + esc(cloud.staff ? t('privateNoteCloud') : t('privateNote')) + '</p>' +
+    var agent = cloud.staff ? '<section class="pro-acct"><h3>' + esc(t('agentTitle')) + '</h3><p>' + esc(agentOnline() ? t('agentOnLong') : t('agentOffLong')) +
+      (cloud.agent && cloud.agent.last_seen ? ' (' + esc(t('agentSeen').replace('{d}', fmtDT(cloud.agent.last_seen))) + ')' : '') + '</p><p class="note">' + esc(t('agentHelp')) + '</p></section>' : '';
+    pane.innerHTML = acct + agent + '<p class="note pro-private">' + esc(cloud.staff ? t('privateNoteCloud') : t('privateNote')) + '</p>' +
+      '<h3>' + esc(t('followTitle')) + '</h3><div class="pro-grid2"><label class="fld"><span>' + esc(t('followDays')) + '</span><input type="number" min="0" max="90" data-fdays value="' + esc(cfg.followDays) + '" inputmode="numeric"></label></div>' +
+      '<label class="fld"><span>' + esc(t('followMsg')) + '</span><textarea rows="3" data-fmsg placeholder="' + esc((PT.followDef && PT.followDef[K.lang]) || t('followMsgDef')) + '">' + esc(cfg.followMsg) + '</textarea></label><p class="note">' + esc(t('followHelp')) + '</p>' +
       '<h3>' + esc(t('suppliers')) + '</h3><p class="note">' + esc(cloud.staff ? t('supHelpCloud') : t('supHelp')) + '</p><div data-sups></div>' +
       '<button class="btn" type="button" data-supadd>' + esc(t('supAdd')) + '</button>' +
       '<div class="pro-grid2 pro-cfg2"><label class="fld"><span>' + esc(t('supDefault')) + '</span><select data-def></select></label>' +
@@ -484,8 +1094,10 @@
         toast(ok ? t('loginOk') : t('notStaff'), !ok); renderCfg(); renderTop();
       }, function (err) { b.disabled = false; lm.textContent = t('loginFail') + ' (' + err.message + ')'; lm.className = 'note err'; });
     });
-    if ($('[data-logout]', pane)) on('[data-logout]', 'click', function () { DB.logout(); cloud.staff = false; cloud.me = null; cloud.err = ''; renderCfg(); renderTop(); toast(t('loggedOut')); });
+    if ($('[data-logout]', pane)) on('[data-logout]', 'click', function () { DB.logout(); cloud.staff = false; cloud.me = null; cloud.err = ''; docs = []; renderCfg(); renderTop(); toast(t('loggedOut')); });
     if ($('[data-syncnow]', pane)) on('[data-syncnow]', 'click', function () { connect().then(function () { renderCfg(); }); });
+    on('[data-fdays]', 'change', function (e) { var v = parseInt(e.target.value, 10); cfg.followDays = isNaN(v) ? 3 : Math.max(0, Math.min(90, v)); e.target.value = cfg.followDays; saveCfg(); toast(t('savedOk')); renderTop(); });
+    on('[data-fmsg]', 'change', function (e) { cfg.followMsg = e.target.value.trim(); saveCfg(); toast(t('savedOk')); });
     on('[data-supadd]', 'click', function () {
       var list = sups(), n = list.length + 1, code = 'S' + n; while (supInfo(code)) code = 'S' + (++n);
       var row = { code: code, name: '', wa: '', contact: '', notes: '' };
@@ -500,7 +1112,7 @@
     on('[data-qnote]', 'change', function (e) { cfg.note = e.target.value.trim(); saveCfg(); toast(t('savedOk')); });
     var msg = $('[data-cfgmsg]', pane);
     on('[data-exp]', 'click', function () {
-      Q.download(new Blob([JSON.stringify({ kind: 'kir-pro', v: 1, at: new Date().toISOString(), cfg: cfg, orders: orders }, null, 1)], { type: 'application/json' }), 'kir-pro-' + new Date().toISOString().slice(0, 10) + '.json');
+      Q.download(new Blob([JSON.stringify({ kind: 'kir-pro', v: 2, at: nowIso(), cfg: cfg, orders: orders, clients: clients }, null, 1)], { type: 'application/json' }), 'kir-pro-' + today() + '.json');
       msg.textContent = t('exported'); msg.className = 'note ok';
     });
     on('[data-imp]', 'change', function (e) {
@@ -512,9 +1124,11 @@
           if (!confirm(t('confirmImport').replace('{n}', (j.orders || []).length))) return;
           if (j.cfg) { cfg = Object.assign(cfg, j.cfg); saveCfg(); }
           var have = {}; orders.forEach(function (o) { have[o.id] = 1; });
-          (j.orders || []).forEach(function (o) { if (o && o.id && !have[o.id]) orders.push(o); });
-          orders.sort(function (a, b) { return String(b.updated || b.date).localeCompare(String(a.updated || a.date)); });
-          saveOrders(); renderCfg(); renderTop(); toast(t('imported'));
+          (j.orders || []).forEach(function (o) { if (o && o.id && !have[o.id]) { o.synced = false; orders.push(o); pushOrder(o); } });
+          orders.sort(function (a, b) { return ts(b.updated || b.date) - ts(a.updated || a.date); });
+          var hc = {}; clients.forEach(function (c) { hc[c.id] = 1; });
+          (j.clients || []).forEach(function (c) { if (c && c.id && !hc[c.id]) { c = normClient(c); c.synced = false; clients.push(c); pushClient(c); } });
+          saveOrders(); saveClients(); renderCfg(); renderTop(); toast(t('imported'));
         } catch (err) { msg.textContent = t('importBad'); msg.className = 'note err'; }
       };
       rd.readAsText(file);
@@ -525,7 +1139,7 @@
     });
   }
   function drawSups() {
-    var pane = $('[data-pane="cfg"]'), box = $('[data-sups]', pane), list = sups();
+    var pane = paneEl('cfg'), box = $('[data-sups]', pane), list = sups();
     // one place to write a supplier: the shared database when signed in, else this device
     var commit = function (i, oldCode, done) {
       if (!cloud.staff) { saveCfg(); toast(t('savedOk')); done(true); return; }
@@ -573,11 +1187,11 @@
     drawDef();
   }
   function drawDef() {
-    var sel = $('[data-pane="cfg"] [data-def]'); if (!sel) return;
+    var sel = $('[data-def]', paneEl('cfg')); if (!sel) return;
     sel.innerHTML = sups().map(function (s) { return '<option value="' + esc(s.code) + '"' + (String(cfg.def).toUpperCase() === String(s.code).toUpperCase() ? ' selected' : '') + '>' + esc(s.code + (s.name ? ' · ' + s.name : '')) + '</option>'; }).join('');
   }
 
-  /* ---------- links: #q= (a customer request) and #cfg= (settings from another device) ---------- */
+  /* ---------- links: #q= (a customer request), #o= (a quote), #c= (a customer), #cfg= (settings from another device) ---------- */
   function readHash() {
     var h = location.hash || '';
     if (h.indexOf('#q=') === 0) {
@@ -585,17 +1199,29 @@
       history.replaceState(null, '', location.pathname);
       if (!o) { toast(t('badLink'), true); return; }
       var known = orders.filter(function (x) { return x.id === o.id; })[0];
-      if (known) { draft = JSON.parse(JSON.stringify(known)); save(LS.draft, draft); toast(t('alreadyHist')); return; }
+      if (known) { draft = clone(known); save(LS.draft, draft); toast(t('alreadyHist')); pendingLink = { o: o.id }; return; }
       if (draft.items.length && !draft.saved && !confirm(t('confirmReplace'))) return;
       var d = blank(); d.id = o.id; d.date = o.date; d.lang = o.lang; d.c = Object.assign(d.c, o.c); d.disc = o.disc; d.deliv = o.deliv; d.status = 'check'; d.from = o.c.name || o.id;
       d.items = o.items.map(function (x) { var p = DATA[x.id]; var it = { id: x.id, q: x.q, r: p ? p.r : x.id, s: p ? p.s : '', img: p ? p.img : '', nm: p ? { he: p.he, fr: p.fr, en: p.en } : { he: x.id } }; if (p && x.p != null && +x.p !== +p.p) it.p = x.p; return it; });
-      draft = d; save(LS.draft, draft); toast(t('loadedReq').replace('{name}', d.from));
+      draft = d; save(LS.draft, draft); toast(t('loadedReq').replace('{name}', d.from)); pendingLink = { step: 'items' };
+    } else if (h.indexOf('#o=') === 0 || h.indexOf('#c=') === 0) {
+      pendingLink = h.indexOf('#o=') === 0 ? { o: decodeURIComponent(h.slice(3)) } : { c: decodeURIComponent(h.slice(3)) };
+      history.replaceState(null, '', location.pathname);
     } else if (h.indexOf('#cfg=') === 0) {
       var c = null; try { c = JSON.parse(Q.b64d(h.slice(5))); } catch (e) { }
       history.replaceState(null, '', location.pathname);
       if (!c || !c.sups) { toast(t('badLink'), true); return; }
       if (confirm(t('confirmCfg').replace('{n}', c.sups.length))) { cfg = Object.assign(cfg, c); saveCfg(); toast(t('imported')); }
     }
+  }
+  function followLink(final) {   // final: after the shared data arrived
+    if (!pendingLink) return false;
+    var L = pendingLink;
+    if (L.step) { pendingLink = null; show(L.step); return true; }
+    if (L.o && orderById(L.o)) { pendingLink = null; openOrder(L.o, 'items'); return true; }
+    if (L.c && clientById(L.c)) { pendingLink = null; openClient(L.c); return true; }
+    if (final) { pendingLink = null; toast(t('notFound'), true); }
+    return false;
   }
 
   function boot() {
@@ -607,18 +1233,19 @@
       clearTimeout(timer);
       DATA = D || {}; LIST = Object.keys(DATA).map(function (k) { return DATA[k]; });
       if (!LIST.length) { root.innerHTML = '<p class="lead err">' + esc(t('loadFail')) + '</p><button class="btn" type="button" onclick="location.reload()">' + esc(t('retry')) + '</button>'; return; }
+      clients = clients.map(normClient);
       readHash();
       shell();
       var tab = null; try { tab = sessionStorage.getItem(LS.tab); } catch (e) { }
-      show(TABS.indexOf(tab) >= 0 ? tab : 'items');
-      if (draft.from && cur === 'items') toast(t('loadedReq').replace('{name}', draft.from));
-      // shared history: sign-in kept from last time, then a light refresh every minute while the page is visible
-      connect().then(function (ok) { if (ok) { render(cur); var nr = newRequests(); if (nr) toast(t('newReq').replace('{n}', nr)); } });
-      setInterval(function () { if (cloud.staff && !document.hidden) pull(); }, 60000);
+      if (!followLink(false)) show(TOP.indexOf(tab) >= 0 || STEPS.indexOf(tab) >= 0 ? tab : 'todo', true);
+      if (draft.from && cur === 'edit') toast(t('loadedReq').replace('{name}', draft.from));
+      // shared data: sign-in kept from last time, then a light refresh every minute while the page is visible
+      connect().then(function (ok) { followLink(true); if (ok) { var nr = newRequests(); if (nr) toast(t('newReq').replace('{n}', nr)); } });
+      setInterval(function () { if (cloud.staff && !document.hidden) { DB.rpc('boutique_bootstrap', {}).then(function (b) { if (b && b.staff) cloud.agent = b.agent || null; }, function () { }); pull(); } }, 60000);
       document.addEventListener('visibilitychange', function () { if (!document.hidden && cloud.staff) pull(); });
     });
-    document.addEventListener('kir:live', function () { if (Q && LIST.length) render(cur); });
-    window.addEventListener('hashchange', function () { if (location.hash.length > 3) { readHash(); render(cur); } });
+    document.addEventListener('kir:live', function () { if (Q && LIST.length && !typing()) render(cur); });
+    window.addEventListener('hashchange', function () { if (location.hash.length > 3) { readHash(); if (!followLink(false)) render(cur); } });
   }
   // deferred scripts run before DOMContentLoaded: wait for it, so app.js (catalogue loader) is ready
   if (document.readyState === 'complete') boot(); else document.addEventListener('DOMContentLoaded', boot);
