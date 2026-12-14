@@ -61,6 +61,7 @@
       var it = { id: x.id, q: Math.max(1, +x.q || 1), r: x.r, s: x.s, img: x.img, nm: x.nm || { he: x.n || x.r || x.id } };
       if (x.p !== undefined) it.p = x.p;
       if (x.custom) { it.custom = true; it.u = x.u || ''; it.sup = x.sup || ''; it.img = ''; }
+      if (x.nf) it.nf = x.nf; if (x.chk) it.chk = x.chk;   // reference not found / matched from the description (paper quotes)
       return it;
     });
     o.payments = (o.payments || []).filter(function (p) { return p && +p.amount > 0; });
@@ -214,23 +215,32 @@
   function full(o) {
     var miss = 0;
     var items = o.items.map(function (x) {
-      if (x.custom) return { id: x.id, custom: true, r: x.r || '', s: x.s || '', q: x.q, p: x.p, img: '', sup: x.sup || '', u: x.u || '', nm: x.nm || { he: '' } };
+      if (x.custom) return { id: x.id, custom: true, r: x.r || '', s: x.s || '', q: x.q, p: x.p, img: '', sup: x.sup || '', u: x.u || '', nm: x.nm || { he: '' }, nf: x.nf || '' };
       var p = DATA[x.id];
       if (!p) { miss++; return { id: x.id, r: x.r || x.id, s: x.s || '', q: x.q, p: x.p, p0: x.p0, img: x.img || '', sup: x.sup || cfg.def, nm: x.nm || { he: x.id }, missing: true }; }
-      return { id: p.id, f: p.f, r: p.r, s: p.s, q: x.q, p: x.p === undefined ? p.p : x.p, p0: p.p, img: p.img, sup: supOf(p), nm: { he: p.he, fr: p.fr, en: p.en } };
+      return { id: p.id, f: p.f, r: p.r, s: p.s, q: x.q, p: x.p === undefined ? p.p : x.p, p0: p.p, img: p.img, sup: supOf(p), nm: { he: p.he, fr: p.fr, en: p.en }, chk: x.chk || '' };
     });
     var f = clone(o); f.items = items; f.missing = miss;
     f.days = cfg.days; f.staff = cfg.staff; f.note = cfg.note;
     return f;
   }
+  // the reference in every order of its groups: in a Hebrew line "035 20025" is often written "20025 035"
+  function variants(q) {
+    var g = String(q || '').trim().split(/[\s.\-\/_]+/).filter(Boolean), out = [norm(q)];
+    if (g.length === 2) out.push(norm(g[1] + g[0]));
+    if (g.length === 3) [[0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]].forEach(function (o) { out.push(norm(g[o[0]] + g[o[1]] + g[o[2]])); });
+    return out.filter(function (x, i) { return x && out.indexOf(x) === i; });
+  }
   function search(q) {
     var n = norm(q); if (!n) return [];
-    var out = [];
+    var vs = variants(q), out = [], words = String(q).split(/\s+/).map(norm).filter(function (w) { return w.length > 1; });
     LIST.forEach(function (p) {
       if (p.hide) return;
       var r = norm(p.r), score = -1;
-      if (r === n) score = 100; else if (r.indexOf(n) === 0) score = 80; else if (r.indexOf(n) >= 0) score = 60;
+      vs.forEach(function (v, i) { var b = i ? 5 : 0; if (r === v) score = Math.max(score, 100 - b); else if (r.indexOf(v) === 0) score = Math.max(score, 80 - b); else if (r.indexOf(v) >= 0) score = Math.max(score, 60 - b); });
+      if (score >= 0) { out.push({ p: p, s: score }); return; }
       else if (norm(p.he).indexOf(n) >= 0 || norm(p.fr).indexOf(n) >= 0 || norm(p.en).indexOf(n) >= 0) score = 40;
+      else { var hay = norm([p.he, p.fr, p.en, p.s].join(' ')); if (words.length > 1 && words.every(function (w) { return hay.indexOf(w) >= 0; })) score = 30; }
       if (score >= 0) out.push({ p: p, s: score });
     });
     out.sort(function (a, b) { return b.s - a.s || String(a.p.r).localeCompare(String(b.p.r)); });
@@ -344,7 +354,7 @@
         (d.ai_state === 'error' ? '<button class="btn" type="button" data-reread="' + esc(d.id) + '">' + esc(t('aiRetry')) + '</button>' : '') +
         (o ? '<button class="btn" type="button" data-open="' + esc(o.id) + '">' + esc(t('aiManual')) + '</button>' : '') + '</div></li>';
     }).join(''));
-    h += sec('review', t('tReview'), L.review.map(function (o) { return orderLine(o, '<span class="pro-src">' + esc(t('srcPaper')) + '</span>', '<button class="btn btn-dark" type="button" data-open="' + esc(o.id) + '">' + esc(t('aiCheckBtn')) + '</button>'); }).join(''));
+    h += sec('review', t('tReview'), L.review.map(function (o) { var u = o.items.filter(function (x) { return x.nf || x.chk; }).length; return orderLine(o, '<span class="pro-src">' + esc(t('srcPaper')) + '</span>' + (u ? ' <em class="err">' + esc(t('unresolvedShort').replace('{n}', u)) + '</em>' : ''), '<button class="btn btn-dark" type="button" data-open="' + esc(o.id) + '">' + esc(t('aiCheckBtn')) + '</button>'); }).join(''));
     h += sec('check', t('tCheck'), L.check.map(function (o) { return orderLine(o, '<span class="pro-src' + (seen[o.id] ? '' : ' new') + '">' + esc(seen[o.id] ? t('srcSite') : t('isNew')) + '</span>', '<button class="btn" type="button" data-open="' + esc(o.id) + '">' + esc(t('open')) + '</button>'); }).join(''));
     h += sec('send', t('tSend'), L.send.map(function (o) { return orderLine(o, esc(fmtD(o.updated || o.date)), '<button class="btn" type="button" data-open="' + esc(o.id) + '" data-st="client">' + esc(t('sendOpen')) + '</button>'); }).join(''));
     h += sec('follow', t('tFollow'), L.follow.map(function (o) {
@@ -565,12 +575,14 @@
     var ds = docsOfOrder(draft.id), ai = draft.ai;
     if (!ds.length && !(ai && ai.review)) { box.innerHTML = ''; return; }
     var reading = ds.filter(function (d) { return d.ai_state === 'pending' || d.ai_state === 'running'; }), failed = ds.filter(function (d) { return d.ai_state === 'error'; });
+    var unres = draft.items.filter(function (x) { return x.nf || x.chk; }).length;
     var h = '<div class="pro-paper"><div class="pro-paper-docs"><span class="pro-src">' + esc(t('srcPaper')) + '</span>' + ds.map(function (d) { return '<button type="button" class="btn" data-doc="' + esc(d.id) + '">' + esc(t('docSee')) + (ds.length > 1 ? ' · ' + esc(d.name || '') : '') + '</button>'; }).join('') + '</div>';
     if (reading.length) h += '<p class="note">⏳ ' + esc(t('aiReadingLong')) + (cloud.staff && !agentOnline() ? ' <em class="err">' + esc(t('agentStale')) + '</em>' : '') + '</p>';
     failed.forEach(function (d) { h += '<p class="note err">' + esc(t('aiFail')) + (d.ai_note ? ' : ' + esc(d.ai_note) : '') + ' <button type="button" class="link" data-reread="' + esc(d.id) + '">' + esc(t('aiRetry')) + '</button></p>'; });
     if (ai && ai.review && !reading.length) {
       h += '<div class="pro-review"><p><b>' + esc(t('aiCheck')) + '</b>' + (ai.summary ? ' — ' + esc(ai.summary) : '') + '</p>' +
         (ai.doubts && ai.doubts.length ? '<ul>' + ai.doubts.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : '') +
+        (unres ? '<p class="note err">' + esc(t('unresolved').replace('{n}', unres)) + (step !== 'items' ? ' <button type="button" class="link" data-go="items">' + esc(t('tab_items')) + '</button>' : '') + '</p>' : '') +
         '<div class="pro-send"><button class="btn btn-dark" type="button" data-aiok>' + esc(t('aiOk')) + '</button>' + (ds[0] ? '<button class="btn" type="button" data-reread="' + esc(ds[0].id) + '">' + esc(t('aiReread')) + '</button>' : '') + '</div></div>';
     }
     box.innerHTML = h + '</div>';
@@ -661,7 +673,11 @@
       var info = x.custom
         ? '<input class="pro-li-name" type="text" data-n-i value="' + esc(Q.nameOf(x, K.lang)) + '" placeholder="' + esc(t('freeName')) + '" aria-label="' + esc(t('freeName')) + '"><small>' + esc(t('freeLine')) + (x.r ? ' · <bdi>' + esc(x.r) + '</bdi>' : '') + (x.s ? ' · <bdi>' + esc(x.s) + '</bdi>' : '') + (x.u ? ' · ' + esc(x.u) : '') + '</small>'
         : '<b><bdi>' + esc(x.r) + '</bdi></b> <span>' + esc(Q.nameOf(x, K.lang)) + '</span><small><bdi>' + esc(x.s || '') + '</bdi> · <span class="pro-sup">' + esc(x.sup) + '</span> · <bdi>' + esc(Q.ourCode(x)) + '</bdi>' + (x.missing ? ' · <em class="oos">' + esc(t('missing')) + '</em>' : '') + '</small>';
-      return '<li class="pro-line' + (x.missing ? ' missing' : '') + (x.custom ? ' free' : '') + '" data-i="' + i + '">' +
+      var flag = x.custom
+        ? (x.nf ? '<span class="pro-flag">' + esc(t('refNotFound')).replace('{r}', '<bdi dir="ltr">' + esc(x.nf) + '</bdi>') + '</span>' : '') + '<span class="pro-flagact"><button type="button" class="link" data-relink>' + esc(t('relink')) + '</button>' + (x.nf ? '<button type="button" class="link" data-nfok>' + esc(t('nfOk')) + '</button>' : '') + '</span>'
+        : (x.chk ? '<span class="pro-flag warn">' + esc(t('chkDesc')).replace('{r}', '<bdi>' + esc(x.chk) + '</bdi>') + '</span><span class="pro-flagact"><button type="button" class="link" data-chkok>' + esc(t('chkOk')) + '</button><button type="button" class="link" data-relink>' + esc(t('relinkOther')) + '</button></span>' : '');
+      info += flag + '<div class="pro-rlbox" data-rlbox hidden><input type="search" data-rlq dir="auto" autocomplete="off" spellcheck="false" placeholder="' + esc(t('relinkPh')) + '" aria-label="' + esc(t('relink')) + '"><ul class="pro-sugg" data-rls role="listbox"></ul></div>';
+      return '<li class="pro-line' + (x.missing ? ' missing' : '') + (x.custom ? ' free' : '') + (x.nf ? ' nf' : '') + (x.chk ? ' chk' : '') + '" data-i="' + i + '">' +
         (x.img ? '<img src="' + K.base + '/assets/img/thumb/' + esc(x.img) + '.jpg" alt="" width="56" height="70" loading="lazy">' : '<span class="pro-noimg"></span>') +
         '<div class="pro-li-info">' + info + '</div>' +
         '<div class="pro-li-q"><button type="button" data-dq="-1" aria-label="−">−</button><input type="number" min="1" max="99999" inputmode="numeric" value="' + x.q + '" data-q-i aria-label="' + esc(t('qty')) + '"><button type="button" data-dq="1" aria-label="+">+</button></div>' +
@@ -687,6 +703,24 @@
       pi.addEventListener('change', function () { var v = pi.value.trim(); it.p = v === '' ? null : Math.max(0, Math.round(parseFloat(v) * 100) / 100); upd(); });
       if (ni) ni.addEventListener('change', function () { var v = ni.value.trim(); it.nm = { he: v, fr: v, en: v }; touch(); drawHead(); });
       var rp = $('[data-reset-p]', li); if (rp) rp.addEventListener('click', function () { delete it.p; upd(); });
+      // paper quotes: link a line to the right catalogue product (keeps quantity and the price written on the quote)
+      var bx = $('[data-rlbox]', li), rq = $('[data-rlq]', li), rs = $('[data-rls]', li);
+      var drawRl = function () {
+        var r = search(rq.value);
+        rs.innerHTML = rq.value.trim() ? (r.length ? r.map(function (p) { return '<li role="option" data-rlpick="' + esc(p.id) + '"><img src="' + K.base + '/assets/img/thumb/' + esc(p.img) + '.jpg" alt="" width="40" height="50" loading="lazy"><span><b><bdi>' + esc(p.r) + '</bdi></b> ' + esc(pname(p)) + '<small><bdi>' + esc(p.s || '') + '</bdi> · ' + (p.p != null ? money(p.p) : esc(t('onRequest'))) + '</small></span></li>'; }).join('') : '<li class="pro-none">' + esc(t('relinkNone')) + '</li>') : '';
+      };
+      $$('[data-relink]', li).forEach(function (b) { b.addEventListener('click', function () { bx.hidden = !bx.hidden; if (!bx.hidden) { rq.value = it.nf || (it.custom ? Q.nameOf(it, K.lang) : it.chk || ''); drawRl(); rq.focus(); rq.select(); } }); });
+      rq.addEventListener('input', drawRl);
+      rq.addEventListener('keydown', function (e) { if (e.key === 'Escape') bx.hidden = true; else if (e.key === 'Enter') { e.preventDefault(); var f1 = $('[data-rlpick]', rs); if (f1) f1.click(); } });
+      rs.addEventListener('click', function (e) {
+        var o = e.target.closest('[data-rlpick]'); if (!o) return;
+        var p = DATA[o.getAttribute('data-rlpick')]; if (!p) return;
+        var n = { id: p.id, q: it.q, r: p.r, s: p.s, img: p.img, nm: { he: p.he, fr: p.fr, en: p.en } };
+        if (it.p != null && it.p !== '') n.p = it.p;
+        draft.items[i] = n; touch(); drawLines(); renderTop(); drawHead(); drawPaper(); toast(t('relinked') + ' — ' + p.r);
+      });
+      var ck = $('[data-chkok]', li); if (ck) ck.addEventListener('click', function () { delete it.chk; touch(); drawLines(); drawPaper(); toast(t('savedOk')); });
+      var nk = $('[data-nfok]', li); if (nk) nk.addEventListener('click', function () { delete it.nf; touch(); drawLines(); drawPaper(); toast(t('savedOk')); });
       $('[data-rm]', li).addEventListener('click', function () { draft.items.splice(i, 1); upd(); toast(t('removed')); });
     });
     $$('[data-free]', box).forEach(function (b) { b.onclick = addFree; });

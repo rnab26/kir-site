@@ -179,7 +179,12 @@ Le paiement se lit sur les paiements notés (non payé / acompte / payé), jamai
 Le fichier va dans `boutique.docs` (en base, pas de stockage public) ; `scripts/crm/agent.mjs`, lancé chaque minute par le
 poste de commande du PC, le fait lire par Claude Code (l'abonnement du PC, aucune clé d'API) : client retrouvé par
 téléphone ou créé, références du catalogue reconnues (photo et nom du produit), autres lignes en lignes libres, acomptes
-notés, doutes listés ; le devis reste « à vérifier » jusqu'au bouton « C'est bon ». PC éteint : le document attend, on peut
+notés, doutes listés ; le devis reste « à vérifier » jusqu'au bouton « C'est bon ». Devis mélangeant hébreu et français : la référence
+est cherchée telle qu'écrite puis dans l'autre ordre de ses groupes (« 20025 035 » = « 035 20025 », fréquent dans une ligne
+en hébreu) ; un produit reconnu seulement d'après sa description est marqué en orange « à vérifier » ; une référence
+introuvable reste une ligne libre marquée en rouge, avec « Choisir le produit du catalogue » (recherche par référence dans
+n'importe quel ordre, ou par mots du nom en hébreu ou en français ; quantité et prix écrits gardés) ou « Garder en ligne libre ».
+Rien ne bloque : le devis s'enregistre et s'envoie avec des lignes encore marquées. PC éteint : le document attend, on peut
 remplir le devis à la main. À la main sur le PC : `node scripts/crm/agent.mjs add <fichier> --note "…" --now` ;
 `node scripts/crm/agent.mjs ping` vérifie la base et la clé. La clé du lecteur est dans `~/.secrets/hipui-agent-token`
 (seul son sha-256 est en base, table `boutique.agents`) ; schéma et fonctions : `scripts/crm/schema.sql`.
