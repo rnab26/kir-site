@@ -36,7 +36,7 @@ ex. `"cat": "stone", "match": "אבן גמיש"`) ; le produit garde son univers
 | Panier `/cart/` | Quantités, total TTC, articles sur commande signalés |
 | Demande de devis `/checkout/` | Coordonnées, livraison ou retrait au showroom, envoi de la demande sur WhatsApp (texte + lien vers le devis avec photos) ; aucune réservation, aucun paiement |
 | Devis `/order/` + Mes devis `/orders/` | Devis HI-AAMMJJ-XXXX avec photos : image à envoyer sur WhatsApp, impression / PDF, renvoi ; le lien `/order/#q=...` rouvre le devis complet chez vous (historique gardé dans le navigateur du client) |
-| Espace boutique `/pro/` (interne, non indexé, sans lien) | Saisie rapide par référence + quantité (ou liste collée), remise, livraison, devis client (image / PDF / WhatsApp au client), un bon de commande par fournisseur sans nos prix, historique avec statuts, réglages fournisseurs, sauvegarde et lien de réglages pour un autre appareil |
+| Espace boutique `/pro/` (interne, non indexé, sans lien) | Suivi clients : écran « À faire » (devis à envoyer, à relancer, à commander, paiements à recevoir, tâches, photos en lecture), fiches clients (devis, paiements, tâches datées, notes, documents), devis par référence ou lignes libres, envoi WhatsApp, relances, paiements (acompte / solde), un bon de commande par fournisseur sans nos prix ; photo / PDF / capture d'un devis papier lue par Claude sur le PC (client + devis créés, « à vérifier ») |
 | Contact | WhatsApp, téléphone, adresse, horaires, Google Maps intégré, boutons Maps / Waze |
 | Pages légales | Conditions générales, confidentialité, livraison/retours (loi israélienne 14 jours), déclaration d'accessibilité (IS 5568) |
 | Studio mur `/experience/` | Page immersive : le produit choisi posé pièce par pièce sur les murs de vraies photos de pièces (12 pièces, ou la photo du visiteur), avec compteur pièces / m² / prix. Tous les produits qui ont une face à l'échelle (`data/face-dims.json`) sont proposés. Liens « Voir sur le mur » sur les fiches et aperçu avant/après à l'accueil |
@@ -168,7 +168,22 @@ dans le navigateur de l'appareil (sauvegarde en fichier, ou « lien de réglages
 = code fournisseur + référence du fournisseur sans espaces (ex. `S1-08220325`), il ne remplace pas la référence du fournisseur.
 Réglages du devis dans `data/site.json` : `vatRate` (TVA, %), `quoteValidityDays`, `businessId` (n° d'entreprise imprimé
 sur le devis s'il est rempli), `defaultSupplier`.
-**Historique partagé (Supabase)** : projet `jarvis-assistant`, schéma `boutique` (tables `staff`, `suppliers`, `orders`),
+**Suivi clients (depuis le 14/12/2026)** : `/pro/` s'ouvre sur « À faire » ; onglets Clients, Devis, Devis en cours (étapes
+Produits · Client · Fournisseurs · Paiements) et Réglages. Le client est la source de ses coordonnées : un devis enregistré crée
+ou retrouve son client (par téléphone), et le devis en garde une copie pour le document. Statuts : brouillon, à envoyer, envoyé
+(posé tout seul à l'envoi WhatsApp), demande du site, accepté (posé tout seul au premier paiement), commandé, livré, perdu.
+Le paiement se lit sur les paiements notés (non payé / acompte / payé), jamais sur le statut. Réglages : délai de relance
+(jours) et message de relance (`{name}`, `{id}`, `{date}`, `{link}` ; vide = texte par défaut de `followDef` dans
+`data/content-pro.json`, dans la langue du devis). Liens directs : `/pro/#o=<devis>` et `/pro/#c=<client>`.
+**Devis papier lus par Claude** : bouton « Photo d'un devis » (photo, PDF ou capture ; les photos sont réduites à 2000 px).
+Le fichier va dans `boutique.docs` (en base, pas de stockage public) ; `scripts/crm/agent.mjs`, lancé chaque minute par le
+poste de commande du PC, le fait lire par Claude Code (l'abonnement du PC, aucune clé d'API) : client retrouvé par
+téléphone ou créé, références du catalogue reconnues (photo et nom du produit), autres lignes en lignes libres, acomptes
+notés, doutes listés ; le devis reste « à vérifier » jusqu'au bouton « C'est bon ». PC éteint : le document attend, on peut
+remplir le devis à la main. À la main sur le PC : `node scripts/crm/agent.mjs add <fichier> --note "…" --now` ;
+`node scripts/crm/agent.mjs ping` vérifie la base et la clé. La clé du lecteur est dans `~/.secrets/hipui-agent-token`
+(seul son sha-256 est en base, table `boutique.agents`) ; schéma et fonctions : `scripts/crm/schema.sql`.
+**Historique partagé (Supabase)** : projet `jarvis-assistant`, schéma `boutique` (tables `staff`, `suppliers`, `orders`, `clients`, `docs`, `agents`),
 lu et écrit uniquement par les fonctions `public.boutique_*` (RLS activée, aucune politique, aucun accès direct aux
 tables). `/pro/` > Réglages > Compte : connexion avec l'e-mail et le mot de passe du cockpit ; seuls les comptes listés
 dans `boutique.staff` y ont accès (ajouter un vendeur = une ligne dans `boutique.staff`). Les demandes de devis du site
