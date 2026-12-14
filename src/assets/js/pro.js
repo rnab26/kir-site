@@ -704,7 +704,7 @@
     return h + '<button type="button" class="link" data-costtog>' + esc(cfg.hideCost ? t('costShow') : t('costHide')) + '</button></div>';
   }
   function phHtml(x) {
-    var file = '<input type="file" accept="image/*" data-phfile hidden>';
+    var file = '<input type="file" accept="image/*" capture="environment" data-phcam hidden><input type="file" accept="image/*" data-phfile hidden>';
     if (!x.img) return '<button type="button" class="pro-ph pro-ph-add" data-ph aria-label="' + esc(t('photoAdd')) + '"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><small>' + esc(t('photoAdd')) + '</small></button>' + file;
     return '<button type="button" class="pro-ph" data-ph aria-label="' + esc(t('photoMenu')) + '"><img src="' + esc(x.img) + '" alt="" width="56" height="70" loading="lazy"></button>' + file;
   }
@@ -727,12 +727,34 @@
     var path = 'q/' + today() + '/' + (draft.id || 'x').replace(/[^\w-]/g, '') + '-' + rnd(10).toLowerCase() + '.jpg';
     return shrink(file, 1400).then(function (b) { return DB.upload('boutique-photos', path, b); }).then(function () { return Q.photoBase() + path; });
   }
+  function attachPhoto(it, file, li) {
+    if (li) li.classList.add('busy'); toast(t('photoUp'));
+    return uploadPhoto(file).then(function (url) { it.img = url; touch(); drawLines(); drawHead(); toast(t('photoOk')); return true; },
+      function (e) { if (li) li.classList.remove('busy'); toast(t('photoFail') + (e && e.message ? ' (' + e.message + ')' : ''), true); return false; });
+  }
+  // in the shop: photograph a product that is not in the catalogue -> a free line with its photo, then type its name and price
+  function freeActs() {
+    return '<p class="pro-freeacts"><button class="link" type="button" data-free>' + esc(t('freeAdd')) + '</button>' +
+      '<button class="link" type="button" data-phnew>' + esc(t('photoProduct')) + '</button><input type="file" accept="image/*" capture="environment" data-phnewin hidden></p>';
+  }
+  function bindFreeActs(box) {
+    $$('[data-free]', box).forEach(function (b) { b.onclick = addFree; });
+    var b = $('[data-phnew]', box), inp = $('[data-phnewin]', box); if (!b) return;
+    b.onclick = function () { if (!cloud.staff) { toast(t('photoNeedAcc'), true); return; } inp.click(); };
+    inp.onchange = function () {
+      var file = inp.files && inp.files[0]; inp.value = ''; if (!file) return;
+      var it = { id: 'x-' + rnd(6).toLowerCase(), custom: true, q: 1, r: '', s: '', nm: { he: '', fr: '', en: '' }, p: null };
+      draft.items.push(it); touch(); drawLines(); renderTop(); drawHead();
+      var lis = $$('.pro-line', $('[data-pane="items"]')), li = lis[lis.length - 1];
+      attachPhoto(it, file, li).then(function () { var ns = $$('[data-n-i]', $('[data-pane="items"]')); if (ns.length) ns[ns.length - 1].focus(); });
+    };
+  }
   function drawLines() {
     var pane = $('[data-pane="items"]'), box = $('[data-lines]', pane), sum = $('[data-sum]', pane);
     var f = full(draft);
     if (!f.items.length) {
-      box.innerHTML = '<div class="pro-empty"><p class="lead">' + esc(t('emptyItems')) + '</p><div class="pro-send"><button class="btn" type="button" data-free>' + esc(t('freeAdd')) + '</button><a class="btn" href="' + K.base + '/' + (K.prefix || '') + 'catalog/">' + esc(t('openCatalog')) + '</a></div></div>';
-      $('[data-free]', box).onclick = addFree;
+      box.innerHTML = '<div class="pro-empty"><p class="lead">' + esc(t('emptyItems')) + '</p><div class="pro-send"><button class="btn" type="button" data-free>' + esc(t('freeAdd')) + '</button><button class="btn" type="button" data-phnew>' + esc(t('photoProduct')) + '</button><input type="file" accept="image/*" capture="environment" data-phnewin hidden><a class="btn" href="' + K.base + '/' + (K.prefix || '') + 'catalog/">' + esc(t('openCatalog')) + '</a></div></div>';
+      bindFreeActs(box);
       sum.innerHTML = ''; return;
     }
     box.innerHTML = '<ul class="pro-lines">' + f.items.map(function (x, i) {
@@ -745,7 +767,9 @@
       var flag = x.custom
         ? (x.nf ? '<span class="pro-flag">' + esc(t('refNotFound')).replace('{r}', '<bdi dir="ltr">' + esc(x.nf) + '</bdi>') + '</span>' : '') + '<span class="pro-flagact"><button type="button" class="link" data-relink>' + esc(t('relink')) + '</button>' + (x.nf ? '<button type="button" class="link" data-nfok>' + esc(t('nfOk')) + '</button>' : '') + '</span>'
         : (x.chk ? '<span class="pro-flag warn">' + esc(t('chkDesc')).replace('{r}', '<bdi>' + esc(x.chk) + '</bdi>') + '</span><span class="pro-flagact"><button type="button" class="link" data-chkok>' + esc(t('chkOk')) + '</button><button type="button" class="link" data-relink>' + esc(t('relinkOther')) + '</button></span>' : '');
-      if (x.custom && x.img) info += '<div class="pro-phmenu" data-phmenu hidden><button type="button" class="link" data-phview>' + esc(t('photoView')) + '</button><button type="button" class="link" data-phrep>' + esc(t('photoReplace')) + '</button><button type="button" class="link danger" data-phrm>' + esc(t('photoRemove')) + '</button></div>';
+      if (x.custom) info += '<div class="pro-phmenu" data-phmenu hidden>' + (x.img ? '<button type="button" class="link" data-phview>' + esc(t('photoView')) + '</button>' : '') +
+        '<button type="button" class="link" data-phcamb>' + esc(t(x.img ? 'photoNew' : 'photoCam')) + '</button><button type="button" class="link" data-phgal>' + esc(t('photoGallery')) + '</button>' +
+        (x.img ? '<button type="button" class="link danger" data-phrm>' + esc(t('photoRemove')) + '</button>' : '') + '</div>';
       info += flag + '<div class="pro-rlbox" data-rlbox hidden><input type="search" data-rlq dir="auto" autocomplete="off" spellcheck="false" placeholder="' + esc(t('relinkPh')) + '" aria-label="' + esc(t('relink')) + '"><ul class="pro-sugg" data-rls role="listbox"></ul></div>';
       return '<li class="pro-line' + (x.missing ? ' missing' : '') + (x.custom ? ' free' : '') + (x.nf ? ' nf' : '') + (x.chk ? ' chk' : '') + '" data-i="' + i + '">' +
         (x.custom ? phHtml(x) : x.img ? '<img src="' + K.base + '/assets/img/thumb/' + esc(x.img) + '.jpg" alt="" width="56" height="70" loading="lazy">' : '<span class="pro-noimg"></span>') +
@@ -755,7 +779,7 @@
         (!x.custom && x.p0 != null && +x.p !== +x.p0 ? '<button type="button" class="link" data-reset-p>' + esc(t('catalogPrice')) + ' ' + money(x.p0) + '</button>' : '') + costHtml(x, f.noVat) + '</div>' +
         '<strong class="pro-li-t">' + (price !== '' ? money(x.p * x.q) : '—') + '</strong>' +
         '<button class="qremove" type="button" data-rm aria-label="' + esc(t('remove')) + '">✕</button></li>';
-    }).join('') + '</ul><p><button class="link" type="button" data-free>' + esc(t('freeAdd')) + '</button></p>';
+    }).join('') + '</ul>' + freeActs();
     var T = Q.totals(f);
     sum.innerHTML = '<div class="pro-sum"><div class="pro-adj">' +
       '<label class="fld"><span>' + esc(t('discount')) + '</span><span class="pro-inline"><input type="number" min="0" step="0.01" inputmode="decimal" value="' + (+draft.disc.v || '') + '" data-disc><select data-discpct><option value="0"' + (draft.disc.pct ? '' : ' selected') + '>₪</option><option value="1"' + (draft.disc.pct ? ' selected' : '') + '>%</option></select></span></label>' +
@@ -776,21 +800,15 @@
       var ri = $('[data-r-i]', li); if (ri) ri.addEventListener('change', function () { it.r = ri.value.trim().slice(0, 80); touch(); drawHead(); });
       var ci = $('[data-c-i]', li); if (ci) ci.addEventListener('change', function () { var v = ci.value.trim(); if (v === '' || isNaN(parseFloat(v))) delete it.cst; else it.cst = Math.max(0, Math.round(parseFloat(v) * 100) / 100); upd(); });
       var rc = $('[data-reset-c]', li); if (rc) rc.addEventListener('click', function () { delete it.cst; upd(); });
-      var phb = $('[data-ph]', li), phf = $('[data-phfile]', li);
+      var phb = $('[data-ph]', li);
       if (phb) {
-        phb.addEventListener('click', function () {
-          if (!it.img) { if (!cloud.staff) { toast(t('photoNeedAcc'), true); return; } phf.click(); return; }
-          var mb = $('[data-phmenu]', li); mb.hidden = !mb.hidden;
-        });
-        phf.addEventListener('change', function () {
-          var file = phf.files && phf.files[0]; phf.value = ''; if (!file) return;
-          li.classList.add('busy'); phb.setAttribute('aria-busy', 'true'); toast(t('photoUp'));
-          uploadPhoto(file).then(function (url) { it.img = url; touch(); drawLines(); drawHead(); toast(t('photoOk')); },
-            function (e) { li.classList.remove('busy'); phb.removeAttribute('aria-busy'); toast(t('photoFail') + (e && e.message ? ' (' + e.message + ')' : ''), true); });
-        });
-        var pv = $('[data-phview]', li), pr = $('[data-phrep]', li), pm = $('[data-phrm]', li);
+        var phc = $('[data-phcam]', li), phf = $('[data-phfile]', li), mb = $('[data-phmenu]', li);
+        phb.addEventListener('click', function () { if (!cloud.staff) { toast(t('photoNeedAcc'), true); return; } mb.hidden = !mb.hidden; });
+        [phc, phf].forEach(function (inp) { inp.addEventListener('change', function () { var file = inp.files && inp.files[0]; inp.value = ''; if (file) attachPhoto(it, file, li); }); });
+        $('[data-phcamb]', li).addEventListener('click', function () { phc.click(); });
+        $('[data-phgal]', li).addEventListener('click', function () { phf.click(); });
+        var pv = $('[data-phview]', li), pm = $('[data-phrm]', li);
         if (pv) pv.addEventListener('click', function () { window.open(it.img, '_blank', 'noopener'); });
-        if (pr) pr.addEventListener('click', function () { if (!cloud.staff) { toast(t('photoNeedAcc'), true); return; } phf.click(); });
         if (pm) pm.addEventListener('click', function () { if (!confirm(t('photoConfirmRm'))) return; it.img = ''; touch(); drawLines(); drawHead(); toast(t('photoRemoved')); });
       }
       var rp = $('[data-reset-p]', li); if (rp) rp.addEventListener('click', function () { delete it.p; upd(); });
@@ -814,7 +832,7 @@
       var nk = $('[data-nfok]', li); if (nk) nk.addEventListener('click', function () { delete it.nf; touch(); drawLines(); drawPaper(); toast(t('savedOk')); });
       $('[data-rm]', li).addEventListener('click', function () { draft.items.splice(i, 1); upd(); toast(t('removed')); });
     });
-    $$('[data-free]', box).forEach(function (b) { b.onclick = addFree; });
+    bindFreeActs(box);
     $('[data-disc]', sum).addEventListener('change', function (e) { draft.disc.v = Math.max(0, parseFloat(e.target.value) || 0); touch(); drawLines(); renderTop(); drawHead(); });
     $('[data-discpct]', sum).addEventListener('change', function (e) { draft.disc.pct = e.target.value === '1'; touch(); drawLines(); renderTop(); drawHead(); });
     $('[data-deliv]', sum).addEventListener('change', function (e) { draft.deliv = Math.max(0, parseFloat(e.target.value) || 0); touch(); drawLines(); renderTop(); drawHead(); });
@@ -1138,7 +1156,8 @@
     var files = [], sorted = clients.slice().sort(function (a, b) { return String(a.name).localeCompare(String(b.name)); });
     var m = modal('<header class="pro-modal-head"><h3>' + esc(t('capTitle')) + '</h3><button type="button" class="qremove" data-mclose aria-label="' + esc(t('close')) + '">✕</button></header>' +
       '<p class="note">' + esc(t('capHelp')) + '</p>' +
-      '<label class="btn btn-dark pro-file pro-capfile">' + esc(t('capPick')) + '<input type="file" accept="image/*,application/pdf" multiple hidden data-capin></label>' +
+      '<div class="pro-capbtns"><label class="btn btn-dark pro-file pro-capfile">' + esc(t('capCam')) + '<input type="file" accept="image/*" capture="environment" hidden data-capcam></label>' +
+      '<label class="btn pro-file pro-capfile">' + esc(t('capPick')) + '<input type="file" accept="image/*,application/pdf" multiple hidden data-capin></label></div>' +
       '<ul class="pro-capfiles" data-capfiles></ul>' +
       '<fieldset class="pro-radios"><legend>' + esc(t('capWhat')) + '</legend>' +
       '<label class="opt"><input type="radio" name="capmode" value="read" checked> ' + esc(t('capRead')) + '</label>' +
@@ -1157,7 +1176,7 @@
       go.disabled = !files.length;
       if (files.length > 1) { msg.textContent = t('capMany').replace('{n}', files.length); msg.className = 'note'; }
     };
-    inp.addEventListener('change', function () { Array.prototype.forEach.call(inp.files || [], function (f) { files.push(f); }); inp.value = ''; draw(); });
+    [inp, $('[data-capcam]', el)].forEach(function (x) { x.addEventListener('change', function () { Array.prototype.forEach.call(x.files || [], function (f) { files.push(f); }); x.value = ''; draw(); }); });
     go.addEventListener('click', function () {
       var mode = el.querySelector('input[name="capmode"]:checked').value, cl = sel.value, note = $('[data-capnote]', el).value.trim();
       go.disabled = true; var made = [], i = 0;
