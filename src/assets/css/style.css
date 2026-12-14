@@ -1253,3 +1253,14 @@ body.pro-modal-open { overflow: hidden; }
 .soon-img { margin: 0; border-radius: var(--r-lg); overflow: hidden; aspect-ratio: 4 / 5; }
 .soon-img img { width: 100%; height: 100%; object-fit: cover; }
 @media (max-width: 760px) { .soon-grid { grid-template-columns: 1fr; } .soon-img { aspect-ratio: 4 / 3; order: -1; } }
+/* paper quotes: reference not found / matched from the description, and the product picker of a line */
+.pro-line.nf { box-shadow: inset 3px 0 0 #b42318; padding-inline-start: 8px; }
+.pro-line.chk { box-shadow: inset 3px 0 0 #c98a1b; padding-inline-start: 8px; }
+.pro-flag { display: block; margin-top: 4px; font: 600 .8rem/1.35 var(--sans); color: #b42318; overflow-wrap: anywhere; }
+.pro-flag.warn { color: #8a5a12; }
+.pro-flagact { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 2px; }
+.pro-flagact .link { font-size: .84rem; min-height: 36px; }
+.pro-rlbox { display: grid; gap: 6px; margin-top: 6px; }
+.pro-rlbox[hidden] { display: none; }
+.pro-rlbox input { min-height: 44px; padding: 6px 10px; border: 1px solid var(--line-2); border-radius: 10px; font: inherit; background: #fff; width: 100%; box-sizing: border-box; }
+.pro-rlbox .pro-sugg { margin: 0; max-height: 46vh; }

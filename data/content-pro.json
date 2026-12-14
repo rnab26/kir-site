@@ -99,6 +99,7 @@
       "agentOnLong": "Claude פעיל במחשב: הצילומים נקראים תוך דקה.", "agentOffLong": "Claude לא עונה במחשב: הצילומים ממתינים עד שיידלק.", "agentSeen": "נראה ב-{d}",
       "agentHelp": "עמדת הבקרה במחשב מפעילה את הקריאה בכל דקה (scripts/crm/agent.mjs). אין מה להגדיר כאן.", "followTitle": "תזכורות ללקוחות", "followDays": "לחזור ללקוח על הצעה שנשלחה אחרי (ימים)",
       "followMsg": "הודעת תזכורת (ריק = הודעת ברירת המחדל בשפת ההצעה)", "followHelp": "מוחלפים: {name} לקוח, {id} מספר, {date} תאריך ההצעה, {link} ההצעה עם התמונות.", "kSend": "לשליחה ולבדיקה", "kFollow": "לחזור ללקוח", "kDue": "יתרות לגבייה", "kTasks": "משימות",
+      "refNotFound": "המק״ט «{r}» לא נמצא בקטלוג", "relink": "בחירת מוצר מהקטלוג", "relinkOther": "מוצר אחר", "relinkPh": "מק״ט או שם (עברית או צרפתית)", "chkDesc": "שויך לפי התיאור («{r}»): כדאי לבדוק", "chkOk": "זה המוצר", "nfOk": "להשאיר כשורה חופשית", "relinked": "המוצר שויך", "relinkNone": "לא נמצא מוצר", "unresolved": "{n} שורות לבדיקה: מסומנות באדום במוצרים.", "unresolvedShort": "{n} מק״טים לבדיקה",
       "followDef": {"he":"שלום {name}, רציתי לבדוק לגבי הצעת המחיר {id} מתאריך {date}. יש שאלות? ההצעה עם התמונות: {link}","fr":"Bonjour {name}, je reviens vers vous au sujet du devis {id} du {date}. Avez-vous des questions ? Le devis avec les photos : {link}","en":"Hello {name}, I am following up on quote {id} of {date}. Any questions? The quote with pictures: {link}"}
     }
   },
@@ -201,6 +202,7 @@
       "agentOnLong": "Claude est actif sur le PC : les photos sont lues dans la minute.", "agentOffLong": "Claude ne répond pas sur le PC : les photos attendent qu'il soit allumé.", "agentSeen": "vu le {d}",
       "agentHelp": "Le poste de commande du PC lance la lecture chaque minute (scripts/crm/agent.mjs). Rien à régler ici.", "followTitle": "Relances", "followDays": "Relancer un devis envoyé après (jours)",
       "followMsg": "Message de relance (vide = message par défaut dans la langue du devis)", "followHelp": "Repères remplacés : {name} client, {id} numéro, {date} date du devis, {link} devis avec les photos.", "kSend": "À envoyer ou vérifier", "kFollow": "À relancer", "kDue": "Reste à encaisser", "kTasks": "Tâches",
+      "refNotFound": "Référence « {r} » introuvable au catalogue", "relink": "Choisir le produit du catalogue", "relinkOther": "Autre produit", "relinkPh": "Référence ou nom (hébreu ou français)", "chkDesc": "Associé d'après la description (« {r} ») : vérifiez", "chkOk": "C'est le bon", "nfOk": "Garder en ligne libre", "relinked": "Produit associé", "relinkNone": "Aucun produit trouvé", "unresolved": "{n} ligne(s) à vérifier : en rouge dans Produits.", "unresolvedShort": "{n} réf. à vérifier",
       "followDef": {"he":"שלום {name}, רציתי לבדוק לגבי הצעת המחיר {id} מתאריך {date}. יש שאלות? ההצעה עם התמונות: {link}","fr":"Bonjour {name}, je reviens vers vous au sujet du devis {id} du {date}. Avez-vous des questions ? Le devis avec les photos : {link}","en":"Hello {name}, I am following up on quote {id} of {date}. Any questions? The quote with pictures: {link}"}
     }
   },
@@ -303,6 +305,7 @@
       "agentOnLong": "Claude is on, on the PC: photos are read within a minute.", "agentOffLong": "Claude does not answer on the PC: photos wait until it is on.", "agentSeen": "seen {d}",
       "agentHelp": "The PC's command post starts the reading every minute (scripts/crm/agent.mjs). Nothing to set here.", "followTitle": "Follow-ups", "followDays": "Follow up a sent quote after (days)",
       "followMsg": "Follow-up message (empty = default message in the quote's language)", "followHelp": "Replaced: {name} customer, {id} number, {date} quote date, {link} quote with pictures.", "kSend": "To send or check", "kFollow": "To follow up", "kDue": "Left to collect", "kTasks": "Tasks",
+      "refNotFound": "Reference “{r}” not in the catalogue", "relink": "Choose the catalogue product", "relinkOther": "Other product", "relinkPh": "Reference or name (Hebrew or French)", "chkDesc": "Matched from the description (“{r}”): check", "chkOk": "Right product", "nfOk": "Keep as a free line", "relinked": "Product linked", "relinkNone": "No product found", "unresolved": "{n} line(s) to check: in red in Products.", "unresolvedShort": "{n} ref. to check",
       "followDef": {"he":"שלום {name}, רציתי לבדוק לגבי הצעת המחיר {id} מתאריך {date}. יש שאלות? ההצעה עם התמונות: {link}","fr":"Bonjour {name}, je reviens vers vous au sujet du devis {id} du {date}. Avez-vous des questions ? Le devis avec les photos : {link}","en":"Hello {name}, I am following up on quote {id} of {date}. Any questions? The quote with pictures: {link}"}
     }
   }
