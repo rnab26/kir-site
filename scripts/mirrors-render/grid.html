@@ -1,0 +1,11 @@
+<!doctype html><meta charset="utf-8"><canvas id="c"></canvas><script type="module">
+// crop of the photo with a labelled grid (photo pixels) to read an outline by eye
+const Q = new URLSearchParams(location.search), [x0, y0, x1, y1] = (Q.get('r') || '120,860,660,1500').split(',').map(Number), k = +(Q.get('k') || 2), st = +(Q.get('s') || 20);
+const ph = await new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.src = '/src/' + (Q.get('img') || 'IMG_7617') + '.jpg'; });
+const c = document.getElementById('c'); c.width = (x1 - x0) * k; c.height = (y1 - y0) * k; const x = c.getContext('2d');
+x.drawImage(ph, x0, y0, x1 - x0, y1 - y0, 0, 0, c.width, c.height);
+x.font = '600 16px sans-serif';
+for (let gx = Math.ceil(x0 / st) * st; gx < x1; gx += st) { const big = gx % 100 === 0; x.strokeStyle = big ? 'rgba(0,255,255,.9)' : 'rgba(0,255,255,.35)'; x.lineWidth = big ? 2 : 1; x.beginPath(); x.moveTo((gx - x0) * k, 0); x.lineTo((gx - x0) * k, c.height); x.stroke(); if (big) { x.fillStyle = '#0ff'; x.fillText(gx, (gx - x0) * k + 3, 16); } }
+for (let gy = Math.ceil(y0 / st) * st; gy < y1; gy += st) { const big = gy % 100 === 0; x.strokeStyle = big ? 'rgba(255,0,255,.9)' : 'rgba(255,0,255,.35)'; x.lineWidth = big ? 2 : 1; x.beginPath(); x.moveTo(0, (gy - y0) * k); x.lineTo(c.width, (gy - y0) * k); x.stroke(); if (big) { x.fillStyle = '#f0f'; x.fillText(gy, 3, (gy - y0) * k - 4); } }
+const b = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.9)); await fetch('/save/grid-' + (Q.get('name') || 'g') + '.jpg', { method: 'POST', body: b }); document.title = 'done';
+</script>

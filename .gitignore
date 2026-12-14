@@ -9,3 +9,4 @@ _check/
 
 # rooms-sam bench output (scripts/rooms-sam/README.md)
 scripts/rooms-sam/out/
+scripts/mirrors-render/out/

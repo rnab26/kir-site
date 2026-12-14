@@ -669,7 +669,13 @@ function VariantGallery($L, $it, [bool]$sel) {
   $ld = if ($sel) { 'eager' } else { 'lazy' }
   $td = TexDim $it.img
   $photo = '<figure class="g-view" data-view="photo"' + $(if ($it.c -in $PlateCats) { ' hidden' } else { '' }) + '><div class="zoom" data-zoom style="--img:url(' + (TexUrl $it.img) + ')"><img src="' + (TexUrl $it.img) + '" alt="' + (Enc $name) + '" width="' + $td[0] + '" height="' + $td[1] + '" loading="' + $ld + '"></div></figure>'
-  if ($it.c -notin $PlateCats) { return '<div class="gallery" data-vg="' + $it.slug + '"' + $hid + '><div class="g-stage">' + $photo + '</div></div>' }
+  if ($it.c -notin $PlateCats) {   # one photo; a second view on a wall when there is one (the LED mirrors, scripts/mirrors-render)
+    if (-not (HasImg 'room' $it.img)) { return '<div class="gallery" data-vg="' + $it.slug + '"' + $hid + '><div class="g-stage">' + $photo + '</div></div>' }
+    return '<div class="gallery" data-vg="' + $it.slug + '"' + $hid + '><div class="g-stage">' + $photo +
+      '<figure class="g-view g-room" data-view="room" hidden><img src="' + $BasePath + '/assets/img/room/' + $it.img + '.jpg" alt="' + (Enc ($name + ' - ' + (T $L 'inRoom'))) + '" width="1500" height="1000" loading="lazy"></figure></div>' +
+      '<div class="g-tabs g-thumbs" role="tablist"><button type="button" role="tab" aria-selected="true" data-show="photo" aria-label="' + (Enc $name) + '"><img src="' + (ImgUrl $it.img) + '" alt="" width="44" height="55" loading="lazy"></button>' +
+      '<button type="button" role="tab" aria-selected="false" data-show="room" aria-label="' + (Enc (T $L 'inRoom')) + '"><img src="' + $BasePath + '/assets/img/room/' + $it.img + '.jpg" alt="" width="66" height="44" loading="lazy"></button></div></div>'
+  }
   $slats = ($it.c -eq 'slat')
   $vk = if ($slats) { 'viewSlats' } else { 'viewPlate' }
   $realShot = $OwnPhotos.ContainsKey([string]$it.img)
