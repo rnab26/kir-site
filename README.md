@@ -203,6 +203,8 @@ aléatoires, écriture réservée au personnel) ; la photo et la référence app
 **Devis sans TVA** (case sous le total) : tous les montants du devis passent hors TVA (prix déjà saisis convertis), le devis
 client dit « prix hors TVA » et n'a plus de ligne de TVA ; décocher remet les prix TTC. Un prix saisi plus haut que le
 catalogue n'affiche plus l'ancien prix barré au client (seule une baisse l'affiche).
+Vérification avant de pousser une modification du devis : `node scripts/crm/test-quote.mjs` (lien client avec lignes
+libres et photo, devis sans TVA, aucun coût dans le devis ni le WhatsApp) en plus de `scripts/check-layout.ps1 -Quick`.
 **Historique partagé (Supabase)** : projet `jarvis-assistant`, schéma `boutique` (tables `staff`, `suppliers`, `orders`, `clients`, `docs`, `agents`),
 lu et écrit uniquement par les fonctions `public.boutique_*` (RLS activée, aucune politique, aucun accès direct aux
 tables). `/pro/` > Réglages > Compte : connexion avec l'e-mail et le mot de passe du cockpit ; seuls les comptes listés

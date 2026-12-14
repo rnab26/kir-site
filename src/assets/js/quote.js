@@ -15,7 +15,7 @@
   function by(map, lang) { return map ? (map[lang] || map.he || '') : ''; }
   // catalogue picture id, or the photo of a product that is not in the catalogue (free quote line, shop photo storage)
   function photoBase() { return K.db && K.db.url ? String(K.db.url).replace(/\/+$/, '') + '/storage/v1/object/public/boutique-photos/' : ''; }
-  function isPhoto(img) { var b = photoBase(); return !!(b && typeof img === 'string' && img.indexOf(b) === 0 && /^[\w\/.-]+$/.test(img.slice(b.length))); }
+  function isPhoto(img) { var b = photoBase(); return !!(b && typeof img === 'string' && img.indexOf(b) === 0 && /^[\w\/.-]+$/.test(img.slice(b.length)) && img.indexOf('..') < 0); }
   function thumb(img) { return isPhoto(img) ? img : (K.base || '') + '/assets/img/thumb/' + img + '.jpg'; }
   function nameOf(x, lang) { return (x.nm && (x.nm[lang] || x.nm.he)) || x.n || x.r || ''; }
   function refKey(r) { return String(r || '').replace(/[\s.\-\/]+/g, '').toUpperCase(); }
