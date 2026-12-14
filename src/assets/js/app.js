@@ -431,6 +431,7 @@
       else getData(function (D) {
         var miss = 0;
         lo.items = lo.items.map(function (x) {
+          if (x.custom) return { id: x.id, custom: true, nm: x.nm, r: x.r, s: x.s, q: x.q, p: x.p, img: x.img };   // product not in the catalogue (free line of a shop quote)
           var p = D[x.id]; if (!p) { miss++; return null; }
           return { id: p.id, f: p.f, n: nameOf(p), nm: { he: p.he, fr: p.fr, en: p.en }, r: p.r, s: p.s, q: x.q, p: x.p, img: p.img };
         }).filter(Boolean);

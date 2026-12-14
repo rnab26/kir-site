@@ -188,6 +188,21 @@ Rien ne bloque : le devis s'enregistre et s'envoie avec des lignes encore marqu�
 remplir le devis à la main. À la main sur le PC : `node scripts/crm/agent.mjs add <fichier> --note "…" --now` ;
 `node scripts/crm/agent.mjs ping` vérifie la base et la clé. La clé du lecteur est dans `~/.secrets/hipui-agent-token`
 (seul son sha-256 est en base, table `boutique.agents`) ; schéma et fonctions : `scripts/crm/schema.sql`.
+**Coûts, marges, photos et devis sans TVA (depuis le 14/12/2026)** : connecté, chaque ligne du devis montre son **coût d'achat HT**
+et la **marge HT** (prix ramené hors TVA − coût), plus le total coût et marge sous le devis ; le coût se modifie sur la ligne
+(« Coût du Sheet » le remet) et « Masquer les coûts » les cache (pour montrer l'écran à un client). Coûts et marges ne sortent
+jamais dans le devis client, son lien, son image ni le message WhatsApp. Source : le Sheet privé (colonne L « מחיר הקנייה
+ללא מע״מ », M TTC, O « שם אצל הספק ») copié dans `boutique.costs` (lecture réservée au personnel, `boutique_costs`).
+**Mise à jour des coûts** : pas automatique ; une session avec le connecteur Google Sheets lit `קטלוג!L2:O` et `לאתר!A2:A`
+(même ordre de lignes que `data/products.json`) et réécrit les lignes de `boutique.costs` (`img`, `cost_ht`, `cost`, `sname`).
+La recherche de `/pro/` trouve aussi un produit par le **nom du fournisseur** et par le **nom du modèle chez le fournisseur**
+(colonne O), mots mélangés en hébreu et en français ; jusqu'à 60 résultats. Le lecteur de devis papier reçoit les mêmes noms
+(`boutique_agent_snames`, sans les coûts). **Ligne libre** (produit hors catalogue, ex. carrelage) : nom, référence, et
+**photo** (appareil photo ou galerie, réduite à 1400 px) déposée dans le stockage public `boutique-photos` (noms de fichier
+aléatoires, écriture réservée au personnel) ; la photo et la référence apparaissent dans le devis client et dans son lien.
+**Devis sans TVA** (case sous le total) : tous les montants du devis passent hors TVA (prix déjà saisis convertis), le devis
+client dit « prix hors TVA » et n'a plus de ligne de TVA ; décocher remet les prix TTC. Un prix saisi plus haut que le
+catalogue n'affiche plus l'ancien prix barré au client (seule une baisse l'affiche).
 **Historique partagé (Supabase)** : projet `jarvis-assistant`, schéma `boutique` (tables `staff`, `suppliers`, `orders`, `clients`, `docs`, `agents`),
 lu et écrit uniquement par les fonctions `public.boutique_*` (RLS activée, aucune politique, aucun accès direct aux
 tables). `/pro/` > Réglages > Compte : connexion avec l'e-mail et le mot de passe du cockpit ; seuls les comptes listés

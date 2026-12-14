@@ -1044,7 +1044,7 @@ body.has-buybar .site-footer { padding-bottom: 96px; }
 .toast.bad { background: #b42318; color: #fff; }
 @media (max-width: 760px) {
   .pro-line { grid-template-columns: 56px minmax(0, 1fr) auto; grid-template-areas: "img info rm" "img q t" "img p t"; }
-  .pro-line > img, .pro-line > .pro-noimg { grid-area: img; align-self: start; }
+  .pro-line > img, .pro-line > .pro-noimg, .pro-line > .pro-ph { grid-area: img; align-self: start; }
   .pro-li-info { grid-area: info; }
   .pro-line .qremove { grid-area: rm; align-self: start; }
   .pro-li-q { grid-area: q; justify-self: start; }
@@ -1264,3 +1264,28 @@ body.pro-modal-open { overflow: hidden; }
 .pro-rlbox[hidden] { display: none; }
 .pro-rlbox input { min-height: 44px; padding: 6px 10px; border: 1px solid var(--line-2); border-radius: 10px; font: inherit; background: #fff; width: 100%; box-sizing: border-box; }
 .pro-rlbox .pro-sugg { margin: 0; max-height: 46vh; }
+/* /pro/ quote lines: photo of a product that is not in the catalogue, purchase cost and margin (staff only) */
+.pro-ph { width: 56px; height: 70px; padding: 0; border: 0; border-radius: 8px; background: none; cursor: pointer; display: block; overflow: hidden; color: inherit; }
+.pro-ph img { width: 56px; height: 70px; object-fit: cover; display: block; border-radius: 8px; }
+.pro-ph-add { display: grid; place-items: center; align-content: center; gap: 3px; border: 1.5px dashed var(--line-2); color: var(--muted); background: repeating-linear-gradient(45deg, var(--bg-2) 0 6px, #f6efe1 6px 12px); }
+.pro-ph-add small { font-size: .7rem; line-height: 1; }
+.pro-line.busy .pro-ph { opacity: .45; pointer-events: none; }
+.pro-phmenu { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 4px; }
+.pro-phmenu[hidden] { display: none; }
+.pro-phmenu .link { font-size: .84rem; min-height: 36px; }
+.pro .link.danger { color: #b42318; }
+.pro-li-ref { min-height: 38px; padding: 4px 10px; border: 1px solid var(--line-2); border-radius: 10px; font: inherit; font-size: .88rem; background: #fff; color: var(--ink); width: 100%; max-width: 220px; box-sizing: border-box; margin-bottom: 2px; }
+.pro-li-pp { display: grid; gap: 2px; }
+.pro-li-c { display: grid; gap: 2px; margin-top: 4px; }
+.pro-li-p .pro-li-c input { width: 100px; min-height: 38px; padding: 4px 8px; border: 1px dashed #c98a1b; border-radius: 10px; font: inherit; background: #fffaf0; }
+.pro-mg { color: #2f6b3a; font-size: .78rem; white-space: nowrap; }
+.pro-mg.neg, .pro-mgt.neg dd { color: #b42318; }
+.pro-costsum { margin-top: 10px; padding: 10px 12px; border-radius: var(--r); background: #fffaf0; border: 1px dashed #e2c48d; }
+.pro-costsum .sum { margin: 0; }
+.pro-costsum .note { margin: 6px 0 0; }
+.pro-costsum .link { margin-top: 4px; }
+.pro-novat { display: flex; gap: 10px; align-items: flex-start; margin: 10px 0 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r); background: #fff; cursor: pointer; }
+.pro-novat input { width: 22px; height: 22px; margin: 2px 0 0; flex: none; accent-color: var(--ink); }
+.pro-novat span { display: grid; gap: 2px; min-width: 0; }
+.pro-novat small { color: var(--muted); font-size: .8rem; }
+.pro-nv { display: inline-block; padding: 1px 8px; border-radius: 999px; background: #fff3d6; color: #8a5a12; font-size: .75rem; font-weight: 600; }
