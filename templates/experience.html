@@ -105,18 +105,33 @@ h2 { font-size: clamp(2.2rem, 4.8vw, 4.2rem); line-height: 1.02; }
 
 .sheet { position: fixed; z-index: 8; inset: 0; display: grid; align-items: end; background: rgba(var(--shade-rgb), .55); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
 .sheet[hidden] { display: none; }
-.sheet-in { width: min(980px, 100%); margin-inline: auto; max-height: 82vh; display: grid; grid-template-rows: auto auto 1fr; background: var(--panel); border: 1px solid var(--line); border-bottom: 0; border-radius: 22px 22px 0 0; padding: 18px max(16px, env(safe-area-inset-right, 0px)) calc(env(safe-area-inset-bottom, 0px) + 12px) max(16px, env(safe-area-inset-left, 0px)); }
+.sheet-in { width: min(980px, 100%); margin-inline: auto; height: 86vh; height: 86svh; display: grid; grid-template-rows: auto auto auto minmax(0, 1fr); align-content: start;   /* a fixed height: filtering never makes the sheet jump */ background: var(--panel); border: 1px solid var(--line); border-bottom: 0; border-radius: 22px 22px 0 0; padding: 18px max(16px, env(safe-area-inset-right, 0px)) calc(env(safe-area-inset-bottom, 0px) + 12px) max(16px, env(safe-area-inset-left, 0px)); }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .sheet-head h2 { font-size: 1.6rem; }
 .tabs { display: flex; gap: 6px; overflow-x: auto; padding: 14px 0 12px; scrollbar-width: none; }
 .tabs button { flex: none; border: 1px solid var(--line); border-radius: 999px; padding: 8px 14px; background: transparent; color: var(--ink-2); font: 600 .85rem/1 var(--sans); cursor: pointer; }
 .tabs button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
-.grid { overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 12px; padding-bottom: 8px; }
+.grid { overflow-y: auto; align-content: start; display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 12px; padding-bottom: 8px; }
 .pick { display: grid; gap: 6px; padding: 0; border: 0; background: transparent; color: var(--ink); text-align: start; cursor: pointer; font: inherit; }
 .pick img { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 12px; border: 2px solid transparent; background: #221d17; }
 .pick[aria-pressed="true"] img { border-color: var(--oak); }
 .pick b { font: 600 .82rem/1.25 var(--sans); }
-.pick small { color: var(--oak); font-size: .78rem; font-weight: 600; }
+.pick small { color: var(--oak); font-size: .78rem; font-weight: 600; } .pick small i { font-style: normal; color: var(--muted); font-weight: 500; }
+/* catalogue filters (experience.js catFacets): search and count, then every size and every colour of the kind, each with its count */
+.cat-f { display: grid; gap: 8px; padding-bottom: 12px; min-width: 0; }
+.cat-qr { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.cat-q { flex: 1; min-width: 0; min-height: 40px; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--line); background: rgba(0,0,0,.2); color: var(--ink); font: 500 .9rem/1 var(--sans); }
+.cat-n { flex: none; color: var(--muted); font: 600 .8rem/1 var(--sans); white-space: nowrap; }
+.cat-row { display: flex; align-items: center; gap: 6px; overflow-x: auto; scrollbar-width: none; min-width: 0; }
+.cat-row::-webkit-scrollbar { display: none; } .cat-row:empty { display: none; }
+.cat-row > b { flex: none; color: var(--muted); font: 600 .72rem/1 var(--sans); letter-spacing: .08em; min-width: 3.4em; }
+.cat-chip { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--ink-2); font: 600 .8rem/1 var(--sans); cursor: pointer; white-space: nowrap; }
+.cat-chip i { font-style: normal; font-size: .7rem; color: var(--muted); }
+.cat-chip[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); } .cat-chip[aria-pressed="true"] i { color: inherit; opacity: .7; }
+.cat-chip:disabled { opacity: .35; cursor: default; }
+.cat-chip .cdot { width: 16px; height: 16px; border-radius: 50%; flex: none; box-shadow: inset 0 0 0 1px rgba(var(--ink-rgb), .35); }
+.cat-empty { grid-column: 1 / -1; display: grid; justify-items: center; gap: 10px; padding: 28px 8px; color: var(--muted); font-size: .9rem; text-align: center; }
+@media (min-width: 760px) { .cat-row { flex-wrap: wrap; overflow: visible; } }
 
 .hud { position: absolute; bottom: calc(env(safe-area-inset-bottom, 0px) + 92px); inset-inline-end: max(16px, env(safe-area-inset-left, 0px)); display: grid; gap: 12px; width: min(23rem, calc(100% - 32px)); padding: 18px 20px; border-radius: 18px; background: var(--glass); border: 1px solid var(--line); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
 .hud h2 { font-size: clamp(1.7rem, 3vw, 2.4rem); }
@@ -221,7 +236,18 @@ html.demo .ed-hint { padding-inline-end: 58px; }   /* the DEMO badge sits in the
 .ed-sumb { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .ed-cart { border: 1px solid var(--line); background: transparent; color: var(--ink); cursor: pointer; } .ed-cart[disabled] { opacity: .4; cursor: default; }
 @media (max-width: 420px) { .ed-sum .btn { padding: 0 12px; font-size: .84rem; min-height: 42px; } }
-.ed-panel.fixing .ed-label, .ed-panel.fixing .ed-row, .ed-panel.fixing .ed-sum { display: none; }
+.ed-panel.fixing .ed-label, .ed-panel.fixing .ed-row, .ed-panel.fixing .ed-sum, .ed-panel.fixing .ed-fin { display: none; }
+/* the finish of the chosen wall: what is laid, then the catalogue (Raphael 14/12/2026: walls chosen on the photo, models in the catalogue) */
+.ed-fin { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 12px; padding: 10px 12px; border-radius: 16px; border: 1px solid var(--line); background: rgba(255,255,255,.04); }
+.ed-fin[hidden] { display: none; }
+.ed-fin-it { flex: 1 1 12rem; min-width: 0; display: flex; align-items: center; gap: 10px; }
+.ed-fin-it > i, .ed-fin-face { flex: none; border: 0; padding: 0; cursor: pointer; background-size: cover !important; background-position: center !important; width: 44px; height: 44px; border-radius: 12px; background: var(--c, rgba(var(--ink-rgb), .08)) center / cover; box-shadow: inset 0 0 0 1px rgba(var(--ink-rgb), .3); display: grid; place-items: center; font: 600 1.1rem/1 var(--sans); font-style: normal; color: var(--muted); }
+.ed-fin-it span { min-width: 0; display: grid; gap: 3px; }
+.ed-fin-it b { font: 600 .9rem/1.25 var(--sans); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.ed-fin-it small { color: var(--muted); font-size: .76rem; line-height: 1.3; } .ed-fin-it small em { font-style: normal; color: var(--oak); font-weight: 700; }
+.ed-fin-acts { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 100%; }
+.ed-fin-acts .go { flex: 1 1 auto; justify-content: center; min-height: 42px; }
+.ed-fin-acts .chip { min-height: 42px; }
 .ed-acts { display: flex; flex-wrap: wrap; gap: 6px; } .ed-acts:not(:has(button:not([hidden]))) { display: none; } .ed-main { background: var(--oak); color: #1b1611; border-color: var(--oak); font-weight: 700; }
 .ed-head { display: flex; align-items: center; justify-content: space-between; gap: 8px 10px; flex-wrap: wrap; } .ed-head .ed-hint { flex: 1 1 100%; min-width: 0; }   /* the hint on its own line, the wall tools under it (phones) */
 .ed-meas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 8px; padding: 8px 10px; border-radius: 14px; background: rgba(255,255,255,.05); border: 1px solid var(--line); }
@@ -308,6 +334,8 @@ html.demo .ed-hint { padding-inline-end: 58px; }   /* the DEMO badge sits in the
 .cp-chip i { font-style: normal; font-weight: 500; color: var(--muted); }
 .cp-chip[aria-pressed="true"] { background: var(--oak); border-color: var(--oak); color: #1b1611; } .cp-chip[aria-pressed="true"] i { color: rgba(27,22,17,.7); }
 .cp-wfs .cp-chip { min-height: 30px; padding: 4px 10px; font-size: .74rem; }
+.cp-chips.cp-wfs { display: grid; gap: 6px; overflow: visible; } .cp-frow { display: flex; align-items: center; gap: 6px; overflow-x: auto; scrollbar-width: none; min-width: 0; } .cp-frow::-webkit-scrollbar { display: none; }
+.cp-frow > b { flex: none; color: var(--muted); font: 600 .7rem/1 var(--sans); } .cp-frow .cdot { width: 14px; height: 14px; border-radius: 50%; flex: none; box-shadow: inset 0 0 0 1px rgba(var(--ink-rgb), .35); } .cp-chip:disabled { opacity: .35; cursor: default; }
 .cp-pal { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 8px; align-content: start; }
 .cp-side #cpCats { flex-wrap: nowrap; overflow-x: auto; }   /* groups then families on one sliding line: the models stay in view */
 .cp-it { display: flex; flex-direction: column; align-items: stretch; gap: 2px; padding: 5px 5px 7px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255,255,255,.04); color: var(--ink); font: inherit; text-align: center; cursor: pointer; min-width: 0; }
@@ -611,7 +639,7 @@ html.demo .ed-hint { padding-inline-end: 58px; }   /* the DEMO badge sits in the
 </div>
 <div class="toast" id="edToast" role="status"></div>
   <div class="ed-panel" id="edPanel">
-    <div class="ed-head"><p class="ed-hint" id="edHint"></p><span class="ed-acts"><button class="chip ed-main" type="button" id="edCompBtn" hidden>{{edCompose}}</button><button class="chip plain" type="button" id="edCutBtn" hidden>{{edCut}}</button><button class="chip plain" type="button" id="edFixBtn" hidden>{{edFix}}</button></span></div>
+    <div class="ed-head"><p class="ed-hint" id="edHint"></p><span class="ed-acts"><button class="chip ed-main" type="button" id="edCompBtn" hidden>{{edCompose}}</button><button class="chip plain" type="button" id="edCutBtn" hidden>{{edCut}}</button><button class="chip plain" type="button" id="edFixBtn" hidden>{{edFix}}</button><button class="chip plain" type="button" id="edMeasBtn" data-ed-meas aria-pressed="false" aria-controls="edMeas"><i aria-hidden="true">⟷</i> {{edMeas}}</button></span></div>
     <div class="ed-fixbar ed-cutbar" id="edCutBar" hidden><div class="seg"><button class="chip plain" type="button" data-rt-mode="tap" aria-pressed="true">{{edCutTap}}</button><button class="chip plain" type="button" data-rt-mode="obj" aria-pressed="false">{{edCutObj}}</button><button class="chip plain" type="button" data-rt-mode="wall" aria-pressed="false">{{edCutWall}}</button></div><label class="rt-size" id="rtSizeL"><span>{{edCutSize}}</span><input type="range" id="rtSize" min="6" max="70" value="26"></label><button class="chip plain" type="button" id="rtSmart" aria-pressed="true">{{edCutSmart}}</button><button class="chip plain" type="button" data-rt-zoom="-1" aria-label="{{edZoomOut}}">−</button><button class="chip plain" type="button" data-rt-zoom="1" aria-label="{{edZoomIn}}">+</button><button class="chip plain" type="button" id="rtUndo" disabled>{{edCutUndo}}</button><button class="chip plain" type="button" id="rtReset">{{edCutAll}}</button><button class="go" type="button" id="rtDone">{{edDone}}</button></div>
     <div class="ed-fixbar" id="edFixBar" hidden><span>{{edHeight}}</span><button class="chip plain" type="button" data-h="-1" aria-label="−">−</button><b id="edH"></b><button class="chip plain" type="button" data-h="1" aria-label="+">+</button><button class="go" type="button" id="edDone">{{edDone}}</button></div>
     <div class="ed-meas" id="edMeas" hidden>
@@ -621,11 +649,8 @@ html.demo .ed-hint { padding-inline-end: 58px; }   /* the DEMO badge sits in the
 <label class="ed-mf"><span>{{edWaste}}</span><select id="edWaste"><option value="0">0 %</option><option value="5">5 %</option><option value="10">10 %</option><option value="15">15 %</option></select></label>
 <p class="ed-mnote" id="edMeasNote"></p>
 </div>
-<div class="ed-label">{{edWallsL}}</div>
-    <div class="ed-row" id="edWalls"></div>
-    <div class="ed-label">{{edMatsL}}</div>
-    <div class="ed-row ed-fams" id="edFams"></div>
-    <div class="ed-row" id="edMats"></div>
+<div class="ed-fin" id="edFin"></div>
+    <div class="ed-row" id="edMats" hidden></div>
     <div class="ed-row ed-tools" id="edTools"></div>
     <div class="ed-sum"><div><b id="edTotal"></b><small id="edMeta"></small></div><span class="ed-sumb"><button class="btn ed-cart" type="button" id="edCart">{{edCart}}</button><a class="btn btn-main" id="edWa" href="https://wa.me/{{waNum}}" target="_blank" rel="noopener">{{edSend}}</a></span></div>
   </div>
@@ -637,6 +662,7 @@ html.demo .ed-hint { padding-inline-end: 58px; }   /* the DEMO badge sits in the
   <div class="sheet-in">
     <div class="sheet-head"><h2 id="sheetTitle">{{pickTitle}}</h2><button class="more" type="button" id="sheetClose">{{close}}</button></div>
     <div class="tabs" id="tabs"></div>
+    <div class="cat-f" id="catF"><div class="cat-qr"><input class="cat-q" type="search" id="catQ" placeholder="{{cpSearch}}" autocomplete="off" aria-label="{{cpSearch}}"><small class="cat-n" id="catN" aria-live="polite"></small></div><div class="cat-row" id="catZ" role="group" aria-label="{{catSize}}"></div><div class="cat-row" id="catC" role="group" aria-label="{{catColor}}"></div></div>
     <div class="grid" id="grid"></div>
   </div>
 </div>

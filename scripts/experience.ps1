@@ -23,6 +23,8 @@ $ExpRoom = [string]$ExpCfg.storyRoom
 if (-not ($ExpRooms -contains $ExpRoom)) { throw "data/experience.json: storyRoom '$ExpRoom' has no prepared room in src/assets/exp/rooms" }
 
 function ExpX($L) { P $ExpTxt $L.lang }
+$ExpDots = @{}   # colour swatches of the shop filters (src/assets/css/style.css .dot-white { background: ... })
+foreach ($m in [regex]::Matches([IO.File]::ReadAllText((Join-Path $Root 'src/assets/css/style.css'), [Text.Encoding]::UTF8), '\.dot-([a-z]+)\s*\{\s*background:\s*([^;}]+)')) { $ExpDots[$m.Groups[1].Value] = $m.Groups[2].Value.Trim() }
 function ExpHasFace($it) { ($it.c -in $ExpCats) -and (P $FaceDims $it.img) -and (HasImg 'face' $it.img) }
 function ExpByRef([string]$ref) {   # exact reference first, then "108" -> "108 20025", then any reference containing it
   $ref = $ref.Trim(); if (-not $ref) { return $null }
@@ -45,7 +47,7 @@ function ExpItems($L) {
       $seen[$it.img] = 1
       $fd = P $FaceDims $it.img; $fm = $FamOf[$it.slug]
       $u = (Href $L ('p/' + $fm.slug + '/')) + $(if ($fm.n -gt 1) { '?v=' + $it.slug } else { '' })
-      [void]$out.Add([ordered]@{ id = $it.img; s = [string]$it.slug; n = (NameOf $L $it); r = [string]$it.ref; p = $it.p; w = [double]$fd.wcm; h = [double]$fd.hcm; k = [string]$fd.kind; c = $c; u = $u; th = (ImgUrl $it.img) })
+      [void]$out.Add([ordered]@{ id = $it.img; s = [string]$it.slug; n = (NameOf $L $it); r = [string]$it.ref; p = $it.p; w = [double]$fd.wcm; h = [double]$fd.hcm; k = [string]$fd.kind; c = $c; u = $u; th = (ImgUrl $it.img); col = @($it.colors) })
     }
   }
   , $out
@@ -65,10 +67,13 @@ function ExperiencePage($L) {
   $head += '<meta name="twitter:card" content="summary_large_image"><meta name="theme-color" content="#100e0b"><link rel="icon" href="' + $BasePath + '/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="' + (AssetUrl 'img/logo.png') + '">'
   $t = [ordered]@{}
   foreach ($k in @('soundOn', 'soundOff', 'units', 'unitsSlat', 'priceSlat', 'priceUnit', 'onRequest', 'msg', 'error', 'c290', 'c20', 'c4', 'cHollow', 'cRound', 'allModels')) { $t[$k] = [string](P $x $k) }
-  foreach ($pp in $x.PSObject.Properties) { if ($pp.Name -match '^(ed|wall|cp|fl|mat|fam|idea)[A-Z]') { $t[$pp.Name] = [string]$pp.Value } }   # wall-by-wall editor strings
+  foreach ($pp in $x.PSObject.Properties) { if ($pp.Name -match '^(ed|wall|cp|fl|mat|fam|idea|cat)[A-Z]') { $t[$pp.Name] = [string]$pp.Value } }   # wall-by-wall editor strings
   $quick = @(); $alb = [ordered]@{}
   foreach ($q in $ExpQuick) { $quick += [ordered]@{ id = $q[0]; c = $q[1]; n = [string](P $x $q[2]) }; $alb[$q[0]] = $(if ($q[3]) { $q[3] } else { $null }) }
   $cats = @(); foreach ($c in $ExpCats) { if (@($items | Where-Object { $_.c -eq $c }).Count) { $cats += [ordered]@{ c = $c; n = [string](P (CatOf $L $c) 'name') } } }
+  # colours of the catalogue filters: the site's colour of each product (build.ps1, read from its photo), its name in this
+  # language and its swatch from the site's style sheet (.dot-<colour>), so the studio and the shop say the same thing
+  $cols = @(); foreach ($k in $Tax.colorOrder) { if (@($items | Where-Object { $_.col -contains $k }).Count) { $cols += [ordered]@{ k = $k; n = [string](P $L.colors $k); sw = $(if ($ExpDots.ContainsKey($k)) { $ExpDots[$k] } else { '#888' }) } } }
   $rooms = $ExpRooms
   # features shown on the public site (data/experience.json > features); the others only in demo mode (?demo=1).
   $feat = [ordered]@{}; if ($ExpCfg.features) { foreach ($pp in $ExpCfg.features.PSObject.Properties) { $feat[$pp.Name] = [bool]$pp.Value } }
@@ -86,7 +91,7 @@ function ExperiencePage($L) {
   $floors = Loc-Kit $ExpCfg.floorKit
   $dz = $ExpCfg.design; $theme = $(if ($dz -and $dz.theme) { [string]$dz.theme } else { 'dark' }); $anim = $(if ($dz -and $dz.anim) { [string]$dz.anim } else { 'lift' }); $speed = $(if ($dz -and $dz.speed) { [double]$dz.speed } else { 1 })
   $ht = ([string]$ExpCfg.priceBasis -eq 'ht')   # data/experience.json > priceBasis: 'ht' = studio prices shown before VAT
-  $cfg = [ordered]@{ priceBasis = $(if ($ht) { 'ht' } else { 'ttc' }); vat = $(if ($null -ne $Site.vatRate) { [double]$Site.vatRate } else { 18 }); design = [ordered]@{ theme = $theme; anim = $anim; speed = $speed }; waste = $(if ($null -ne $ExpCfg.waste) { [double]$ExpCfg.waste } else { 5 }); detectOpt = $ExpCfg.detect; rooms = $rooms; features = $feat; floorKit = $floors; storyRoom = $ExpRoom; storyRooms = @($(if ($ExpCfg.storyRooms) { $ExpCfg.storyRooms } else { @($ExpRoom) })); start = $ExpStart.img; detect = (AssetUrl ('js/experience-detect.js?v=' + $Ver)); ver = $Ver; verUrl = (AssetUrl 'version.txt'); lang = $L.lang; rtl = ($L.dir -eq 'rtl'); assets = (AssetUrl 'exp/'); img = (AssetUrl 'img/'); wa = $Wa; story = $ExpStory; quick = $quick; alb = $alb; plain = $ExpPlain; cats = $cats; items = $items; t = $t }
+  $cfg = [ordered]@{ priceBasis = $(if ($ht) { 'ht' } else { 'ttc' }); vat = $(if ($null -ne $Site.vatRate) { [double]$Site.vatRate } else { 18 }); design = [ordered]@{ theme = $theme; anim = $anim; speed = $speed }; waste = $(if ($null -ne $ExpCfg.waste) { [double]$ExpCfg.waste } else { 5 }); detectOpt = $ExpCfg.detect; rooms = $rooms; features = $feat; floorKit = $floors; storyRoom = $ExpRoom; storyRooms = @($(if ($ExpCfg.storyRooms) { $ExpCfg.storyRooms } else { @($ExpRoom) })); start = $ExpStart.img; detect = (AssetUrl ('js/experience-detect.js?v=' + $Ver)); ver = $Ver; verUrl = (AssetUrl 'version.txt'); lang = $L.lang; rtl = ($L.dir -eq 'rtl'); assets = (AssetUrl 'exp/'); img = (AssetUrl 'img/'); wa = $Wa; story = $ExpStory; quick = $quick; alb = $alb; plain = $ExpPlain; cats = $cats; colors = $cols; items = $items; t = $t }
   $html = $ExpTpl
   $vars = @{ waze = (WazeUrl); theme = $theme; speed = ([string]$speed).Replace(',', '.'); roomPhoto = (AssetUrl ('exp/rooms/' + $ExpRoom + '/photo.jpg')); lang = $L.lang; dir = $L.dir; head = $head; assets = (AssetUrl 'exp/'); home = (Href $L ''); brand = (Enc (BrandOf $L)); logoMark = $LogoMark; waNum = $Wa; phone = (Enc ([string]$Site.phoneDisplay)); js = (AssetUrl ('js/experience.js?v=' + $Ver)); p035 = $(if ($story -and $null -ne $story.p) { [string]$story.p } else { '44' }); config = ((To-Json $cfg) -replace '</', '<\/') }
   if ($ht -and $x.fPlHT) { $vars['fPl'] = [string]$x.fPlHT }

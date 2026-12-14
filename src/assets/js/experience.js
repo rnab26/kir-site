@@ -40,7 +40,7 @@ const ITEMS = E.items, BYID = {}; for (const it of ITEMS) BYID[it.id] = it;
 // habiller un mur"): the catalogue grouped by kind and size, widths within 3 cm together (15, 16, 17 cm slats are one family);
 // stone and 3D panels also by height. Built once from the items, so a new model in the Sheet lands in its family by itself.
 const FAMS = (() => {
-  const out = [], num = (v, d) => v.toFixed(d).replace('.', E.lang === 'en' ? '.' : ',');   // 1,20 m: the size people say
+  const out = [], num = (v, d) => fmt(v, d);   // 1.20 m (1,20 m in French): the size people say, in the page's number format
   for (const c of E.cats || []) {
     const its = ITEMS.filter((it) => it.c === c.c).sort((a, b) => a.w - b.w || a.h - b.h), groups = [], byH = c.c === 'stone' || c.c === 'deco';
     for (const it of its) {
@@ -57,6 +57,29 @@ const FAMS = (() => {
   }
   return out;
 })();
+// catalogue filters (Raphael 14/12/2026: "trier entre plaques, panneaux [...] toujours avoir des selections de mesures, toutes les
+// mesures possibles [...] filtrer par couleur aussi"): within the kind, every exact size and every colour, each with its count
+// (counted with the other filter on); one helper for the catalogue sheet and the composer palette. Colours: the shop's colour of
+// each product (read from its photo by build.ps1), names and swatches in E.colors.
+const COLS = E.colors || [];
+const colsOf = (it) => [].concat(it.col || []);
+const szKey = (it) => it.w + 'x' + it.h;
+const szLabel = (it) => (it.w >= 90 ? fmt(it.w / 100, 2) + ' × ' + fmt(it.h / 100, 2) + ' ' + T.cpM : fmt(it.w) + ' × ' + fmt(it.h) + ' ' + T.cpCm);
+function catFacets(base, f) {   // f = { z: size key, c: colour key }; a choice no longer offered by this list is dropped
+  if (f.z && !base.some((it) => szKey(it) === f.z)) f.z = '';
+  if (f.c && !base.some((it) => colsOf(it).includes(f.c))) f.c = '';
+  const byC = f.c ? base.filter((it) => colsOf(it).includes(f.c)) : base, byZ = f.z ? base.filter((it) => szKey(it) === f.z) : base;
+  const sizes = [...new Map(base.map((it) => [szKey(it), it])).values()].sort((a, b) => a.w - b.w || a.h - b.h).map((it) => ({ k: szKey(it), n: szLabel(it), c: byC.filter((x) => szKey(x) === szKey(it)).length }));
+  const cols = COLS.filter((c) => base.some((it) => colsOf(it).includes(c.k))).map((c) => ({ k: c.k, n: c.n, sw: c.sw, c: byZ.filter((it) => colsOf(it).includes(c.k)).length }));
+  return { sizes, cols, list: byC.filter((it) => !f.z || szKey(it) === f.z) };
+}
+// the two filter rows; cls = the chip class of the list (catalogue or composer), attributes data-fz / data-fc
+function catRows(F, f, cls) {
+  const chip = (attr, k, on, inner, n, off) => `<button type="button" class="${cls}" ${attr}="${k}" aria-pressed="${on}"${off ? ' disabled' : ''}>${inner}${n != null ? `<i>${fmt(n)}</i>` : ''}</button>`;
+  const z = F.sizes.length > 1 ? `<b>${T.catSize}</b>` + chip('data-fz', '', !f.z, T.catSizeAll) + F.sizes.map((x) => chip('data-fz', x.k, x.k === f.z, x.n, x.c, !x.c && x.k !== f.z)).join('') : '';
+  const c = F.cols.length > 1 ? `<b>${T.catColor}</b>` + chip('data-fc', '', !f.c, T.catColorAll) + F.cols.map((x) => chip('data-fc', x.k, x.k === f.c, `<span class="cdot" style="background:${x.sw}"></span>${x.n}`, x.c, !x.c && x.k !== f.c)).join('') : '';
+  return { z, c };
+}
 const MYSEL = (() => { try { const c = JSON.parse(localStorage.getItem('kir-list-v1')) || {}; return ITEMS.filter((it) => it.s && c[it.s]); } catch (er) { return []; } })();
 // my materials (Raphael 8/12/2026: "choisir les matériaux et ça les garde à part de toute la longue liste"): a short list kept in
 // this browser (localStorage 'kir-mats-v1': w = wall model ids, f = floors set up in the studio), filled with the ☆ of a model
@@ -545,11 +568,28 @@ function renderTabs() {
   // first tab: my materials (★), with the count; every model has its ☆ to keep it there
   const mine = matItems();
   $('#tabs').innerHTML = `<button type="button" data-tab="mine" aria-pressed="${tab === 'mine'}">★ ${T.matMine} ${mine.length ? '(' + fmt(mine.length) + ')' : ''}</button>` + E.cats.map((c) => `<button type="button" data-tab="${c.c}" aria-pressed="${c.c === tab}">${c.n}</button>`).join('');
-  const list = tab === 'mine' ? mine : ITEMS.filter((it) => it.c === tab);
-  $('#grid').innerHTML = list.map((it) => `<div class="pickw"><button type="button" class="pick" data-id="${it.id}" aria-pressed="${it.id === pid}"><img src="${it.th}" alt="" loading="lazy" width="130" height="163"><b>${it.n}</b><small>${priceText(it)}</small></button>${peekBtn(it.id)}${starBtn(it.id)}</div>`).join('') +
+  const q = CF.q.trim().toLowerCase();
+  const base = (tab === 'mine' ? mine : ITEMS.filter((it) => it.c === tab)).filter((it) => !q || (it.r + ' ' + it.n).toLowerCase().includes(q));
+  const F = catFacets(base, CF), list = F.list, rows = catRows(F, CF, 'cat-chip'), on = !!(CF.z || CF.c || q);
+  $('#catZ').innerHTML = rows.z; $('#catC').innerHTML = rows.c;
+  $('#catN').innerHTML = fill(T.catCount, { n: fmt(list.length) }) + (on ? ` · <button type="button" class="cat-chip" data-cat-reset>${T.catReset}</button>` : '');
+  $('#grid').innerHTML = list.map((it) => `<div class="pickw"><button type="button" class="pick" data-id="${it.id}" aria-pressed="${it.id === pid}"><img src="${it.th}" alt="" loading="lazy" width="130" height="163"><b>${it.n}</b><small>${priceText(it)} <i>· ${szLabel(it)}</i></small></button>${peekBtn(it.id)}${starBtn(it.id)}</div>`).join('') +
+    (list.length ? '' : tab === 'mine' && !mine.length ? '' : `<div class="cat-empty"><span>${T.catNone}</span>${on ? `<button type="button" class="chip plain" data-cat-reset>${T.catReset}</button>` : ''}</div>`) +
     (tab !== 'mine' ? '' : mine.length ? `<p class="mat-note"><button type="button" class="chip plain" data-mat-clear>${T.matClear}</button></p>` : `<p class="mat-note">${T.matEmpty}</p>`);
 }
-$('#tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) { tab = b.dataset.tab; renderTabs(); } });
+// the filters of the catalogue: kept while the page is open, a kind change keeps the size / colour when that kind has it
+const CF = { z: '', c: '', q: '' };
+$('#catQ').addEventListener('input', (e) => { CF.q = e.target.value; renderTabs(); });
+$('#catF').addEventListener('click', (e) => {
+  const z = e.target.closest('[data-fz]'), c = e.target.closest('[data-fc]');
+  if (z) { CF.z = z.dataset.fz === CF.z ? '' : z.dataset.fz; }
+  else if (c) { CF.c = c.dataset.fc === CF.c ? '' : c.dataset.fc; }
+  else if (e.target.closest('[data-cat-reset]')) { CF.z = CF.c = CF.q = ''; $('#catQ').value = ''; }
+  else return;
+  renderTabs(); $('#grid').scrollTop = 0;
+});
+$('#grid').addEventListener('click', (e) => { if (e.target.closest('[data-cat-reset]')) { CF.z = CF.c = CF.q = ''; $('#catQ').value = ''; renderTabs(); } });
+$('#tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) { tab = b.dataset.tab; renderTabs(); $('#grid').scrollTop = 0; } });
 let lastFocus = null;
 function openSheet() { lastFocus = document.activeElement; tab = (ED.open && edPressedItem() || cur).c; renderTabs(); sheet.hidden = false; $('#sheetClose').focus(); }
 function closeSheet() { sheet.hidden = true; if (lastFocus) lastFocus.focus(); }
@@ -1035,24 +1075,23 @@ function edUI() {
   const pin = (t, i) => (t.anchor ? `<button type="button" class="pin${ED.touched ? '' : ' ping'}" data-wall="${i}" aria-pressed="${ED.sel.has(i)}"><i${thumb(t.item)}>${t.item ? '' : '+'}</i>${t.name}</button>` : '');
   const chip = (t, i) => `<button type="button" class="chip" data-wall="${i}" aria-pressed="${ED.sel.has(i)}"><i${thumb(t.item)}>${t.item ? '' : '+'}</i>${t.name}</button>`;
   edPinsEl.innerHTML = r.walls.map(pin).join('') + (fl ? pin(fl, FL) : '');
-  $('#edWalls').innerHTML = `<button type="button" class="chip plain" data-wall="all" aria-pressed="${all}">${T.edAll}</button>` + r.walls.map(chip).join('') + (fl ? chip(fl, FL) : '');
+  // walls are chosen on the photo (the pins), models in the catalogue (Raphael 14/12/2026: "c'est trop le bordel"): the panel
+  // shows the finish of the chosen wall(s) and opens the catalogue; the floor keeps its own panel
   const pid = edPressedId();
+  $('#edMats').hidden = !onFloor;
   $('#edMats').classList.toggle('ed-fl', onFloor);
   if (onFloor) $('#edMats').innerHTML = flPanel(fl);   // the floor: parquet (pattern, tint, size) or marble tiles (marble, size, laying, grout)
-  $('#edFams').hidden = onFloor;
-  if (!onFloor) $('#edFams').innerHTML = `<button type="button" class="chip plain" data-fam="" aria-pressed="${!ED.fam}">${T.famQuick}</button>` + FAMS.map((f) => `<button type="button" class="chip plain" data-fam="${f.key}" aria-pressed="${ED.fam === f.key}">${f.label}<i class="n">${fmt(f.items.length)}</i></button>`).join('');
-  const fam = ED.fam && FAMS.find((f) => f.key === ED.fam);
-  $('#edMats').classList.toggle('ed-famon', !!fam && !onFloor);
-  if (!onFloor && fam) {   // one family: all its colours in one row, one tap dresses the selected walls
-    $('#edMats').innerHTML = fam.items.map((it) => `<span class="sww"><button type="button" class="sw${isMat(it.id) ? ' mine' : ''}" data-id="${it.id}" aria-pressed="${it.id === pid}" title="${it.n.replace(/"/g, '&quot;')}"><i style="background:url('${it.th}') center/cover"></i>${it.n.split(',')[0]}<small>${it.r}${it.p != null ? ' · ' + fmt(it.p) + ' ₪' : ''}</small></button>${peekBtn(it.id)}</span>`).join('') +
-      `<button type="button" class="chip plain" data-ed-more>${T.allModels}</button><button type="button" class="chip plain" data-ed-none aria-pressed="${ws.length > 0 && ws.every((i) => !r.walls[i].item)}">${T.edNone}</button>`;
-  }
-  else if (!onFloor) {   // my materials first (★), then the quick models and the last ones used
-    const mine = matItems(), quick = E.quick.map((q) => BYID[q.id]).filter(Boolean), list = [...mine, ...[...quick, ...ED.recent].filter((it, k, a) => !mine.includes(it) && a.indexOf(it) === k)];
-    $('#edMats').innerHTML = list.map((it) => {
-      const q = E.quick.find((x) => x.id === it.id);
-      return `<span class="sww"><button type="button" class="sw${isMat(it.id) ? ' mine' : ''}" data-id="${it.id}" aria-pressed="${it.id === pid}"><i style="${q ? '--c:' + q.c : `background:url('${it.th}') center/cover`}"></i>${q ? q.n : it.n.split(',')[0]}</button>${peekBtn(it.id)}</span>`;
-    }).join('') + `<button type="button" class="chip plain" data-ed-more>${T.allModels}</button><button type="button" class="chip plain" data-ed-none aria-pressed="${ws.length > 0 && ws.every((i) => !r.walls[i].item)}">${T.edNone}</button>`;
+  $('#edFin').hidden = onFloor;
+  if (!onFloor) {
+    const tw = ws.length ? ws : r.walls.map((_, k) => k), its = tw.map((k) => r.walls[k].item), it = its.every((x) => x && x === its[0]) ? its[0] : null;
+    const mixed = !it && its.some(Boolean);
+    const face = it ? `<button type="button" class="ed-fin-face" data-peek="${it.id}" aria-label="${T.matPeek}" title="${T.matPeek}" style="background-image:url('${it.th}')"></button>` : `<i>${mixed ? '…' : '+'}</i>`;
+    const txt = it ? `<b>${it.n}</b><small>${it.r} · ${szLabel(it)}${it.p != null ? ` · <em>${fmt(it.p)} ₪</em>` : ''}</small>` : `<b>${mixed ? T.edFinMix : T.edFinNone}</b><small>${ws.length ? ws.map((k) => r.walls[k].name).join(', ') : T.edAll}</small>`;
+    const allSame = r.walls.every((w) => w.item === it);
+    $('#edFin').innerHTML = `<span class="ed-fin-it">${face}<span>${txt}</span></span><span class="ed-fin-acts">` +
+      `<button type="button" class="go" data-ed-more><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/></svg>${T.edCatBtn}</button>` +
+      (it && r.walls.length > 1 && !allSame ? `<button type="button" class="chip plain" data-ed-allw>${T.edAllW}</button>` : '') +
+      (its.some(Boolean) ? `<button type="button" class="chip plain" data-ed-none>${T.edNone}</button>` : '') + '</span>';
   }
   const hint = $('#edHint');
   const one = ED.sel.size === 1 && !onFloor ? r.walls[[...ED.sel][0]] : null;
@@ -1066,6 +1105,7 @@ function edUI() {
   $('#edFixBtn').hidden = noTool;
   $('#edCompBtn').hidden = noTool;
   $('#edCutBtn').hidden = noTool;
+  $('#edMeasBtn').hidden = busyMode; $('#edMeasBtn').setAttribute('aria-pressed', String(!!ED.meas));
   $('#edFixBar').hidden = ED.fix < 0;
   $('#edCutBar').hidden = ED.cut < 0;
   edPanel.classList.toggle('fixing', busyMode);
@@ -1085,14 +1125,13 @@ function edUI() {
   // presentation tools: before / after line, light mood, share the picture
   // the light of the picture is one choice of three (one group), the other tools are actions with an icon
   $('#edTools').innerHTML = `<span class="ed-seg" role="group" aria-label="${T.edLight}">` + [['☀', T.edDay], ['☾', T.edEve], ['✦', T.edBright]].map(([ic, n], i) => `<button type="button" data-ed-mood="${i}" aria-pressed="${ED.mood === i}"><i aria-hidden="true">${ic}</i>${n}</button>`).join('') + '</span>' +
-    `<button type="button" class="chip plain" data-ed-meas aria-pressed="${!!ED.meas}" aria-controls="edMeas"><i aria-hidden="true">⟷</i> ${T.edMeas}</button>` +
     `<button type="button" class="chip plain" data-ed-compare aria-pressed="${ED.split < 1.5}"><i aria-hidden="true">◐</i> ${T.edCompare}</button>` +
     `<button type="button" class="chip plain" data-ed-share><i aria-hidden="true">↗</i> ${T.edShare}</button>`;
 }
 // ---------------------------------------------------------------- composer: one wall seen from the front at real scale, pieces of any
 // model laid freely (tap to lay, drag to move, edges snap together), mixed models, exact count per model. The composition is drawn
 // into a canvas (metres -> pixels) that the edit shader lays on the wall in perspective; empty parts show the photo.
-const CP = { open: false, wall: -1, tool: null, sel: -1, ms: new Set(), selMode: false, zoom: 1, pan: [0, 0], undo: [], redo: [], drag: null, q: '', cat: MATS.w.length ? 'mine' : 'all', wf: 0, tab: 'models', alpha: 1, min: false };
+const CP = { open: false, wall: -1, tool: null, sel: -1, ms: new Set(), selMode: false, zoom: 1, pan: [0, 0], undo: [], redo: [], drag: null, q: '', cat: MATS.w.length ? 'mine' : 'all', f: { z: '', c: '' }, tab: 'models', alpha: 1, min: false };
 // selection (Raphael 8/12/2026: "faire une selection des plaques pour les supprimer [...] ou alors je les deplace"): CP.ms holds
 // every selected piece, CP.sel the last one touched (its size is shown)
 const selIdx = () => (CP.ms.size ? [...CP.ms].filter((i) => cpWall() && cpWall().comp[i]) : []);
@@ -1614,15 +1653,12 @@ function cpPalette() {
   if (!CP.catSet) CP.cat = MATS.w.length ? 'mine' : 'all';   // my materials open first until the visitor picks a group
   if (MYSEL.length) groups.push(['sel', T.cpCatSel, MYSEL]);
   if (used.length) groups.push(['used', T.cpCatUsed, used]);
-  for (const f of FAMS) groups.push(['f:' + f.key, f.label, f.items]);   // the families (kind + size) replace the categories and the width chips
+  for (const c of E.cats) groups.push(['c:' + c.c, c.n, ITEMS.filter((it) => it.c === c.c)]);   // the kinds, then their sizes and colours (catFacets, as in the catalogue)
   if (!groups.some((g) => g[0] === CP.cat)) CP.cat = 'all';
-  let list = q ? ITEMS.filter((it) => (it.r + ' ' + it.n).toLowerCase().includes(q)) : groups.find((g) => g[0] === CP.cat)[2];
-  const widths = [];   // the families already say the size: no width chips any more
-  if (CP.wf && !widths.includes(CP.wf)) CP.wf = 0;
-  if (CP.wf) list = list.filter((it) => it.w === CP.wf);
+  const F = catFacets(q ? ITEMS.filter((it) => (it.r + ' ' + it.n).toLowerCase().includes(q)) : groups.find((g) => g[0] === CP.cat)[2], CP.f), list = F.list, rows = catRows(F, CP.f, 'cp-chip');
   $('#cpCats').innerHTML = `<button type="button" class="cp-chip cp-qchip" data-cp="q" aria-label="${T.cpSearch}">⌕</button>` + (q ? '' : groups.map(([k, n, l]) => `<button type="button" class="cp-chip" data-cp-cat="${k}" aria-pressed="${k === CP.cat}">${k === 'mine' ? '★ ' : k === 'sel' ? '🛒 ' : ''}${n}<i>${fmt(l.length)}</i></button>`).join(''));
-  $('#cpWidths').innerHTML = widths.length > 1 ? `<button type="button" class="cp-chip" data-cp-wf="0" aria-pressed="${!CP.wf}">${T.cpWidthAll}</button>` + widths.map((w) => `<button type="button" class="cp-chip" data-cp-wf="${w}" aria-pressed="${w === CP.wf}">${fmt(w, 0)} ${T.cpCm}</button>`).join('') : '';
-  $('#cpPal').innerHTML = list.length ? list.map((it) => `<div class="cp-itw"><button type="button" class="cp-it" data-cp-tool="${it.id}" aria-pressed="${CP.tool === it.id}" title="${it.n.replace(/"/g, '&quot;')}"><img src="${it.th}" alt="" loading="lazy"><b>${it.r}</b><small>${fmt(it.w, 0)} × ${fmt(it.h, 0)} ${T.cpCm}</small><small class="cp-pr">${it.p != null ? fmt(it.p) + ' ₪' : T.cpOnReq}</small></button>${peekBtn(it.id)}${starBtn(it.id)}</div>`).join('') : `<p class="cp-none">${!q && CP.cat === 'mine' ? T.matEmpty : T.cpNone}</p>`;
+  $('#cpWidths').innerHTML = (rows.z ? `<div class="cp-frow">${rows.z}</div>` : '') + (rows.c ? `<div class="cp-frow">${rows.c}</div>` : '');
+  $('#cpPal').innerHTML = list.length ? list.map((it) => `<div class="cp-itw"><button type="button" class="cp-it" data-cp-tool="${it.id}" aria-pressed="${CP.tool === it.id}" title="${it.n.replace(/"/g, '&quot;')}"><img src="${it.th}" alt="" loading="lazy"><b>${it.r}</b><small>${szLabel(it)}</small><small class="cp-pr">${it.p != null ? fmt(it.p) + ' ₪' : T.cpOnReq}</small></button>${peekBtn(it.id)}${starBtn(it.id)}</div>`).join('') : `<p class="cp-none">${!q && CP.cat === 'mine' && !matItems().length ? T.matEmpty : T.cpNone}${CP.f.z || CP.f.c ? ` <button type="button" class="cp-chip" data-cp-freset>${T.catReset}</button>` : ''}</p>`;
 }
 // layers list, top layer first like in drawing apps: pick (where new pieces go), name, count, show, lock, up, down, delete
 const icoEye = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
@@ -1839,8 +1875,10 @@ addEventListener('resize', () => { if (CP.open) cpDraw(); });
 cpEl.addEventListener('click', (e) => {
   const idea = e.target.closest('[data-idea]'); if (idea) { cpIdeaApply(+idea.dataset.idea); return; }
   const swl = e.target.closest('[data-cp-wall]'); if (swl) { cpSwitch(+swl.dataset.cpWall); return; }
-  const cat = e.target.closest('[data-cp-cat]'); if (cat) { CP.cat = cat.dataset.cpCat; CP.catSet = true; CP.wf = 0; cpPalette(); $('#cpPal').scrollTop = 0; return; }
-  const wf = e.target.closest('[data-cp-wf]'); if (wf) { CP.wf = +wf.dataset.cpWf; cpPalette(); return; }
+  const cat = e.target.closest('[data-cp-cat]'); if (cat) { CP.cat = cat.dataset.cpCat; CP.catSet = true; cpPalette(); $('#cpPal').scrollTop = 0; return; }
+  const fz = e.target.closest('[data-fz]'); if (fz) { CP.f.z = fz.dataset.fz === CP.f.z ? '' : fz.dataset.fz; cpPalette(); $('#cpPal').scrollTop = 0; return; }
+  const fc = e.target.closest('[data-fc]'); if (fc) { CP.f.c = fc.dataset.fc === CP.f.c ? '' : fc.dataset.fc; cpPalette(); $('#cpPal').scrollTop = 0; return; }
+  if (e.target.closest('[data-cp-freset]')) { CP.f = { z: '', c: '' }; cpPalette(); return; }
   const gp = e.target.closest('[data-cp-gap]');
   if (gp) { const wl = cpWall(), v = +gp.dataset.cpGap / 100; if (v === gapOf(wl)) return; cpPush(); wl.gap = v; const out = cpRespace(wl); cpCommit(); toast(fill(T.cpGapDone, { c: fmt(v * 100) }) + (out ? ' · ' + fill(T.cpOut, { n: fmt(out) }) : '')); return; }
   const tb = e.target.closest('[data-cp-tab]');
@@ -2194,7 +2232,7 @@ document.addEventListener('click', (e) => {
   if (w) { edSelect(w.dataset.wall === 'all' ? 'all' : +w.dataset.wall); return; }
   const fb = e.target.closest('[data-fl]');
   if (fb) { flSet(fb.dataset.fl, fb.dataset.v); return; }
-  const fm = e.target.closest('[data-fam]'); if (fm) { ED.fam = fm.dataset.fam || null; tap(0.25); edUI(); const r0 = $('#edMats'); if (r0) r0.scrollLeft = 0; const on = $('#edFams [aria-pressed="true"]'); if (on) on.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); return; }
+  if (e.target.closest('[data-ed-allw]')) { const it = edPressedItem(); if (it) { ED.sel = new Set(ED.room.walls.map((_, k) => k)); edApply(it); toast(T.edAllApplied); } return; }
   if (e.target.closest('[data-ed-none]')) { if (ED.sel.has(FL)) edApplyFloor(null); else edApply(null); return; }
   if (e.target.closest('[data-ed-more]')) openSheet();
   if (e.target.closest('[data-ed-meas]')) { ED.meas = !ED.meas; tap(0.3); edUI(); return; }
@@ -2664,7 +2702,7 @@ function peekOpen(id, tile) {
   const it = BYID[id]; if (!it) return; peekTile = tile;
   $('#peekImg').src = it.th; $('#peekImg').alt = it.n; $('#peekFace').src = E.img + 'face/' + id + '.jpg';
   $('#peekName').textContent = it.n;
-  $('#peekRef').textContent = it.r + ' · ' + fmt(it.w, 0) + ' × ' + fmt(it.h, 0) + ' ' + T.cpCm;
+  $('#peekRef').textContent = it.r + ' · ' + szLabel(it);
   $('#peekPrice').textContent = it.p != null ? fmt(it.p) + ' ₪' + priceTag() : T.onRequest;
   $('#peekLink').href = it.u; $('#peekPick').hidden = !tile;
   $('#peek').hidden = false; $('#peekX').focus();
