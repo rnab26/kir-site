@@ -44,6 +44,14 @@
     login: function (email, password) { return call('/auth/v1/token?grant_type=password', { email: email, password: password }, false).then(keep); },
     logout: function () { var s = sess; sess = null; store(null); if (s) fetch(C.url + '/auth/v1/logout', { method: 'POST', headers: { apikey: C.key, Authorization: 'Bearer ' + s.access_token } }).catch(function () { }); },
     rpc: rpc,
+    // staff photos (products that are not in the catalogue): Supabase Storage, public bucket, written by staff only
+    upload: function (bucket, path, blob) {
+      return fresh().then(function () {
+        if (!sess) throw new Error('not_signed_in');
+        return fetch(C.url + '/storage/v1/object/' + bucket + '/' + path, { method: 'POST', headers: { apikey: C.key, Authorization: 'Bearer ' + sess.access_token, 'Content-Type': blob.type || 'image/jpeg', 'x-upsert': 'false' }, body: blob })
+          .then(function (r) { return r.text().then(function (t) { var j = null; try { j = t ? JSON.parse(t) : null; } catch (e) { } if (!r.ok) throw err(r, j); return j; }); });
+      });
+    },
     // customer quote request (public site): never blocks the WhatsApp message
     // keepalive: the page moves on to the quote page right after, the request must still reach the server
     submitRequest: function (o) {

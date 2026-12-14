@@ -264,3 +264,50 @@ end $$;
 -- orders.source also accepts paper quotes (migration boutique_crm_paper_source)
 alter table boutique.orders drop constraint if exists orders_source_check;
 alter table boutique.orders add constraint orders_source_check check (source = any (array['site', 'pro', 'paper']));
+
+-- ---------- purchase costs + photos of free lines (migrations boutique_costs_photos, boutique_agent_snames, 2026-12-14) ----------
+-- boutique.costs: per catalogue picture id (img), purchase price excl. VAT (cost_ht, Sheet catalogue column L), incl. VAT (cost,
+-- column M) and the model name at the supplier (sname, column O "שם אצל הספק"). Private: read by staff only (boutique_costs),
+-- never in the public site. Refresh: a session with the Google Sheets connector reads קטלוג!L2:O and לאתר!A2:A (same row order
+-- as data/products.json) and upserts the rows (see README, « Coûts d'achat »).
+create table if not exists boutique.costs (
+  img text primary key,
+  cost numeric,
+  cost_ht numeric,
+  sname text not null default '',
+  updated_at timestamptz not null default now()
+);
+alter table boutique.costs enable row level security;
+revoke all on boutique.costs from anon, authenticated;
+
+create or replace function public.boutique_costs() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not public.boutique_is_staff() then raise exception 'not_staff' using errcode = '42501'; end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('img', c.img, 'c', c.cost, 'h', c.cost_ht, 'n', c.sname)) from boutique.costs c), '[]'::jsonb);
+end $$;
+revoke all on function public.boutique_costs() from public, anon;
+grant execute on function public.boutique_costs() to authenticated;
+
+-- the paper-quote reader gets supplier names + model names at the supplier (no cost)
+create or replace function public.boutique_agent_snames(p_token text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform boutique.agent_check(p_token);
+  return jsonb_build_object(
+    'names', coalesce((select jsonb_object_agg(c.img, c.sname) from boutique.costs c where c.sname <> ''), '{}'::jsonb),
+    'sups', coalesce((select jsonb_object_agg(s.code, s.name) from boutique.suppliers s where coalesce(s.name, '') <> ''), '{}'::jsonb));
+end $$;
+
+-- photos of products that are not in the catalogue (free quote lines): public bucket (the customer's quote shows them),
+-- unguessable file names, written / replaced / deleted by staff only
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('boutique-photos', 'boutique-photos', true, 5242880, array['image/jpeg', 'image/png', 'image/webp'])
+on conflict (id) do update set public = true, file_size_limit = 5242880, allowed_mime_types = array['image/jpeg', 'image/png', 'image/webp'];
+create policy "boutique photos staff insert" on storage.objects for insert to authenticated
+  with check (bucket_id = 'boutique-photos' and public.boutique_is_staff());
+create policy "boutique photos staff select" on storage.objects for select to authenticated using (bucket_id = 'boutique-photos' and public.boutique_is_staff());
+create policy "boutique photos staff update" on storage.objects for update to authenticated
+  using (bucket_id = 'boutique-photos' and public.boutique_is_staff()) with check (bucket_id = 'boutique-photos' and public.boutique_is_staff());
+create policy "boutique photos staff delete" on storage.objects for delete to authenticated
+  using (bucket_id = 'boutique-photos' and public.boutique_is_staff());

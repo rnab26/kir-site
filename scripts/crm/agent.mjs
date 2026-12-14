@@ -101,7 +101,8 @@ function prompt(file, note) {
   return [
     'Tu lis un document de la boutique de revêtements muraux « חיפוי ישראל » (Netanya) : photo d\'un devis écrit à la main, PDF, capture d\'écran',
     'de WhatsApp ou de tableur. Lis le fichier ' + file + ' (outil Read). Le fichier catalogue.txt (même dossier) liste nos produits :',
-    '« référence | nom en hébreu | nom en français | mesures | prix TTC ».',
+    '« référence | nom en hébreu | nom en français | mesures | prix TTC | fournisseur : nom du modèle chez lui ». Raphaël écrit souvent le nom',
+    'du fournisseur ou le nom du modèle chez le fournisseur, parfois traduit en français (ex. « travertin quartz » + le nom du fournisseur = « טרוורטין קוורץ » chez ce fournisseur).',
     'Le document mélange souvent l\'hébreu et le français (et des chiffres) : lis les deux. Dans une ligne en hébreu, les groupes de chiffres',
     'd\'une référence peuvent apparaître dans l\'ordre inverse (« 20025 035 » pour « 035 20025 »).',
     'Pour chaque ligne : ref = la référence telle qu\'écrite (null s\'il n\'y en a pas) ; match = la référence EXACTE du catalogue si tu es sûr',
@@ -211,7 +212,10 @@ async function readOne(tok) {
     const file = 'document' + (EXT[doc.mime] || '.bin');
     writeFileSync(join(dir, file), Buffer.from(doc.b64, 'base64'));
     await catalogue();
-    writeFileSync(join(dir, 'catalogue.txt'), CAT.filter((p) => !p.hide).map((p) => [p.r, p.he, p.fr || '', p.s || '', p.p == null ? '' : p.p + ' ₪'].join(' | ')).join('\n'));
+    // supplier names and the model name at the supplier (private, from the shop database): quotes are often written that way
+    const sn = await rpc('boutique_agent_snames', { p_token: tok }).catch(() => ({})), N = (sn && sn.names) || {}, SU = (sn && sn.sups) || {};
+    writeFileSync(join(dir, 'catalogue.txt'), CAT.filter((p) => !p.hide).map((p) => [p.r, p.he, p.fr || '', p.s || '', p.p == null ? '' : p.p + ' ₪',
+      [SU[p.sup] || '', N[p.img] || ''].filter(Boolean).join(' : ')].join(' | ')).join('\n'));
     let model = MODEL, r = await runClaude(dir, file, doc.note, model);
     if (r.data && r.data.confidence === 'low' && model !== 'opus') { log('confiance faible, relecture avec opus'); const r2 = await runClaude(dir, file, doc.note, 'opus'); if (r2.data) { r = r2; model = 'opus'; } }
     if (r.error) { log('échec', doc.id, r.error); await rpc('boutique_agent_finish', { p_token: tok, p_doc: doc.id, p_order: null, p_client: null, p_error: r.error }); return true; }
