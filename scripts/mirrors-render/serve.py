@@ -3,14 +3,12 @@ import os, sys, http.server, socketserver, urllib.parse
 ROOT = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(ROOT, "..", "..", "..", "tools-ext", "src-photos")   # the shop photos (outside the repository)
 IMG = os.path.join(ROOT, "..", "..", "src", "assets", "img")
-ROOMS = os.path.join(ROOT, "..", "..", "src", "assets", "exp", "rooms")   # the prepared room photos of the wall studio
 OUT = os.path.join(ROOT, "out")
 class H(http.server.SimpleHTTPRequestHandler):
     def translate_path(self, p):
         p = urllib.parse.unquote(urllib.parse.urlparse(p).path)
         if p.startswith("/src/"): return os.path.join(SRC, *p[5:].split("/"))
         if p.startswith("/img/"): return os.path.join(IMG, *p[5:].split("/"))
-        if p.startswith("/rooms/"): return os.path.join(ROOMS, *p[7:].split("/"))
         return os.path.join(ROOT, *p.lstrip("/").split("/"))
     def end_headers(self):
         self.send_header("Cross-Origin-Opener-Policy", "same-origin")

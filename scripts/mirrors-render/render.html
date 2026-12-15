@@ -4,8 +4,8 @@
 <div id="log"></div><div id="cvs"></div>
 <script type="module">
 // LED mirrors of the catalogue drawn clean: the real outline (traced on the shop photo by SAM 2, or exact geometry), the real
-// size from the Sheet, a neutral mirror face (no reflection), the LED backlight lit all around the outline.
-// A = limewash wall with the dimensions (main picture), B = the mirror lit in a real room whose walls wear one of our finishes.
+// size from the Sheet, a clean silver face (no reflection of a room), the LED backlight lit all around the outline.
+// A = clean light background with the dimensions (main picture), B = the mirror lit on a plain wall, evening light.
 // ?only=LED-10,LED-12 renders some, ?a=1 only A, ?b=1 only B, ?show=1 shows them on the page.
 const L = document.getElementById('log'); window.__done = false;
 const log = (...a) => { L.textContent += a.map((x) => typeof x === 'string' ? x : JSON.stringify(x)).join(' ') + '\n'; };
@@ -97,22 +97,10 @@ function fromPts(m) {   // hand-read outline: closed Catmull-Rom curve through t
   return S.map(([px, py]) => [(px - x0) / (x1 - x0) * m.w, (py - y0) / (y1 - y0) * m.h]);
 }
 // ---------- drawing
-// Raphael 15/12/2026: the first pictures looked "cheap" (a flat grey disc, a tiled wall, heavy dimension lines). Now the glass
-// shows a real room out of focus (what makes a mirror read as glass), the main picture sits on a soft limewash wall with
-// light falling from the top left and fine dimension lines, and the second picture hangs the mirror in a real room photo
-// (r23, the room of the wall studio) whose walls are dressed with one of our finishes, lit like the studio does it.
-// Where each mirror hangs in that room: w = wall (0 behind the sofa, 1 the side wall on the right), cx = centre from the left
-// edge of that wall, b = bottom from the floor (cm); refl = the prepared room its glass reflects (src/assets/exp/rooms/<id>).
-const AT = {
-  'LED-10': { w: 0, cx: 150, b: 120, refl: 'n06' },
-  'LED-11': { w: 0, cx: 150, b: 108, refl: 'r27' },
-  'LED-12': { w: 0, cx: 150, b: 108, refl: 'n04' },
-  'LED-13': { w: 0, cx: 150, b: 104, refl: 'n06' },
-  'LED-15': { w: 1, cx: 52, b: 30, refl: 'r27', flip: 1 },   // flat side on the left here, else it reads as cut by the frame
-  'LED-16': { w: 0, cx: 150, b: 100, refl: 'n04' },
-  'LED-17': { w: 0, cx: 150, b: 110, refl: 'r24' },
-  'LED-19': { w: 1, cx: 56, b: 12, refl: 'n06' },
-};
+// Raphael 15/12/2026, after a first redo: the room photos were ugly and the glass looked blurry. Keep it simple and sharp:
+// A = the mirror alone on a clean light background with its dimensions, B = the same mirror lit, on a plain wall in warm
+// evening light. No photo anywhere: everything is drawn, so it stays crisp at any size.
+const WALL = { 'LED-10': '#b4a591', 'LED-11': '#9fa296', 'LED-12': '#8e8176', 'LED-13': '#bfae98', 'LED-15': '#a49686', 'LED-16': '#9fa296', 'LED-17': '#b4a591', 'LED-19': '#8e8176' };   // B: greige, sage, taupe, sand
 const path = (ctx, P, s, ox, oy) => { ctx.beginPath(); P.forEach(([x, y], i) => (i ? ctx.lineTo(ox + x * s, oy + y * s) : ctx.moveTo(ox + x * s, oy + y * s))); ctx.closePath(); };
 const inside = (P, x, y) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, yi] = P[i], [xj, yj] = P[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
 const bbox = (P) => { let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const [px, py] of P) { x0 = Math.min(x0, px); y0 = Math.min(y0, py); x1 = Math.max(x1, px); y1 = Math.max(y1, py); } return [x0, y0, x1, y1]; };
@@ -124,198 +112,77 @@ function glowLayer(W, H, P, s, ox, oy, k) {   // the light the backlight throws 
   }
   return g;
 }
-const ROOMIMG = {};
-const roomImg = async (id) => ROOMIMG[id] || (ROOMIMG[id] = await loadImg('/rooms/' + id + '/photo.jpg'));
-function mirrorFace(ctx, P, s, ox, oy, o) {   // the glass: a room behind the camera, flipped and out of focus, then the edge
+function mirrorFace(ctx, P, s, ox, oy, o) {   // clean silver glass: a smooth gradient and the crisp reflection of a studio light
   const [x0, y0, x1, y1] = bbox(P), X0 = ox + x0 * s, Y0 = oy + y0 * s, X1 = ox + x1 * s, Y1 = oy + y1 * s, bw = X1 - X0, bh = Y1 - Y0;
   const fill = (st) => { ctx.fillStyle = st; ctx.fillRect(X0 - 2, Y0 - 2, bw + 4, bh + 4); };
   ctx.save(); path(ctx, P, s, ox, oy); ctx.clip();
-  fill(o.base);
-  const im = o.img, sc = Math.max(bw * 1.25 / im.width, bh * 1.25 / im.height), dw = im.width * sc, dh = im.height * sc;
-  ctx.save(); ctx.filter = `blur(${Math.max(2, o.blur * Math.min(bw, bh))}px) saturate(${o.sat}) brightness(${o.bri}) contrast(${o.con})`;
-  ctx.translate((X0 + X1) / 2 + o.dx * bw, (Y0 + Y1) / 2); ctx.scale(-1, 1); ctx.drawImage(im, -dw / 2, -dh / 2, dw, dh); ctx.restore();
-  ctx.globalCompositeOperation = 'multiply'; fill(o.tint); ctx.globalCompositeOperation = 'source-over';   // silvered glass: a faint green-grey cast
-  const vg = ctx.createLinearGradient(0, Y0, 0, Y1); vg.addColorStop(0, `rgba(255,255,255,${o.top})`); vg.addColorStop(0.5, 'rgba(255,255,255,0)'); vg.addColorStop(1, `rgba(0,0,0,${o.bot})`); fill(vg);
-  const sg = ctx.createLinearGradient(X0, Y0, X1, Y1);   // one broad soft sheen across the glass
-  sg.addColorStop(0.18, 'rgba(255,255,255,0)'); sg.addColorStop(0.34, `rgba(255,255,255,${o.sheen})`); sg.addColorStop(0.5, 'rgba(255,255,255,0)'); fill(sg);
-  ctx.filter = `blur(${Math.max(2, 1.3 * s)}px)`; ctx.lineWidth = 3 * s; ctx.strokeStyle = `rgba(0,0,0,${o.edge})`; path(ctx, P, s, ox, oy); ctx.stroke(); ctx.filter = 'none';   // the 5 mm edge of the glass
+  const g = ctx.createLinearGradient(X0, Y0, X0 + bw * 0.45, Y1); o.face.forEach(([t, c]) => g.addColorStop(t, c)); fill(g);
+  // the light: two parallel diagonal bands with clean edges, lower left to upper right (as on the real mirrors' photos)
+  const d = Math.max(bw, bh), cx = (X0 + X1) / 2, cy = (Y0 + Y1) / 2, ux = Math.SQRT1_2, uy = Math.SQRT1_2;
+  const sg = ctx.createLinearGradient(cx - ux * d / 2, cy - uy * d / 2, cx + ux * d / 2, cy + uy * d / 2), a = o.sheen;
+  for (const [t, al] of [[0.3, 0], [0.315, a], [0.4, a * 0.75], [0.412, 0], [0.445, 0], [0.452, a * 0.55], [0.47, a * 0.45], [0.477, 0]]) sg.addColorStop(t, `rgba(255,255,255,${al})`);
+  fill(sg);
+  ctx.lineWidth = 2.2 * s; ctx.strokeStyle = `rgba(0,0,0,${o.edge})`; ctx.filter = `blur(${Math.max(1.5, 0.9 * s)}px)`; path(ctx, P, s, ox, oy); ctx.stroke(); ctx.filter = 'none';   // the 5 mm edge of the glass
   ctx.restore();
-  ctx.save(); ctx.lineWidth = Math.max(1.4, 0.2 * s); ctx.strokeStyle = o.rim; path(ctx, P, s, ox, oy); ctx.stroke(); ctx.restore();   // the polished edge
+  ctx.save(); ctx.lineWidth = Math.max(1.5, 0.18 * s); ctx.strokeStyle = o.rim; path(ctx, P, s, ox, oy); ctx.stroke(); ctx.restore();   // the polished edge
   // the touch switch, low in the middle (as on the real mirrors)
   const cxm = (x0 + x1) / 2; let cym = y1 - Math.min(9, (y1 - y0) * 0.1); while (!inside(P, cxm, cym) && cym > y0) cym -= 1;
-  const R = 1.2 * s; ctx.save(); ctx.strokeStyle = o.sw; ctx.lineWidth = Math.max(1.2, 0.16 * s); ctx.beginPath(); ctx.arc(ox + cxm * s, oy + cym * s, R, 0, Math.PI * 2); ctx.stroke();
+  const R = 1.2 * s; ctx.save(); ctx.strokeStyle = o.sw; ctx.lineWidth = Math.max(1.5, 0.16 * s); ctx.beginPath(); ctx.arc(ox + cxm * s, oy + cym * s, R, 0, Math.PI * 2); ctx.stroke();
   ctx.beginPath(); ctx.arc(ox + cxm * s, oy + cym * s, R * 0.45, -Math.PI * 0.32, Math.PI * 1.32); ctx.stroke(); ctx.beginPath(); ctx.moveTo(ox + cxm * s, oy + cym * s - R * 0.62); ctx.lineTo(ox + cxm * s, oy + cym * s - R * 0.1); ctx.stroke(); ctx.restore();
 }
-function dims(ctx, m, s, ox, oy, W) {   // fine dimension lines in cm, outside the glow
-  const col = '#6b6259', off = 10 * s, tk = 1.1 * s, fs = Math.round(Math.max(40, Math.min(56, W * 0.026)));
-  ctx.save(); ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = Math.max(1.6, W / 1100); ctx.font = `600 ${fs}px Assistant, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  if ('letterSpacing' in ctx) ctx.letterSpacing = '2px';
+function dims(ctx, m, s, ox, oy, W) {   // dimension lines in cm, outside the glow, sized to stay readable on the small cards
+  const col = '#4a443d', off = 10 * s, tk = 1.3 * s, fs = Math.round(W * 0.032);
+  ctx.save(); ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = Math.round(W / 520); ctx.font = `700 ${fs}px Assistant, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   const bx0 = ox, bx1 = ox + m.w * s, by0 = oy, by1 = oy + m.h * s, yl = by1 + off;
   const line = (a, b, c, d) => { ctx.beginPath(); ctx.moveTo(a, b); ctx.lineTo(c, d); ctx.stroke(); };
-  ctx.setLineDash([5, 9]); ctx.globalAlpha = 0.35; line(bx0, by1 + 0.6 * off, bx0, yl + tk); line(bx1, by1 + 0.6 * off, bx1, yl + tk); ctx.setLineDash([]); ctx.globalAlpha = 1;
-  const lw = (m.shape === 'circle' ? 'Ø ' : '') + m.w + ' cm'; const tw = ctx.measureText(lw).width + fs * 1.1, mx = (bx0 + bx1) / 2;
+  ctx.save(); ctx.setLineDash([8, 10]); ctx.globalAlpha = 0.4; line(bx0, by1 + 0.6 * off, bx0, yl + tk); line(bx1, by1 + 0.6 * off, bx1, yl + tk); ctx.restore();
+  const lw = (m.shape === 'circle' ? 'Ø ' : '') + m.w + ' cm'; const tw = ctx.measureText(lw).width + fs * 0.9, mx = (bx0 + bx1) / 2;
   line(bx0, yl, mx - tw / 2, yl); line(mx + tw / 2, yl, bx1, yl); line(bx0, yl - tk, bx0, yl + tk); line(bx1, yl - tk, bx1, yl + tk);
   ctx.fillText(lw, mx, yl + 2);
   if (m.shape !== 'circle') {
     const xl = bx1 + off;
-    ctx.setLineDash([5, 9]); ctx.globalAlpha = 0.35; line(bx1 + 0.6 * off, by0, xl + tk, by0); line(bx1 + 0.6 * off, by1, xl + tk, by1); ctx.setLineDash([]); ctx.globalAlpha = 1;
-    const lh = m.h + ' cm', th = ctx.measureText(lh).width + fs * 1.1, my = (by0 + by1) / 2;
+    ctx.save(); ctx.setLineDash([8, 10]); ctx.globalAlpha = 0.4; line(bx1 + 0.6 * off, by0, xl + tk, by0); line(bx1 + 0.6 * off, by1, xl + tk, by1); ctx.restore();
+    const lh = m.h + ' cm', th = ctx.measureText(lh).width + fs * 0.9, my = (by0 + by1) / 2;
     line(xl, by0, xl, my - th / 2); line(xl, my + th / 2, xl, by1); line(xl - tk, by0, xl + tk, by0); line(xl - tk, by1, xl + tk, by1);
     ctx.save(); ctx.translate(xl, my); ctx.rotate(-Math.PI / 2); ctx.fillText(lh, 0, 2); ctx.restore();
   }
   ctx.restore();
 }
-function limewash(W, H) {   // a warm lime-plaster wall: slow clouds of tone, a fine grain, light from the top left
-  const c = mk(W, H), x = c.getContext('2d'); let sd = 7;
-  const rnd = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
-  x.fillStyle = '#dcd5ca'; x.fillRect(0, 0, W, H);
-  for (const [n, a, bl] of [[5, 0.5, 260], [14, 0.32, 90], [48, 0.18, 22]]) {
-    const t = mk(n, Math.round(n * H / W)), tx = t.getContext('2d'), id = tx.createImageData(t.width, t.height);
-    for (let i = 0; i < t.width * t.height; i++) { const v = 128 + (rnd() - 0.5) * 120; id.data[i * 4] = id.data[i * 4 + 1] = id.data[i * 4 + 2] = v; id.data[i * 4 + 3] = 255; }
-    tx.putImageData(id, 0, 0);
-    x.save(); x.globalCompositeOperation = 'soft-light'; x.globalAlpha = a; x.filter = `blur(${bl}px)`; x.imageSmoothingQuality = 'high'; x.drawImage(t, -bl, -bl, W + 2 * bl, H + 2 * bl); x.restore();
-  }
-  const gr = mk(W, H), gx = gr.getContext('2d'), gd = gx.createImageData(W, H);
-  for (let i = 0; i < W * H; i++) { const v = 128 + (rnd() - 0.5) * 22; gd.data[i * 4] = gd.data[i * 4 + 1] = gd.data[i * 4 + 2] = v; gd.data[i * 4 + 3] = 255; }
-  gx.putImageData(gd, 0, 0); x.save(); x.globalCompositeOperation = 'soft-light'; x.globalAlpha = 0.5; x.drawImage(gr, 0, 0); x.restore();
-  const lg = x.createRadialGradient(W * 0.18, -H * 0.05, 0, W * 0.3, H * 0.2, H * 1.15);
-  lg.addColorStop(0, 'rgba(255,250,240,0.55)'); lg.addColorStop(0.55, 'rgba(255,250,240,0)'); lg.addColorStop(1, 'rgba(70,58,46,0.38)');
-  x.save(); x.globalCompositeOperation = 'soft-light'; x.fillStyle = lg; x.fillRect(0, 0, W, H); x.restore();
-  return c;
-}
-async function renderA(sku, m, P) {   // main picture: limewash wall, lit, fine dimensions
+async function renderA(sku, m, P) {   // main picture: clean light background, the mirror lit, its dimensions
   const W = 2000, H = 2500, c = mk(W, H), x = c.getContext('2d');
-  x.drawImage(limewash(W, H), 0, 0);
-  const s = Math.min((W - 700) / m.w, (H - 760) / m.h), ox = (W - m.w * s) / 2 - (m.shape === 'circle' ? 0 : 50), oy = (H - m.h * s) / 2 - 70;
-  x.save(); x.globalCompositeOperation = 'multiply'; x.globalAlpha = 0.16; x.filter = `blur(${3.5 * s}px)`; x.fillStyle = '#4b4036'; path(x, P, s, ox + 0.5 * s, oy + 2.4 * s); x.fill(); x.restore();   // it stands 3 cm off the wall
+  const bg = x.createRadialGradient(W / 2, H * 0.42, 50, W / 2, H * 0.5, H * 0.78); bg.addColorStop(0, '#efeeea'); bg.addColorStop(1, '#d9d6cf'); x.fillStyle = bg; x.fillRect(0, 0, W, H);
+  const s = Math.min((W - 760) / m.w, (H - 820) / m.h), ox = (W - m.w * s) / 2 - (m.shape === 'circle' ? 0 : 60), oy = (H - m.h * s) / 2 - 80;
+  x.save(); x.globalCompositeOperation = 'multiply'; x.globalAlpha = 0.12; x.filter = `blur(${3 * s}px)`; x.fillStyle = '#4b4036'; path(x, P, s, ox + 0.4 * s, oy + 2 * s); x.fill(); x.restore();   // it stands 3 cm off the wall
   const g = glowLayer(W, H, P, s, ox, oy, 1);
-  x.save(); x.globalCompositeOperation = 'screen'; x.drawImage(g, 0, 0); x.drawImage(g, 0, 0); x.globalAlpha = 0.6; x.drawImage(g, 0, 0); x.restore();
-  mirrorFace(x, P, s, ox, oy, { img: await roomImg(AT[sku].refl), base: '#d9dddc', blur: 0.012, sat: 0.6, bri: 1.08, con: 0.84, dx: 0.04, tint: '#e6ecea', top: 0.22, bot: 0.1, sheen: 0.16, edge: 0.22, rim: 'rgba(255,255,255,.95)', sw: 'rgba(255,255,255,.85)' });
+  x.save(); x.globalCompositeOperation = 'screen'; x.drawImage(g, 0, 0); x.drawImage(g, 0, 0); x.restore();
+  mirrorFace(x, P, s, ox, oy, { face: [[0, '#f6f8f9'], [0.5, '#e1e6e9'], [1, '#cbd2d7']], sheen: 0.6, edge: 0.14, rim: 'rgba(255,255,255,.95)', sw: 'rgba(120,128,134,.75)' });
   dims(x, m, s, ox, oy, W);
   return c;
 }
-// ---------- the mirror in a real room (pixel by pixel, in linear light, as the wall studio's shader does it)
-const LIN = new Float32Array(256).map((_, i) => { const c = i / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
-const toS = (v) => { v = v < 0 ? 0 : v > 1 ? 1 : v; return 255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055); };
-const pix = (src) => { const c = mk(src.width, src.height), x = c.getContext('2d'); x.drawImage(src, 0, 0); return { w: src.width, h: src.height, d: x.getImageData(0, 0, src.width, src.height).data }; };
-function samp(I, x, y, o, lin) {   // bilinear, o = [r, g, b, a]; lin: colour in linear light, else 0..1
-  x = Math.min(Math.max(x, 0), I.w - 1.001); y = Math.min(Math.max(y, 0), I.h - 1.001);
-  const xi = x | 0, yi = y | 0, fx = x - xi, fy = y - yi, i00 = (yi * I.w + xi) * 4, i10 = i00 + 4, i01 = i00 + I.w * 4, i11 = i01 + 4, d = I.d;
-  const w00 = (1 - fx) * (1 - fy), w10 = fx * (1 - fy), w01 = (1 - fx) * fy, w11 = fx * fy;
-  for (let c = 0; c < 4; c++) {
-    if (lin && c < 3) o[c] = LIN[d[i00 + c]] * w00 + LIN[d[i10 + c]] * w10 + LIN[d[i01 + c]] * w01 + LIN[d[i11 + c]] * w11;
-    else o[c] = (d[i00 + c] * w00 + d[i10 + c] * w10 + d[i01 + c] * w01 + d[i11 + c] * w11) / 255;
-  }
-  return o;
+async function renderB(sku, m, P) {   // the mirror lit on a plain wall, warm evening light from above
+  const W = 3000, H = 2000, c = mk(W, H), x = c.getContext('2d'), base = WALL[sku] || '#b4a591';
+  x.fillStyle = base; x.fillRect(0, 0, W, H);
+  const wash = x.createRadialGradient(W / 2, -H * 0.25, H * 0.1, W / 2, H * 0.2, H * 1.25);   // a wall-washer from the ceiling, falling off downwards
+  wash.addColorStop(0, 'rgba(255,246,230,0.42)'); wash.addColorStop(0.45, 'rgba(255,246,230,0.08)'); wash.addColorStop(1, 'rgba(20,14,8,0.42)');
+  x.fillStyle = wash; x.fillRect(0, 0, W, H);
+  const side = x.createLinearGradient(0, 0, W, 0); side.addColorStop(0, 'rgba(15,10,6,0.3)'); side.addColorStop(0.28, 'rgba(15,10,6,0)'); side.addColorStop(0.72, 'rgba(15,10,6,0)'); side.addColorStop(1, 'rgba(15,10,6,0.3)');
+  x.fillStyle = side; x.fillRect(0, 0, W, H);
+  const wallH = m.h + Math.max(70, m.h * 0.6), s = H / wallH, ox = (W - m.w * s) / 2, oy = (H - m.h * s) / 2 - 0.03 * H;
+  x.save(); x.globalCompositeOperation = 'multiply'; x.globalAlpha = 0.2; x.filter = `blur(${2.5 * s}px)`; x.fillStyle = '#2a211a'; path(x, P, s, ox + 0.3 * s, oy + 1.8 * s); x.fill(); x.restore();
+  const g = glowLayer(W, H, P, s, ox, oy, 1);
+  x.save(); x.globalCompositeOperation = 'screen'; x.drawImage(g, 0, 0); x.drawImage(g, 0, 0); x.drawImage(g, 0, 0); x.restore();
+  mirrorFace(x, P, s, ox, oy, { face: [[0, '#a7aeb3'], [0.5, '#899096'], [1, '#6c7378']], sheen: 0.26, edge: 0.3, rim: 'rgba(255,242,222,.95)', sw: 'rgba(255,255,255,.7)' });
+  return c;
 }
-function homog(S, D) {   // 3x3 projective map taking the 4 points S onto D
-  const A = [], b = [];
-  for (let i = 0; i < 4; i++) { const [x, y] = S[i], [u, v] = D[i]; A.push([x, y, 1, 0, 0, 0, -u * x, -u * y]); b.push(u); A.push([0, 0, 0, x, y, 1, -v * x, -v * y]); b.push(v); }
-  for (let c = 0; c < 8; c++) {
-    let p = c; for (let r = c + 1; r < 8; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r;
-    [A[c], A[p]] = [A[p], A[c]]; [b[c], b[p]] = [b[p], b[c]];
-    for (let r = 0; r < 8; r++) if (r !== c) { const f = A[r][c] / A[c][c]; for (let k = c; k < 8; k++) A[r][k] -= f * A[c][k]; b[r] -= f * b[c]; }
-  }
-  return [...b.map((v, i) => v / A[i][i]), 1];
-}
-const hp = (h, x, y) => { const z = h[6] * x + h[7] * y + h[8]; return [(h[0] * x + h[1] * y + h[2]) / z, (h[3] * x + h[4] * y + h[5]) / z]; };
-const UNIT = [[0, 1], [1, 1], [1, 0], [0, 0]];   // room.json quads run bottom-left, bottom-right, top-right, top-left
-const hash = (n) => { const v = Math.sin(n * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
-let ROOM = null;
-async function room(id) {
-  if (ROOM) return ROOM;
-  const [meta, ph, mk_, li] = await Promise.all([fetch('/rooms/' + id + '/room.json').then((r) => r.json()), loadImg('/rooms/' + id + '/photo.jpg'), loadImg('/rooms/' + id + '/mask.png'), loadImg('/rooms/' + id + '/light.png')]);
-  ROOM = { meta, photo: pix(ph), mask: pix(mk_), light: pix(li) };
-  // the average light on each wall: the finish keeps its own colour where the wall gets the average light
-  const o = [0, 0, 0, 0]; ROOM.ref = meta.walls.map((_, wi) => {
-    const sum = [0, 0, 0]; let n = 0;
-    for (let y = 0; y < ROOM.light.h; y++) for (let x = 0; x < ROOM.light.w; x++) {
-      samp(ROOM.mask, (x + 0.5) / ROOM.light.w * ROOM.mask.w, (y + 0.5) / ROOM.light.h * ROOM.mask.h, o, false); if (o[wi] < 0.9) continue;
-      const i = (y * ROOM.light.w + x) * 4; for (let c = 0; c < 3; c++) sum[c] += LIN[ROOM.light.d[i + c]]; n++;
-    }
-    return sum.map((v) => v / Math.max(1, n));
-  });
-  return ROOM;
-}
-// r23: the mask misses the wall between the legs of the plant stands (x0, y0, x1, y1, corner x) and leaves a corner of the
-// ceiling white at the very top left: pictures start below it
-const FIX = [990, 600, 1275, 865, 1184], POT = [1022, 500, 1126, 603], POTQ = [[1031, 513], [1118, 513], [1106, 599], [1044, 599]], TOP = 100;
-async function renderB(sku, m, P0) {
-  const P = AT[sku].flip ? P0.map(([x, y]) => [m.w - x, y]) : P0;
-  const A = AT[sku], R = await room('r23'), meta = R.meta, [fid, fw, fh] = m.wall;
-  const face = pix(await loadImg('/img/face/' + fid + '.jpg'));
-  const WL = meta.walls.map((w) => ({ wcm: w.w * 100, hcm: w.h * 100, toWall: homog(w.q, UNIT), toImg: homog(UNIT, w.q) }));
-  const wl = WL[A.w], K = 6, FW = Math.round(wl.wcm * K), FH = Math.round(wl.hcm * K);
-  const mx0 = A.cx - m.w / 2, my0 = wl.hcm - A.b - m.h;   // top-left of the mirror on its wall, cm from the wall's top-left corner
-  // front view of that wall: the LED light on it, and the mirror (evening: the glass shows a darker room)
-  const glow = pix(glowLayer(FW, FH, P, K, mx0 * K, my0 * K, 1));
-  const mc = mk(FW, FH); mirrorFace(mc.getContext('2d'), P, K, mx0 * K, my0 * K, { img: await roomImg(A.refl), base: '#3d3f3f', blur: 0.013, sat: 0.75, bri: 0.9, con: 1, dx: 0.04, tint: '#d9dedc', top: 0.1, bot: 0.18, sheen: 0.07, edge: 0.3, rim: 'rgba(255,240,215,.95)', sw: 'rgba(255,255,255,.7)' });
-  const mir = pix(mc);
-  // the picture: 3:2 around the mirror, in photo pixels
-  const PW = R.photo.w, PH = R.photo.h;
-  const [cxI, cyI] = hp(wl.toImg, A.cx / wl.wcm, (my0 + m.h / 2) / wl.hcm), [, tI] = hp(wl.toImg, A.cx / wl.wcm, my0 / wl.hcm), [, bI] = hp(wl.toImg, A.cx / wl.wcm, (my0 + m.h) / wl.hcm);
-  const cw = Math.min(PW, Math.max(1250, (bI - tI) * 3.9)), ch = Math.min(PH, cw / 1.5), cx0 = Math.min(Math.max(cxI - cw / 2, 0), PW - cw), cy0 = Math.min(Math.max(cyI - ch * 0.46, TOP), PH - ch);
-  const OW = 1500, OH = 1000, out = mk(OW, OH), ox = out.getContext('2d'), od = ox.createImageData(OW, OH), D = od.data;
-  const E = [0.7, 0.68, 0.64];   // early evening: the room a little darker and warmer, the LED does the rest
-  const ph = [0, 0, 0, 0], mk4 = [0, 0, 0, 0], cl = [0, 0, 0, 0], tx = [0, 0, 0, 0], gl = [0, 0, 0, 0], mr = [0, 0, 0, 0], nm = [0, 0, 0, 0], col = [0, 0, 0];
-  for (let oy = 0; oy < OH; oy++) for (let oxp = 0; oxp < OW; oxp++) {
-    const px = cx0 + (oxp + 0.5) * cw / OW - 0.5, py = cy0 + (oy + 0.5) * ch / OH - 0.5;
-    samp(R.photo, px, py, ph, true); samp(R.mask, px, py, mk4, false);
-    let wi = 0, cov = mk4[0]; for (let k = 1; k < meta.walls.length; k++) if (mk4[k] > cov) { cov = mk4[k]; wi = k; }
-    if (FIX && cov < 0.5 && px > FIX[0] && px < FIX[2] && py > FIX[1] && py < FIX[3]) {   // wall seen between the legs of the plant stands, missed by the mask
-      const l = 0.2126 * ph[0] + 0.7152 * ph[1] + 0.0722 * ph[2], mx = Math.max(ph[0], ph[1], ph[2]), mn = Math.min(ph[0], ph[1], ph[2]);
-      if (l > 0.08 && mx - mn < 0.1 * mx + 0.015) { cov = 1; wi = px < FIX[4] ? 0 : 1; }
-    }
-    if (cov < 0.6) {   // the mask stops a pixel or two short of the furniture: bare wall left there shows as a white fringe
-      let nb = 0, nw = 0; for (let a = 0; a < 8; a++) { samp(R.mask, px + Math.cos(a * Math.PI / 4) * 3.5, py + Math.sin(a * Math.PI / 4) * 3.5, nm, false); for (let k = 0; k < meta.walls.length; k++) if (nm[k] > nb) { nb = nm[k]; nw = k; } }
-      if (nb > 0.5) {
-        samp(R.light, (px + 0.5) / PW * R.light.w - 0.5, (py + 0.5) / PH * R.light.h - 0.5, cl, true);
-        const lp = 0.2126 * ph[0] + 0.7152 * ph[1] + 0.0722 * ph[2], lc = 0.2126 * cl[0] + 0.7152 * cl[1] + 0.0722 * cl[2] + 0.002, mx = Math.max(ph[0], ph[1], ph[2]), mn = Math.min(ph[0], ph[1], ph[2]);
-        if (Math.abs(lp / lc - 1) < 0.14 && mx - mn < 0.08 * mx + 0.01) { cov = 1; wi = nw; }
-      }
-    }
-    if (px > POT[0] && px < POT[2] && py > POT[1] && py < POT[3]) {   // around the white pot the mask is a box: the pot itself (its outline,
-      if (inside(POTQ, px, py)) cov = 0;                                // read on the photo) stays, the bare wall around it takes the finish
-      else {
-        samp(R.light, (px + 0.5) / PW * R.light.w - 0.5, (py + 0.5) / PH * R.light.h - 0.5, cl, true);
-        const lp = 0.2126 * ph[0] + 0.7152 * ph[1] + 0.0722 * ph[2], lc = 0.2126 * cl[0] + 0.7152 * cl[1] + 0.0722 * cl[2] + 0.002, mx = Math.max(ph[0], ph[1], ph[2]), mn = Math.min(ph[0], ph[1], ph[2]);
-        if (Math.abs(lp / lc - 1) < 0.2 && mx - mn < 0.1 * mx + 0.015) { cov = 1; wi = 0; }
-      }
-    }
-    for (let c = 0; c < 3; c++) col[c] = ph[c] * E[c];
-    if (cov > 0.002) {
-      const W_ = WL[wi], [u, v] = hp(W_.toWall, px, py), X = u * W_.wcm, Y = v * W_.hcm;
-      const k = Math.floor(X / fw), s = X / fw - k; let t = (Y + (fh - W_.hcm) / 2) / fh; if (hash(k * 1.7 + wi * 13.1) > 0.5) t = 1 - t;
-      samp(face, s * face.w, t * face.h, tx, true); const vary = 1 + (hash(k * 3.13 + 0.7 + wi) - 0.5) * 0.07;
-      samp(R.light, (px + 0.5) / PW * R.light.w - 0.5, (py + 0.5) / PH * R.light.h - 0.5, cl, true);
-      const lp = 0.2126 * ph[0] + 0.7152 * ph[1] + 0.0722 * ph[2], lc = 0.2126 * cl[0] + 0.7152 * cl[1] + 0.0722 * cl[2] + 0.002;
-      const det = Math.pow(Math.min(1.45, Math.max(0.45, lp / lc)), 0.45), ref = R.ref[wi];
-      let a = 0; if (wi === A.w) { samp(glow, X * K, Y * K, gl, true); samp(mir, X * K, Y * K, mr, true); a = mr[3]; }
-      for (let c = 0; c < 3; c++) {
-        const albedo = tx[c] * vary; let w = albedo * cl[c] / ref[c] * det * E[c];
-        if (wi === A.w) w += albedo * gl[c] * gl[3] * 2.8;   // the backlight on the finish (the glow layer is not premultiplied)
-        if (a > 0) w = w * (1 - a) + mr[c] * a;
-        col[c] = col[c] * (1 - cov) + w * cov;
-      }
-    }
-    const i = (oy * OW + oxp) * 4; D[i] = toS(col[0]); D[i + 1] = toS(col[1]); D[i + 2] = toS(col[2]); D[i + 3] = 255;
-  }
-  ox.putImageData(od, 0, 0);
-  const vg = ox.createRadialGradient(OW / 2, OH * 0.45, OH * 0.35, OW / 2, OH * 0.5, OW * 0.75); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(20,14,8,0.28)');
-  ox.fillStyle = vg; ox.fillRect(0, 0, OW, OH);   // a soft vignette, as a photographer's lens gives
-  log(sku, 'room crop', Math.round(cx0), Math.round(cy0), Math.round(cw), 'x', Math.round(ch));
-  return out;
-}
-async function save(c, p) { const b = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.93)); await fetch('/save/' + p, { method: 'POST', body: b }); }
-await document.fonts.load('600 48px Assistant');
+async function save(c, p) { const b = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.95)); await fetch('/save/' + p, { method: 'POST', body: b }); }
+await document.fonts.load('700 64px Assistant');
 for (const [sku, m] of Object.entries(MIR)) {
   if (only.length && !only.includes(sku)) continue;
   const P = m.shape === 'mask' ? await traced(sku, m) : m.shape === 'pts' ? fromPts(m) : geo(m);
   await fetch('/save/contours/' + sku + '.json', { method: 'POST', body: JSON.stringify(P.map(([a, b]) => [+a.toFixed(2), +b.toFixed(2)])) });
-  const t0 = performance.now();
   if (!Q.get('b')) { const a = await renderA(sku, m, P); await save(a, 'A/' + sku + '.jpg'); if (Q.get('show')) { a.style.maxWidth = '20%'; document.getElementById('cvs').append(a); } }
   if (!Q.get('a')) { const b = await renderB(sku, m, P); await save(b, 'B/' + sku + '.jpg'); if (Q.get('show')) document.getElementById('cvs').append(b); }
-  log(sku, 'saved', Math.round(performance.now() - t0), 'ms');
+  log(sku, 'saved');
 }
 window.__done = true; log('DONE');
 </script>
