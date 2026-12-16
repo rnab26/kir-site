@@ -53,6 +53,10 @@
   function costOf(p) { var c = p && COST[p.img]; return c && c.h != null ? +c.h : null; }   // purchase price before VAT (Sheet column L)
   function vatF() { return 1 + (window.KIRquote ? window.KIRquote.vatRate() : 18) / 100; }
   function exVat(n, nv) { return nv ? +n : round2(+n / vatF()); }   // a quote amount before VAT (amounts of a 'without VAT' quote already are)
+  // site prices shown before VAT (data/site.json > priceBasis = "ht"): new quotes are typed before VAT and the VAT is added (o.ht)
+  function htSite() { return !!(window.KIR && window.KIR.shop && window.KIR.shop.ht); }
+  function netQ(o) { return !!(o && (o.noVat || o.ht)); }   // the amounts of this quote are before VAT
+  function catP(p, o) { return p == null ? null : netQ(o) ? round2(p / vatF()) : p; }   // a catalogue price (VAT included) in this quote's terms
 
   /* ---------- shared database (shopdb.js, Supabase): on once a staff account is signed in ---------- */
   var DB = window.KIRdb || null;
@@ -161,7 +165,7 @@
   function markSeen(id) { seen[id] = 1; save('kir-pro-seen-v1', seen); }
   function blank() {
     return { id: '', date: nowIso(), lang: K.lang || 'he', items: [], c: { name: '', phone: '', email: '', city: '', address: '', delivery: 'pickup', notes: '' },
-      disc: { v: 0, pct: false }, deliv: 0, status: 'draft', po: {}, payments: [], client_id: '', saved: false, from: '' };
+      disc: { v: 0, pct: false }, deliv: 0, status: 'draft', po: {}, payments: [], client_id: '', saved: false, from: '', ht: htSite() };
   }
   var draft = load(LS.draft, null) || blank();
   if (!draft.payments) draft.payments = [];
@@ -224,7 +228,7 @@
     var miss = 0;
     var items = o.items.map(function (x) {
       if (x.custom) return { id: x.id, custom: true, r: x.r || '', s: x.s || '', q: x.q, p: x.p, img: isPhoto(x.img) ? x.img : '', sup: x.sup || '', u: x.u || '', nm: x.nm || { he: '' }, nf: x.nf || '', cost: x.cst != null ? x.cst : null };
-      var p = DATA[x.id], cp = p && p.p != null ? (o.noVat ? round2(p.p / vatF()) : p.p) : null;
+      var p = DATA[x.id], cp = p && p.p != null ? catP(p.p, o) : null;
       if (!p) { miss++; return { id: x.id, r: x.r || x.id, s: x.s || '', q: x.q, p: x.p, p0: x.p0, img: x.img || '', sup: x.sup || cfg.def, nm: x.nm || { he: x.id }, missing: true }; }
       return { id: p.id, f: p.f, r: p.r, s: p.s, q: x.q, p: x.p === undefined ? cp : x.p, p0: cp, img: p.img, sup: supOf(p), nm: { he: p.he, fr: p.fr, en: p.en }, chk: x.chk || '', cost: x.cst != null ? x.cst : costOf(p), c0: costOf(p) };
     });
@@ -812,7 +816,7 @@
         if (!q.value.trim()) { sugg.innerHTML = ''; return; }
         sugg.innerHTML = res.length ? res.map(function (p, i) {
           return '<li role="option" data-pick="' + esc(p.id) + '"' + (i === 0 ? ' aria-selected="true"' : '') + '><img src="' + K.base + '/assets/img/thumb/' + esc(p.img) + '.jpg" alt="" width="40" height="50" loading="lazy"><span><b><bdi>' + esc(p.r) + '</bdi></b> ' + esc(pname(p)) +
-            '<small><bdi>' + esc(p.s || '') + '</bdi> · ' + (p.p != null ? money(p.p) : esc(t('onRequest'))) + ' · ' + esc(supLabel(p)) + (p.oos ? ' · ' + esc(t('oos')) : '') + '</small></span></li>';
+            '<small><bdi>' + esc(p.s || '') + '</bdi> · ' + (p.p != null ? money(catP(p.p, draft)) : esc(t('onRequest'))) + ' · ' + esc(supLabel(p)) + (p.oos ? ' · ' + esc(t('oos')) : '') + '</small></span></li>';
         }).join('') : '<li class="pro-none">' + esc(t('noMatch')) + '</li>';
       };
       var pick = function (id) {
@@ -875,7 +879,7 @@
   function costTotals(f, T) {   // cost of all lines that have one, margin on the price after discount (delivery excluded)
     var cost = 0, miss = 0, base = 0;
     f.items.forEach(function (x) { if (x.p == null || x.p === '') return; if (x.cost == null || x.cost === '') { miss++; return; } cost += +x.cost * x.q; base += +x.p * x.q; });
-    var share = T.sub > 0 ? base / T.sub : 0, net = exVat(base - T.disc * share, f.noVat);
+    var share = T.sub > 0 ? base / T.sub : 0, net = exVat(base - T.disc * share, netQ(f));
     return { cost: round2(cost), margin: round2(net - cost), pct: net > 0 ? Math.round((net - cost) / net * 100) : 0, miss: miss, any: base > 0 };
   }
   function costSumHtml(f, T) {
@@ -957,8 +961,8 @@
         (x.custom ? phHtml(x) : x.img ? '<img src="' + K.base + '/assets/img/thumb/' + esc(x.img) + '.jpg" alt="" width="56" height="70" loading="lazy">' : '<span class="pro-noimg"></span>') +
         '<div class="pro-li-info">' + info + '</div>' +
         '<div class="pro-li-q"><button type="button" data-dq="-1" aria-label="−">−</button><input type="number" min="1" max="99999" inputmode="numeric" value="' + x.q + '" data-q-i aria-label="' + esc(t('qty')) + '"><button type="button" data-dq="1" aria-label="+">+</button></div>' +
-        '<div class="pro-li-p"><label class="pro-li-pp"><small class="pro-li-lbl">' + esc(t('unitPrice')) + ' (₪, ' + esc(t(f.noVat ? 'exVat' : 'incVat')) + ')</small><input type="number" min="0" step="0.01" inputmode="decimal" value="' + esc(price) + '" placeholder="' + esc(t('onRequest')) + '" data-p-i></label>' +
-        (!x.custom && x.p0 != null && +x.p !== +x.p0 ? '<button type="button" class="link" data-reset-p>' + esc(t('catalogPrice')) + ' ' + money(x.p0) + '</button>' : '') + costHtml(x, f.noVat) + '</div>' +
+        '<div class="pro-li-p"><label class="pro-li-pp"><small class="pro-li-lbl">' + esc(t('unitPrice')) + ' (₪, ' + esc(t(netQ(f) ? 'exVat' : 'incVat')) + ')</small><input type="number" min="0" step="0.01" inputmode="decimal" value="' + esc(price) + '" placeholder="' + esc(t('onRequest')) + '" data-p-i></label>' +
+        (!x.custom && x.p0 != null && +x.p !== +x.p0 ? '<button type="button" class="link" data-reset-p>' + esc(t('catalogPrice')) + ' ' + money(x.p0) + '</button>' : '') + costHtml(x, netQ(f)) + '</div>' +
         '<strong class="pro-li-t">' + (price !== '' ? money(x.p * x.q) : '—') + '</strong>' +
         '<button class="qremove" type="button" data-rm aria-label="' + esc(t('remove')) + '">✕</button></li>';
     }).join('') + '</ul>' + freeActs();
@@ -968,6 +972,7 @@
       '<label class="fld"><span>' + esc(t('deliveryFee')) + '</span><input type="number" min="0" step="1" inputmode="decimal" value="' + (+draft.deliv || '') + '" data-deliv></label></div>' +
       '<dl class="sum">' + (T.disc || T.deliv ? '<div><dt>' + esc(t('subtotal')) + '</dt><dd>' + money(T.sub) + '</dd></div>' : '') +
       (T.disc ? '<div><dt>' + esc(t('discount')) + '</dt><dd>− ' + money(T.disc) + '</dd></div>' : '') + (T.deliv ? '<div><dt>' + esc(t('deliveryFee')) + '</dt><dd>' + money(T.deliv) + '</dd></div>' : '') +
+      (f.ht && !f.noVat ? '<div><dt>' + esc(t('totalNoVat')) + '</dt><dd>' + money(T.net) + '</dd></div><div><dt>' + esc(t('vatLine').replace('{vat}', Q.vatRate())) + '</dt><dd>' + money(T.vat) + '</dd></div>' : '') +
       '<div class="sum-total"><dt>' + esc(t(f.noVat ? 'totalNoVat' : 'total')) + '</dt><dd>' + money(T.total) + '</dd></div></dl>' +
       '<label class="pro-novat"><input type="checkbox" data-novat' + (f.noVat ? ' checked' : '') + '><span><b>' + esc(t('noVatLbl')) + '</b><small>' + esc(t('noVatHint')) + '</small></span></label>' + (T.quote ? '<p class="note">+ ' + T.quote + ' ' + esc(t('quoteItems')) + '</p>' : '') + costSumHtml(f, T) +
       '<div class="pro-next"><button class="btn" type="button" data-clear>' + esc(t('clear')) + '</button>' + (inl && P('items') !== $('[data-pane="items"]') ? '' : '<button class="btn btn-dark" type="button" data-go="client">' + esc(t('nextClient')) + '</button>') + '</div></div>';
@@ -998,7 +1003,7 @@
       var bx = $('[data-rlbox]', li), rq = $('[data-rlq]', li), rs = $('[data-rls]', li);
       var drawRl = function () {
         var r = search(rq.value);
-        rs.innerHTML = rq.value.trim() ? (r.length ? r.map(function (p) { return '<li role="option" data-rlpick="' + esc(p.id) + '"><img src="' + K.base + '/assets/img/thumb/' + esc(p.img) + '.jpg" alt="" width="40" height="50" loading="lazy"><span><b><bdi>' + esc(p.r) + '</bdi></b> ' + esc(pname(p)) + '<small><bdi>' + esc(p.s || '') + '</bdi> · ' + (p.p != null ? money(p.p) : esc(t('onRequest'))) + ' · ' + esc(supLabel(p)) + '</small></span></li>'; }).join('') : '<li class="pro-none">' + esc(t('relinkNone')) + '</li>') : '';
+        rs.innerHTML = rq.value.trim() ? (r.length ? r.map(function (p) { return '<li role="option" data-rlpick="' + esc(p.id) + '"><img src="' + K.base + '/assets/img/thumb/' + esc(p.img) + '.jpg" alt="" width="40" height="50" loading="lazy"><span><b><bdi>' + esc(p.r) + '</bdi></b> ' + esc(pname(p)) + '<small><bdi>' + esc(p.s || '') + '</bdi> · ' + (p.p != null ? money(catP(p.p, draft)) : esc(t('onRequest'))) + ' · ' + esc(supLabel(p)) + '</small></span></li>'; }).join('') : '<li class="pro-none">' + esc(t('relinkNone')) + '</li>') : '';
       };
       $$('[data-relink]', li).forEach(function (b) { b.addEventListener('click', function () { bx.hidden = !bx.hidden; if (!bx.hidden) { rq.value = it.nf || (it.custom ? Q.nameOf(it, K.lang) : it.chk || ''); drawRl(); rq.focus(); rq.select(); } }); });
       rq.addEventListener('input', drawRl);
@@ -1020,7 +1025,8 @@
     $('[data-deliv]', sum).addEventListener('change', function (e) { draft.deliv = Math.max(0, parseFloat(e.target.value) || 0); touch(); drawLines(); renderTop(); drawHead(); });
     // switching a quote to / from 'without VAT' converts the amounts already typed, so the customer price stays the same before VAT
     $('[data-novat]', sum).addEventListener('change', function (e) {
-      var nv = e.target.checked, k = nv ? 1 / vatF() : vatF(), cv = function (n) { return round2(+n * k); };
+      // a quote typed before VAT (o.ht) keeps its amounts: only the VAT line goes or comes back
+      var nv = e.target.checked, k = draft.ht ? 1 : nv ? 1 / vatF() : vatF(), cv = function (n) { return round2(+n * k); };
       draft.items.forEach(function (it) { if (it.p != null && it.p !== '') it.p = cv(it.p); });
       if (+draft.deliv) draft.deliv = cv(draft.deliv);
       if (draft.disc && !draft.disc.pct && +draft.disc.v) draft.disc.v = cv(draft.disc.v);
@@ -1554,8 +1560,8 @@
       var known = orders.filter(function (x) { return x.id === o.id; })[0];
       if (known) { draft = clone(known); save(LS.draft, draft); toast(t('alreadyHist')); pendingLink = { o: o.id }; return; }
       if (draft.items.length && !draft.saved && !confirm(t('confirmReplace'))) return;
-      var d = blank(); d.id = o.id; d.date = o.date; d.lang = o.lang; d.c = Object.assign(d.c, o.c); d.disc = o.disc; d.deliv = o.deliv; d.noVat = !!o.noVat; d.status = 'check'; d.from = o.c.name || o.id;
-      d.items = o.items.map(function (x) { if (x.custom) return { id: x.id, custom: true, q: x.q, p: x.p, r: x.r || '', s: x.s || '', img: x.img || '', nm: x.nm }; var p = DATA[x.id]; var it = { id: x.id, q: x.q, r: p ? p.r : x.id, s: p ? p.s : '', img: p ? p.img : '', nm: p ? { he: p.he, fr: p.fr, en: p.en } : { he: x.id } }; if (p && x.p != null && +x.p !== +p.p) it.p = x.p; return it; });
+      var d = blank(); d.id = o.id; d.date = o.date; d.lang = o.lang; d.c = Object.assign(d.c, o.c); d.disc = o.disc; d.deliv = o.deliv; d.noVat = !!o.noVat; d.ht = !!o.ht; d.status = 'check'; d.from = o.c.name || o.id;
+      d.items = o.items.map(function (x) { if (x.custom) return { id: x.id, custom: true, q: x.q, p: x.p, r: x.r || '', s: x.s || '', img: x.img || '', nm: x.nm }; var p = DATA[x.id]; var it = { id: x.id, q: x.q, r: p ? p.r : x.id, s: p ? p.s : '', img: p ? p.img : '', nm: p ? { he: p.he, fr: p.fr, en: p.en } : { he: x.id } }; if (p && x.p != null && +x.p !== +catP(p.p, d)) it.p = x.p; return it; });
       draft = d; save(LS.draft, draft); toast(t('loadedReq').replace('{name}', d.from)); pendingLink = { step: 'items' };
     } else if (h.indexOf('#o=') === 0 || h.indexOf('#c=') === 0) {
       pendingLink = h.indexOf('#o=') === 0 ? { o: decodeURIComponent(h.slice(3)) } : { c: decodeURIComponent(h.slice(3)) };

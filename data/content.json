@@ -3,13 +3,13 @@
     "lang": "he", "dir": "rtl", "locale": "he_IL", "prefix": "",
     "tagline": "חיפוי קירות שמרגישים",
     "metaTitleHome": "חיפוי קירות ופאנלים לקיר — סרגלים, דמוי עץ, שיש וטרוורטין | {brand}",
-    "metaDescHome": "קטלוג חיפוי קירות: סרגלים מחורצים לקיר, פלטות PVC ו־SPC דמוי שיש וטרוורטין, חיפוי אבן גמיש, פאנלים תלת־ממדיים ומראות LED. מחירים כולל מע״מ והצעת מחיר מהירה בוואטסאפ.",
+    "metaDescHome": "קטלוג חיפוי קירות: סרגלים מחורצים לקיר, פלטות PVC ו־SPC דמוי שיש וטרוורטין, חיפוי אבן גמיש, פאנלים תלת־ממדיים ומראות LED. מחירים לפני מע״מ והצעת מחיר מהירה בוואטסאפ.",
     "nav": {"catalog": "קטלוג", "looks": "מראות וחומרים", "studio": "סטודיו קיר", "calc": "מחשבון", "guide": "מדריך", "contact": "צור קשר", "list": "עגלת קניות"},
     "ui": {
       "skip": "דלג לתוכן", "menu": "תפריט", "close": "סגירה", "search": "חיפוש לפי שם, צבע או מק״ט", "all": "הכול",
       "category": "סוג מוצר", "look": "מראה", "color": "צבע", "sort": "מיון", "sortDefault": "מומלץ", "sortPriceAsc": "מחיר: מהנמוך", "sortPriceDesc": "מחיר: מהגבוה",
       "results": "מוצרים", "noResults": "לא נמצאו מוצרים. נסו לנקות את הסינון.", "clear": "ניקוי סינון",
-      "sku": "מק״ט", "size": "מידה", "finish": "גימור", "matte": "מט", "gloss": "מבריק", "priceVat": "כולל מע״מ", "perUnit": "ליחידה", "perM2": "למ״ר (משוער)",
+      "sku": "מק״ט", "size": "מידה", "finish": "גימור", "matte": "מט", "gloss": "מבריק", "priceVat": "כולל מע״מ", "priceExVat": "לפני מע״מ", "perUnit": "ליחידה", "perM2": "למ״ר (משוער)",
       "onRequest": "מחיר לפי בקשה", "preorder": "בהזמנה מראש", "inStock": "זמין", "add": "הוספה לעגלה", "added": "בעגלה ✓", "ask": "שאלו בוואטסאפ",
       "width": "רוחב", "length": "אורך", "cm": "ס״מ", "m": "מ׳", "height": "גובה",
       "related": "עוד באותו סגנון", "seeOnWall": "ראו על הקיר", "details": "פרטי המוצר", "home": "ראשי", "viewAll": "לכל המוצרים", "explore": "לגלות",
@@ -17,7 +17,7 @@
       "sendWa": "שליחה בוואטסאפ", "copy": "העתקת הרשימה", "copied": "הועתק ✓", "listIntro": "שלום, אני רוצה להזמין:", "estTotal": "סה״כ משוער (מוצרים עם מחיר)",
       "noContact": "פרטי הקשר יתעדכנו בקרוב. בינתיים אפשר להעתיק את הרשימה.", "ref": "מק״ט פנימי",
       "illustration": "הדמיה להמחשה בלבד. הגוון בפועל עשוי להשתנות — מומלץ לראות דוגמה.",
-      "lang": "Français", "langCode": "fr", "priceNote": "המחירים כוללים מע״מ ועשויים להשתנות. המחיר הסופי נקבע בהצעת המחיר.",
+      "lang": "Français", "langCode": "fr", "priceNote": "המחירים לפני מע״מ; המע״מ מתווסף בסל ובהצעת המחיר. המחירים עשויים להשתנות, המחיר הסופי נקבע בהצעת המחיר.",
       "breadcrumb": "ניווט", "products": "מוצרים", "viewPlate": "פלטה מלאה", "viewPhoto": "תמונה אמיתית", "inRoom": "בחדר", "plateNote": "הדמיה של פלטה שלמה לפי המידות, מתוך צילום הדגם.",
       "viewSlats": "שני סרגלים", "variants": "דגמים בסדרה", "models": "דגמים", "from": "החל מ־", "choose": "בחירת דגם", "series": "סדרה"
     },
@@ -49,7 +49,7 @@
     "faq": [
       ["מה ההבדל בין סרגל לפלטה?", "סרגל הוא פס צר (בדרך כלל 10–40 ס״מ רוחב ו־2.90 מ׳ אורך) שמרכיבים זה לצד זה, לרוב עם חריצים שיוצרים מראה מחורץ. פלטה היא לוח רחב (כ־96–122 ס״מ) שמכסה שטח גדול בבת אחת, למשל במראה שיש, טרוורטין או בטון."],
       ["מה ההבדל בין PVC ל־SPC?", "שניהם חומרים סינתטיים קלים לתחזוקה. SPC (אבן־פולימר) הוא חומר קשיח וצפוף יותר, ו־PVC קל יותר ונוח לחיתוך. בכל דף מוצר מצוין סוג החומר כשהוא ידוע."],
-      ["האם המחירים כוללים מע״מ?", "כן. כל המחירים באתר כוללים מע״מ. בדגמים ללא מחיר — המחיר נמסר בהצעת המחיר."],
+      ["האם המחירים כוללים מע״מ?", "לא. כל המחירים באתר מוצגים לפני מע״מ; המע״מ מתווסף בסל ובהצעת המחיר. בדגמים ללא מחיר — המחיר נמסר בהצעת המחיר."],
       ["איך מחשבים כמה יחידות צריך?", "מחלקים את רוחב הקיר ברוחב היחידה ומעגלים למעלה, ומוסיפים כ־10% לחיתוכים. המחשבון באתר עושה את זה בשבילכם."],
       ["איך מקבלים הצעת מחיר?", "מוסיפים מוצרים לרשימה ושולחים אותה בוואטסאפ, או פונים אלינו דרך עמוד צור קשר."],
       ["למה הגוון בתמונה שונה מהמציאות?", "התמונות צולמו בתנאי תאורה משתנים. לפני הזמנה מומלץ לראות דוגמה פיזית או לבקש תמונה נוספת."]
@@ -71,7 +71,7 @@
     "contactPending": "פרטי הקשר המלאים יפורסמו כאן בקרוב.",
     "listDesc": "כאן נשמרים המוצרים שבחרתם. בדקו כמויות והמשיכו להשלמת ההזמנה.",
     "notFound": "העמוד לא נמצא", "notFoundLead": "אולי הקיר הזה עדיין ריק. חזרו לקטלוג.",
-    "footer": "חיפוי קירות ופאנלים דקורטיביים. אולם תצוגה בנתניה. המחירים כוללים מע״מ.",
+    "footer": "חיפוי קירות ופאנלים דקורטיביים. אולם תצוגה בנתניה. המחירים לפני מע״מ.",
     "productTitle": "{name} — {sku} | {brand}",
     "productDesc": "{name}. {size}{price} צפו בתמונה, חשבו כמויות ובקשו הצעת מחיר בוואטסאפ.",
     "categories": {
@@ -81,7 +81,7 @@
       "deco": {"slug": "3d-panels", "name": "פאנלים תלת־ממדיים", "title": "פאנלים דקורטיביים תלת־ממדיים לקיר — קשקשים ומשושים", "intro": "פאנלים בדוגמאות קשקשים ומשושים בגוונים לבן, שחור, דמוי עץ ובד — ליצירת קיר מוקד עם עומק וצל."},
       "stone": {"slug": "stone", "name": "חיפוי דמוי אבן", "title": "חיפוי דמוי אבן ואבן גמישה לקיר", "intro": "אבן גמישה, אבן מסותתת, סלע ולבנים — מראה של אבן טבעית במשקל קל ובהתקנה פשוטה יותר."},
       "outdoor": {"slug": "outdoor", "name": "חיפוי חוץ", "title": "חיפוי חוץ לחזיתות — דמוי עץ ואבן", "intro": "חיפויים לחזיתות ולקירות חוץ בדמוי עץ ואבן חול."},
-      "deck": {"slug": "decking", "name": "דק WPC", "title": "דק WPC דמוי עץ", "intro": "לוחות דק מחומר WPC עם טקסטורת עץ מובלטת, במגוון גווני חום."},
+      "deck": {"slug": "decking", "name": "דק סינטטי", "title": "דק סינטטי (WPC) דמוי עץ", "intro": "לוחות דק סינטטי מחומר WPC עם טקסטורת עץ מובלטת, במגוון גווני חום."},
       "mirror": {"slug": "led-mirrors", "name": "מראות LED", "title": "מראות LED עם תאורה אחורית", "intro": "מראות עגולות, אורגניות וקפסולה עם תאורה אחורית בשלושה גוונים — משלימות מושלמות לקיר מחופה."},
       "cornice": {"slug": "cornices", "name": "קרניזים", "title": "קרניזים לתקרה ולקיר", "intro": "קרניזים לבנים בפרופילים קעורים ומפוספסים במגוון גדלים, לסיום נקי בין קיר לתקרה."},
       "skirting": {"slug": "skirting", "name": "שיפולים", "title": "שיפולים לבנים ושחורים", "intro": "שיפולים בגובה 6–12 ס״מ בלבן ובשחור."},
@@ -106,13 +106,13 @@
     "lang": "fr", "dir": "ltr", "locale": "fr_FR", "prefix": "fr/",
     "tagline": "Des murs qui se ressentent",
     "metaTitleHome": "Revêtement mural en Israël — lames, panneaux effet bois, marbre, travertin | {brand}",
-    "metaDescHome": "Catalogue de revêtements muraux en Israël : lames rainurées (tasseaux), panneaux PVC et SPC effet marbre et travertin, pierre flexible, panneaux 3D et miroirs LED. Prix TTC et devis rapide sur WhatsApp.",
+    "metaDescHome": "Catalogue de revêtements muraux en Israël : lames rainurées (tasseaux), panneaux PVC et SPC effet marbre et travertin, pierre flexible, panneaux 3D et miroirs LED. Prix HT et devis rapide sur WhatsApp.",
     "nav": {"catalog": "Catalogue", "looks": "Matières", "studio": "Studio mur", "calc": "Calculateur", "guide": "Guide", "contact": "Contact", "list": "Panier"},
     "ui": {
       "skip": "Aller au contenu", "menu": "Menu", "close": "Fermer", "search": "Rechercher par nom, couleur ou référence", "all": "Tout",
       "category": "Type", "look": "Aspect", "color": "Couleur", "sort": "Trier", "sortDefault": "Recommandé", "sortPriceAsc": "Prix croissant", "sortPriceDesc": "Prix décroissant",
       "results": "produits", "noResults": "Aucun produit trouvé. Essayez d'effacer les filtres.", "clear": "Effacer les filtres",
-      "sku": "Réf.", "size": "Dimensions", "finish": "Finition", "matte": "Mat", "gloss": "Brillant", "priceVat": "TTC", "perUnit": "l'unité", "perM2": "le m² (estimé)",
+      "sku": "Réf.", "size": "Dimensions", "finish": "Finition", "matte": "Mat", "gloss": "Brillant", "priceVat": "TTC", "priceExVat": "HT", "perUnit": "l'unité", "perM2": "le m² (estimé)",
       "onRequest": "Prix sur demande", "preorder": "Sur commande", "inStock": "Disponible", "add": "Ajouter au panier", "added": "Dans le panier ✓", "ask": "Demander sur WhatsApp",
       "width": "Largeur", "length": "Longueur", "cm": "cm", "m": "m", "height": "Hauteur",
       "related": "Dans le même style", "seeOnWall": "Voir sur le mur", "details": "Détails du produit", "home": "Accueil", "viewAll": "Tous les produits", "explore": "Découvrir",
@@ -120,7 +120,7 @@
       "sendWa": "Envoyer sur WhatsApp", "copy": "Copier la liste", "copied": "Copié ✓", "listIntro": "Bonjour, je souhaite commander :", "estTotal": "Total estimé (produits avec prix)",
       "noContact": "Les coordonnées seront publiées très bientôt. En attendant, vous pouvez copier la liste.", "ref": "Réf. interne",
       "illustration": "Simulation à titre indicatif. La teinte réelle peut varier : demandez un échantillon.",
-      "lang": "עברית", "langCode": "he", "priceNote": "Prix TTC (TVA israélienne incluse), susceptibles d'évoluer. Le prix final figure sur le devis.",
+      "lang": "עברית", "langCode": "he", "priceNote": "Prix hors TVA (HT) ; la TVA israélienne s'ajoute dans le panier et sur le devis. Prix susceptibles d'évoluer, le prix final figure sur le devis.",
       "breadcrumb": "Fil d'Ariane", "products": "produits", "viewPlate": "Panneau entier", "viewPhoto": "Photo réelle", "inRoom": "Dans une pièce", "plateNote": "Simulation du panneau entier aux dimensions réelles, à partir de la photo du modèle.",
       "viewSlats": "Deux lames", "variants": "Modèles de la série", "models": "modèles", "from": "dès ", "choose": "Choisir le modèle", "series": "série"
     },
@@ -152,7 +152,7 @@
     "faq": [
       ["Quelle différence entre une lame et un panneau ?", "Une lame (ou tasseau) est une bande étroite, généralement de 10 à 40 cm de large et 2,90 m de long, posée côte à côte, souvent rainurée. Un panneau est large (environ 96 à 122 cm) et couvre une grande surface d'un coup, par exemple en effet marbre, travertin ou béton."],
       ["PVC ou SPC : quelle différence ?", "Ce sont deux matériaux synthétiques faciles d'entretien. Le SPC (composite pierre-polymère) est plus rigide et plus dense ; le PVC est plus léger et se découpe facilement. Le matériau est indiqué sur la fiche produit lorsqu'il est connu."],
-      ["Les prix incluent-ils la TVA ?", "Oui, tous les prix affichés sont TTC (TVA israélienne incluse). Pour les modèles sans prix, le tarif figure sur le devis."],
+      ["Les prix incluent-ils la TVA ?", "Non : tous les prix affichés sont hors TVA (HT). La TVA israélienne s'ajoute dans le panier et sur le devis. Pour les modèles sans prix, le tarif figure sur le devis."],
       ["Comment calculer la quantité ?", "Divisez la largeur du mur par la largeur d'une unité, arrondissez au supérieur et ajoutez environ 10 % pour les coupes. Le calculateur du site le fait pour vous."],
       ["Comment obtenir un devis ?", "Ajoutez des produits à votre liste et envoyez-la sur WhatsApp, ou contactez-nous via la page Contact."],
       ["Pourquoi la teinte diffère-t-elle de la photo ?", "Les photos ont été prises sous des éclairages variables. Avant de commander, demandez un échantillon ou une photo supplémentaire."]
@@ -174,7 +174,7 @@
     "contactPending": "Nos coordonnées complètes seront publiées ici très bientôt.",
     "listDesc": "Vos produits sélectionnés sont enregistrés ici. Vérifiez les quantités et passez commande.",
     "notFound": "Page introuvable", "notFoundLead": "Ce mur est encore vide. Retournez au catalogue.",
-    "footer": "Revêtements muraux et panneaux décoratifs. Showroom à Netanya. Prix TTC.",
+    "footer": "Revêtements muraux et panneaux décoratifs. Showroom à Netanya. Prix HT.",
     "productTitle": "{name} — {sku} | {brand}",
     "productDesc": "{name}. {size}{price} Photo, calcul des quantités et devis sur WhatsApp.",
     "categories": {
@@ -184,7 +184,7 @@
       "deco": {"slug": "3d-panels", "name": "Panneaux décoratifs 3D", "title": "Panneaux muraux décoratifs 3D — écailles et hexagones", "intro": "Motifs écailles et hexagones en blanc, noir, effet bois ou tissu, pour un mur d'accent plein de relief."},
       "stone": {"slug": "stone", "name": "Parements effet pierre", "title": "Parement effet pierre et pierre flexible", "intro": "Pierre flexible, pierre taillée, roche et briques : l'aspect de la pierre naturelle, en plus léger et plus simple à poser."},
       "outdoor": {"slug": "outdoor", "name": "Bardage extérieur", "title": "Bardage extérieur effet bois et pierre", "intro": "Revêtements de façade et murs extérieurs effet bois et grès."},
-      "deck": {"slug": "decking", "name": "Terrasse WPC", "title": "Lames de terrasse WPC effet bois", "intro": "Lames de terrasse en WPC, texture bois en relief, en plusieurs bruns."},
+      "deck": {"slug": "decking", "name": "Terrasse composite", "title": "Lames de terrasse composite (WPC) effet bois", "intro": "Lames de terrasse composite (WPC), texture bois en relief, en plusieurs bruns."},
       "mirror": {"slug": "led-mirrors", "name": "Miroirs LED", "title": "Miroirs LED rétroéclairés", "intro": "Miroirs ronds, organiques et capsule avec rétroéclairage 3 teintes : le complément idéal d'un mur habillé."},
       "cornice": {"slug": "cornices", "name": "Corniches", "title": "Corniches murales et plafond", "intro": "Corniches blanches à profil concave strié, en plusieurs tailles, pour une jonction nette mur-plafond."},
       "skirting": {"slug": "skirting", "name": "Plinthes", "title": "Plinthes blanches et noires", "intro": "Plinthes de 6 à 12 cm en blanc et noir."},

@@ -6,7 +6,6 @@
     "samBox": false,
     "fillHoles": true
   },
-  "priceBasis": "ht",
   "storyRooms": ["n04", "n06", "n05", "n20", "r23", "r24"],
   "waste": 5,
   "design": {

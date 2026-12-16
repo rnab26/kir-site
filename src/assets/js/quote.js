@@ -12,6 +12,11 @@
   function fmtDate(iso, lang) { var d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString(loc(lang)); }
   function addDays(iso, n) { var d = new Date(iso); d.setDate(d.getDate() + n); return d.toISOString(); }
   function vatRate() { var v = parseFloat(S.vat); return v >= 0 ? v : 18; }
+  function r2(n) { return Math.round((+n || 0) * 100) / 100; }
+  // site prices shown before VAT (data/site.json > priceBasis = "ht"): one place decides it for the shop, the quotes and /pro/
+  function htBasis() { return !!S.ht; }
+  // catalogue prices are stored VAT included (Sheet column "המחיר שלנו כולל מע״מ"); the price as shown on the site
+  function shown(p) { return p == null || p === '' ? p : htBasis() ? r2(+p / (1 + vatRate() / 100)) : +p; }
   function by(map, lang) { return map ? (map[lang] || map.he || '') : ''; }
   // catalogue picture id, or the photo of a product that is not in the catalogue (free quote line, shop photo storage)
   function photoBase() { return K.db && K.db.url ? String(K.db.url).replace(/\/+$/, '') + '/storage/v1/object/public/boutique-photos/' : ''; }
@@ -29,15 +34,21 @@
     return 'HI-' + String(d.getFullYear()).slice(2) + p(d.getMonth() + 1) + p(d.getDate()) + '-' + Math.random().toString(36).slice(2, 6).toUpperCase();
   }
 
-  /* Totals. Prices include VAT. Items without a price ("on request") are counted apart. */
+  /* Totals. The amounts of a quote are stored three ways: VAT included (older quotes), o.ht = before VAT with the VAT added
+     on top (quotes made since prices are shown before VAT), o.noVat = before VAT and no VAT at all ("quote without VAT").
+     total = the amount to pay; net = before VAT. Items without a price ("on request") are counted apart. */
   function totals(o) {
     var sub = 0, quote = 0;
-    (o.items || []).forEach(function (x) { if (x.p != null && x.p !== '') sub += (+x.p) * x.q; else quote++; });
+    (o.items || []).forEach(function (x) { if (x.p != null && x.p !== '') sub += r2((+x.p) * x.q); else quote++; });
+    sub = r2(sub);
     var disc = 0;
-    if (o.disc && +o.disc.v > 0) disc = o.disc.pct ? sub * (+o.disc.v) / 100 : +o.disc.v;
+    if (o.disc && +o.disc.v > 0) disc = o.disc.pct ? r2(sub * (+o.disc.v) / 100) : +o.disc.v;
     disc = Math.min(Math.max(disc, 0), sub);
-    var deliv = Math.max(+o.deliv || 0, 0), total = sub - disc + deliv;
-    return { sub: sub, disc: disc, deliv: deliv, total: total, vat: o.noVat ? 0 : total * vatRate() / (100 + vatRate()), quote: quote, n: (o.items || []).reduce(function (a, x) { return a + (+x.q || 0); }, 0) };
+    var deliv = Math.max(+o.deliv || 0, 0), total = r2(sub - disc + deliv), net = total, vat = 0;
+    if (o.noVat) vat = 0;
+    else if (o.ht) { vat = r2(net * vatRate() / 100); total = r2(net + vat); }
+    else { vat = total * vatRate() / (100 + vatRate()); net = total - vat; }
+    return { sub: sub, disc: disc, deliv: deliv, net: net, total: total, vat: vat, quote: quote, n: (o.items || []).reduce(function (a, x) { return a + (+x.q || 0); }, 0) };
   }
   function priced(x) { return x.p != null && x.p !== ''; }
 
@@ -64,9 +75,11 @@
     if (T.disc) tot.push([t.qDiscount + (o.disc.pct ? ' ' + (+o.disc.v) + '%' : ''), ltr('− ' + money(T.disc, lang))]);
     if (T.deliv) tot.push([t.qDelivery, money(T.deliv, lang)]);
     if (o.noVat) tot.push([t.qTotalNoVat, money(T.total, lang), true]);   // quote without VAT: amounts before VAT, said on the quote
+    else if (o.ht) { tot.push([t.qNet, money(T.net, lang)]); tot.push([fill(t.qVatAdd, { vat: vatRate() }), money(T.vat, lang)]); tot.push([t.qGross, money(T.total, lang), true]); }
     else { tot.push([t.qTotal, money(T.total, lang), true]); tot.push([fill(t.qVatIncl, { vat: vatRate() }), money(T.vat, lang)]); }
     var notes = [];
     if (o.noVat) notes.push(t.qNoVatNote || '');
+    else if (o.ht) notes.push(fill(t.qHtNote, { vat: vatRate() }));
     if (T.quote) notes.push('+ ' + T.quote + ' ' + (t.quoteItems || ''));
     if (o.c && o.c.notes) notes.push((t.qNotes || '') + ' : ' + o.c.notes);
     if (o.note) notes.push(o.note);
@@ -76,7 +89,7 @@
     return {
       kind: 'quote', lang: lang, dir: lang === 'he' ? 'rtl' : 'ltr', head: head(lang), title: t.qTitle, number: o.id, meta: meta,
       partyLabel: t.qClient, party: partyLines(o.c, t), priced: true,
-      cols: { name: t.qProduct, q: t.qQty, unit: t.qUnit, total: t.qLineTotal },
+      cols: { name: t.qProduct, q: t.qQty, unit: o.ht || o.noVat ? t.qUnitNet : t.qUnit, total: t.qLineTotal },
       rows: (o.items || []).map(function (x) {
         return {
           img: x.img, name: nameOf(x, lang), sub: [x.r ? (t.qRef || '') + ' ' + ltr(x.r) : '', ltr(x.s)].filter(Boolean).join(' · '), q: x.q,
@@ -312,7 +325,7 @@
         // a free line (product not in the catalogue) travels with its name, reference, size and photo
         return x.custom ? [x.id, x.q, priced(x) ? +x.p : null, [nameOf(x, o.lang || K.lang), x.r || '', x.s || '', isPhoto(x.img) ? x.img : '']] : [x.id, x.q, priced(x) ? +x.p : null];
       }),
-      c: [c.name || '', c.phone || '', c.city || '', c.delivery === 'delivery' ? 1 : 0, c.address || '', c.notes || ''], x: o.disc && +o.disc.v ? [+o.disc.v, o.disc.pct ? 1 : 0] : 0, y: +o.deliv || 0, nv: o.noVat ? 1 : 0 }));
+      c: [c.name || '', c.phone || '', c.city || '', c.delivery === 'delivery' ? 1 : 0, c.address || '', c.notes || ''], x: o.disc && +o.disc.v ? [+o.disc.v, o.disc.pct ? 1 : 0] : 0, y: +o.deliv || 0, nv: o.noVat ? 1 : 0, h: o.ht ? 1 : 0 }));
   }
   function unpack(s) {
     try {
@@ -323,7 +336,7 @@
           if (x && x.length) { var n = String(x[0] || '').slice(0, 300); it.custom = true; it.nm = { he: n, fr: n, en: n }; it.r = String(x[1] || '').slice(0, 80); it.s = String(x[2] || '').slice(0, 80); it.img = isPhoto(x[3]) ? x[3] : ''; }
           return it;
         }),
-        c: { name: c[0] || '', phone: c[1] || '', city: c[2] || '', delivery: c[3] ? 'delivery' : 'pickup', address: c[4] || '', notes: c[5] || '' }, disc: j.x ? { v: +j.x[0], pct: !!j.x[1] } : { v: 0, pct: false }, deliv: +j.y || 0, noVat: !!j.nv };
+        c: { name: c[0] || '', phone: c[1] || '', city: c[2] || '', delivery: c[3] ? 'delivery' : 'pickup', address: c[4] || '', notes: c[5] || '' }, disc: j.x ? { v: +j.x[0], pct: !!j.x[1] } : { v: 0, pct: false }, deliv: +j.y || 0, noVat: !!j.nv, ht: !!j.h };
     } catch (e) { return null; }
   }
   function linkFor(o, page) {
@@ -349,7 +362,9 @@
     L.push('');
     if (T.disc) L.push(t.qDiscount + ': ' + ltr('− ' + money(T.disc, lang)));
     if (T.deliv) L.push(t.qDelivery + ': ' + money(T.deliv, lang));
-    L.push((o.noVat ? t.qTotalNoVat : t.qTotal) + ': ' + money(T.total, lang) + (T.quote ? ' (+' + T.quote + ' ' + t.quoteItems + ')' : ''));
+    var more = T.quote ? ' (+' + T.quote + ' ' + t.quoteItems + ')' : '';
+    if (o.ht && !o.noVat) L.push(t.qNet + ': ' + money(T.net, lang), fill(t.qVatAdd, { vat: vatRate() }) + ': ' + money(T.vat, lang), t.qGross + ': ' + money(T.total, lang) + more);
+    else L.push((o.noVat ? t.qTotalNoVat : t.qTotal) + ': ' + money(T.total, lang) + more);
     if (mode !== 'offer') {
       L.push('');
       if (c.name) L.push(t.qClient + ': ' + c.name);
@@ -374,6 +389,6 @@
     tr: tr, esc: esc, money: money, totals: totals, quoteModel: quoteModel, poModel: poModel, html: html, image: image,
     share: share, download: download, actions: actions, actionsHtml: actionsHtml, printOne: printOne,
     pack: pack, unpack: unpack, linkFor: linkFor, wa: wa, waNumber: waNumber, quoteText: quoteText, poText: poText,
-    nameOf: nameOf, ourCode: ourCode, vatRate: vatRate, isPhoto: isPhoto, photoBase: photoBase, refKey: refKey, newId: newId, b64e: b64e, b64d: b64d
+    nameOf: nameOf, ourCode: ourCode, vatRate: vatRate, htBasis: htBasis, shown: shown, r2: r2, isPhoto: isPhoto, photoBase: photoBase, refKey: refKey, newId: newId, b64e: b64e, b64d: b64d
   };
 })();

@@ -24,6 +24,8 @@ const SITE = JSON.parse(readFileSync(join(ROOT, 'data', 'site.json'), 'utf8'));
 const URL0 = SITE.supabaseUrl, KEY = SITE.supabaseKey;
 const SITE_URL = String(SITE.baseUrl || 'https://rnab26.github.io/kir-site').replace(/\/$/, '');
 const MODEL = process.env.HIPUI_AGENT_MODEL || 'sonnet';
+// site prices shown before VAT (data/site.json > priceBasis = "ht"): a paper quote is read before VAT, VAT added (o.ht, quote.js)
+const VAT = SITE.vatRate != null ? +SITE.vatRate : 18, HT_SITE = SITE.priceBasis === 'ht';
 const MAX_DOCS = 5, CLAUDE_TIMEOUT = 6 * 60 * 1000;
 const LOCK = join(tmpdir(), 'hipui-agent.lock');
 
@@ -153,7 +155,8 @@ function totals(o) {
   let sub = 0; for (const x of o.items) if (x.p != null && x.p !== '') sub += (+x.p) * x.q;
   let disc = o.disc && +o.disc.v > 0 ? (o.disc.pct ? sub * (+o.disc.v) / 100 : +o.disc.v) : 0;
   disc = Math.min(Math.max(disc, 0), sub);
-  return Math.round((sub - disc + Math.max(+o.deliv || 0, 0)) * 100) / 100;
+  const net = Math.round((sub - disc + Math.max(+o.deliv || 0, 0)) * 100) / 100;
+  return o.ht && !o.noVat ? Math.round((net + Math.round(net * VAT) / 100) * 100) / 100 : net;   // same rounding as quote.js totals()
 }
 function buildOrder(ai, doc, prev, model) {
   const keep = prev && (prev.source === 'paper' || !prev.items || !prev.items.length);
@@ -192,8 +195,11 @@ function buildOrder(ai, doc, prev, model) {
   o.payments = (o.payments || []).concat(pays);
   o.status = ai.status === 'accepted' ? 'confirmed' : ai.status === 'sent' ? 'sent' : 'quote';
   if (o.status === 'sent' && !o.sentAt) o.sentAt = new Date().toISOString();
+  // prices as written: before VAT (VAT added on top) unless the paper says VAT included; the site itself shows prices before VAT
+  o.ht = ai.vat === 'excl' || (ai.vat !== 'incl' && HT_SITE);
   o.total = totals(o);
-  if (ai.vat === 'excl') doubts.push('prix écrits hors TVA ? (le devis du site compte TTC)');
+  if (ai.vat === 'excl' && !HT_SITE) doubts.push('prix écrits hors TVA ? (le devis du site compte TTC)');
+  else if (ai.vat !== 'incl' && ai.vat !== 'excl' && HT_SITE) doubts.push('TVA non écrite sur le papier : prix lus hors TVA, TVA ajoutée au total');
   const paperTotal = num(ai.total);
   if (paperTotal != null && Math.abs(paperTotal - o.total) > 1) doubts.push('total écrit ' + paperTotal + ' ₪, total recalculé ' + o.total + ' ₪');
   if (!o.items.length) doubts.push('aucune ligne de produit lue');

@@ -1364,6 +1364,8 @@ body.pro-modal-open { overflow: hidden; }
   .pro-crow2 .c-date, .pro-crow2 .c-paid { display: none; }
 }
 /* 5 univers principaux (miroirs ajoutés le 16/12) : le 5e prend toute la largeur en 2 colonnes */
-.main-unis { grid-template-columns: repeat(5, 1fr); }
-@media (max-width: 900px) { .main-unis { grid-template-columns: 1fr 1fr; } .main-unis > .main-uni:nth-child(5) { grid-column: 1 / -1; } .main-unis > .main-uni:nth-child(5) .uni-img { aspect-ratio: 16 / 9; } }
+.main-unis { grid-template-columns: repeat(6, 1fr); }
+@media (max-width: 1200px) { .main-unis { grid-template-columns: repeat(3, 1fr); } }
+/* phone: 2 per row; an odd last universe (the studio card follows it) takes the whole row instead of leaving a hole */
+@media (max-width: 900px) { .main-unis { grid-template-columns: 1fr 1fr; } .main-unis > .main-uni:nth-last-child(2):nth-child(odd) { grid-column: 1 / -1; } .main-unis > .main-uni:nth-last-child(2):nth-child(odd) .uni-img { aspect-ratio: 16 / 9; } }
 @media (max-width: 900px) { .nav-mains > :last-child:nth-child(odd) { grid-column: 1 / -1; aspect-ratio: 16 / 7; } }

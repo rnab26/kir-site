@@ -37,6 +37,11 @@ function Num([double]$v) { $v.ToString('0.##', $Inv) }
 
 # ---------- data ----------
 $Site = Read-Json 'data/site.json'
+# Prices shown on the site: before VAT (data/site.json > priceBasis = "ht", VAT added in the cart and the quote) or VAT
+# included. The Sheet and products.json keep them VAT included; Shown() is the one conversion for every page.
+$VatPct = $(if ($null -ne $Site.vatRate) { [double]$Site.vatRate } else { 18 })
+$PriceHT = ([string]$Site.priceBasis -eq 'ht')
+function Shown($p) { if ($null -eq $p) { return $null }; if ($PriceHT) { [math]::Round([double]$p / (1 + $VatPct / 100), 2, [MidpointRounding]::AwayFromZero) } else { [double]$p } }
 $Content = Read-Json 'data/content.json'
 $Content | Add-Member -NotePropertyName en -NotePropertyValue (Read-Json 'data/content-en.json') -Force
 $Shop = Read-Json 'data/content-shop.json'
@@ -130,7 +135,7 @@ foreach ($p in $Raw) {
   if ($s -match '^(\d+(?:\.\d+)?)/(\d+(?:\.\d+)?)$') { $w = [double]::Parse($matches[1], $Inv); $l = [double]::Parse($matches[2], $Inv) }
   elseif ($s -match '^\d+(?:\.\d+)?$') { $w = [double]::Parse($s, $Inv) }
   $ppm2 = $null
-  if ($w -and $l -and $l -lt 10 -and $null -ne $p.p -and ($p.c -eq 'slat' -or $p.c -eq 'panel' -or $p.c -eq 'flex' -or $p.c -eq 'stone')) { $ppm2 = [math]::Round($p.p / ($w / 100 * $l)) }
+  if ($w -and $l -and $l -lt 10 -and $null -ne $p.p -and ($p.c -eq 'slat' -or $p.c -eq 'panel' -or $p.c -eq 'flex' -or $p.c -eq 'stone')) { $ppm2 = [math]::Round((Shown $p.p) / ($w / 100 * $l)) }
   $d = P $Dims $p.img
   $fl = ($p.c -eq 'slat' -or $p.c -eq 'flex') -and ($he -match ([string][char]0x05DE + [char]0x05D7 + [char]0x05D5 + [char]0x05E8 + [char]0x05E5 + '|' + [char]0x05E1 + [char]0x05E8 + [char]0x05D2 + [char]0x05DC + [char]0x05D9 + [char]0x05DD))
   [void]$Items.Add([pscustomobject]@{
@@ -234,7 +239,7 @@ function Lc([string]$lang) { P $Content $lang }
 function CatOf($L, [string]$c) { P $L.categories $c }
 function LookOf($L, [string]$k) { P $L.looks $k }
 function SecTxt($L, $sec, [string]$k) { [string](P (P $sec.txt $L.lang) $k) }
-function SecMulti($sec) { @($sec.cats).Count -gt 1 }
+function SecMulti($sec) { (@($sec.cats).Count + @(@($sec.also) | Where-Object { $_ }).Count) -gt 1 }   # several categories, or one + products borrowed from others (also)
 function SecPath($L, $sec) { if (SecMulti $sec) { 's/' + $sec.slug + '/' } else { 'c/' + (P (CatOf $L $sec.cats[0]) 'slug') + '/' } }
 function SecAlso($sec, $fm) {
   foreach ($a in @($sec.also)) { $vs = if ($fm.vars) { @($fm.vars) } else { @($fm) }; if ($fm.c -eq $a.cat -and @($vs | Where-Object { [string]$_.he -match [string]$a.match }).Count) { return $a } }
@@ -265,9 +270,10 @@ function SizeText($L, [string]$s) {
   if ($L.lang -eq 'fr') { return $s.Replace([string][char]0x05DE + [char]0x05F4 + [char]0x05DC, 'ml') }
   return $s
 }
-function PriceText($L, $it) { if ($null -ne $it.p) { "$($it.p) $SHEKEL" } else { T $L 'onRequest' } }
+function PriceTag($L) { T $L $(if ($PriceHT) { 'priceExVat' } else { 'priceVat' }) }   # 'before VAT' / 'VAT included' next to a price
+function PriceText($L, $it) { if ($null -ne $it.p) { "$(Num (Shown $it.p)) $SHEKEL" } else { T $L 'onRequest' } }
 function PriceHtml($L, $it) {
-  if ($null -ne $it.p) { '<span class="price"><bdi>' + $it.p + '&nbsp;&#8362;</bdi><small>' + (Enc (T $L 'priceVat')) + '</small></span>' }
+  if ($null -ne $it.p) { '<span class="price"><bdi>' + (Num (Shown $it.p)) + '&nbsp;&#8362;</bdi><small>' + (Enc (PriceTag $L)) + '</small></span>' }
   else { '<span class="price price-req">' + (Enc (T $L 'onRequest')) + '</span>' }
 }
 function FinishText($L, [string]$f) { if ($f -eq 'm') { T $L 'matte' } elseif ($f -eq 'g') { T $L 'gloss' } else { '' } }
@@ -293,7 +299,7 @@ function CardBuild($L, $it, [string]$headTag) {
   if ($multi) { $meta = ''; $ws = @(); foreach ($v in $it.vars) { if ($v.w -and $ws -notcontains $v.w) { $ws += $v.w } }; if ($ws.Count) { $meta += '<span>' + (($ws | Sort-Object | ForEach-Object { Num $_ }) -join ' / ') + ' ' + (Enc (T $L 'cm')) + '</span>' } }
   elseif ($sz) { $meta += '<span>' + (Enc $sz) + '</span>' }
   $price = PriceHtml $L $it
-  if ($multi -and $null -ne $it.p) { $price = '<span class="price"><small class="from">' + (Enc (T $L 'from')) + '</small><bdi>' + (Num $it.p) + '&nbsp;&#8362;</bdi></span>' }
+  if ($multi -and $null -ne $it.p) { $price = '<span class="price"><small class="from">' + (Enc (T $L 'from')) + '</small><bdi>' + (Num (Shown $it.p)) + '&nbsp;&#8362;</bdi>' + $(if ($PriceHT) { '<small>' + (Enc (PriceTag $L)) + '</small>' } else { '' }) + '</span>' }
   $btn = if ($multi) { '<a class="add" href="' + $url + '" aria-label="' + (Enc ((T $L 'choose') + ': ' + $name)) + '">' + $Icons.arrow + '</a>' } else { '<button class="add" type="button" data-add="' + $it.slug + '" aria-label="' + (Enc ((T $L 'add') + ': ' + $name)) + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>' }
   $imgs = if ($it.vars) { (@($it.vars | ForEach-Object { $_.img }) -join ' ') } else { $it.img }
   # per variant colour and slug, so a colour filter can show the matching variant on the card
@@ -460,7 +466,7 @@ function Widgets($L) {
 # Quote documents (quote.js): shop facts for every page, texts of the 3 languages on the shop pages only
 $ShopPre = [ordered]@{}; foreach ($lg in $Langs) { $ShopPre[$lg] = [string](Lc $lg).prefix }
 $ShopCfg = [ordered]@{
-  vat = $(if ($null -ne $Site.vatRate) { $Site.vatRate } else { 18 }); days = $(if ($null -ne $Site.quoteValidityDays) { $Site.quoteValidityDays } else { 30 })
+  vat = $VatPct; ht = $PriceHT; days = $(if ($null -ne $Site.quoteValidityDays) { $Site.quoteValidityDays } else { 30 })
   biz = [string]$Site.businessId; def = $(if ($Site.defaultSupplier) { [string]$Site.defaultSupplier } else { 'S1' })
   brands = $Site.brandByLang; addrs = $Site.addressByLang; phone = [string]$Site.phoneDisplay; pre = $ShopPre
 }
@@ -483,7 +489,8 @@ function Page($L, [hashtable]$pg) {
   $robots = if ($pg.noindex) { '<meta name="robots" content="noindex,follow">' } else { '<meta name="robots" content="index,follow,max-image-preview:large">' }
   $verif = if ($Site.googleSiteVerification) { '<meta name="google-site-verification" content="' + (Enc $Site.googleSiteVerification) + '">' } else { '' }
   $t = [ordered]@{}
-  foreach ($k in @('add', 'added', 'onRequest', 'priceVat', 'qty', 'remove', 'sendWa', 'copy', 'copied', 'listIntro', 'listEmpty', 'estTotal', 'noContact', 'results', 'cm', 'm', 'sku', 'viewAll', 'preorder', 'size')) { $t[$k] = T $L $k }
+  foreach ($k in @('add', 'added', 'onRequest', 'priceVat', 'priceExVat', 'qty', 'remove', 'sendWa', 'copy', 'copied', 'listIntro', 'listEmpty', 'estTotal', 'noContact', 'results', 'cm', 'm', 'sku', 'viewAll', 'preorder', 'size')) { $t[$k] = T $L $k }
+  $t['priceTag'] = PriceTag $L
   foreach ($k in @('units', 'tooTall', 'noPrice', 'waste')) { $t[$k] = [string](P $L.calc $k) }
   $shopUi = P (P $Shop $L.lang) 'ui'
   foreach ($pp in $shopUi.PSObject.Properties) { $t[$pp.Name] = [string]$pp.Value }
@@ -897,13 +904,13 @@ foreach ($lang in $Langs) {
     $body = (CrumbHtml $L $crumb) + $pd + $studio + $calc + $relHtml
     $rp = $fm.rep
     if ($multi) {
-      $pricePart = if ($null -ne $fm.p) { (T $L 'from') + (Num $fm.p) + ' ' + $SHEKEL + ' ' + (T $L 'priceVat') + '.' } else { (T $L 'onRequest') + '.' }
+      $pricePart = if ($null -ne $fm.p) { (T $L 'from') + (Num (Shown $fm.p)) + ' ' + $SHEKEL + ' ' + (PriceTag $L) + '.' } else { (T $L 'onRequest') + '.' }
       $desc = Fill $L.productDesc @{ name = ($name + ' (' + $fm.n + ' ' + (T $L 'models') + ')'); size = ''; price = $pricePart }
       $title = $name + ' | ' + (BrandOf $L)
     } else {
       $sz = SizeText $L $rp.s
       $sizePart = if ($sz) { (T $L 'size') + ': ' + $sz + '. ' } else { '' }
-      $pricePart = if ($null -ne $rp.p) { (PriceText $L $rp) + ' ' + (T $L 'priceVat') + '.' } else { (T $L 'onRequest') + '.' }
+      $pricePart = if ($null -ne $rp.p) { (PriceText $L $rp) + ' ' + (PriceTag $L) + '.' } else { (T $L 'onRequest') + '.' }
       $desc = Fill $L.productDesc @{ name = $name; size = $sizePart; price = $pricePart }
       $title = Fill $L.productTitle @{ name = $name; sku = $rp.ref; brand = (BrandOf $L) }
     }
@@ -914,7 +921,7 @@ foreach ($lang in $Langs) {
       $vp = [ordered]@{ '@type' = 'Product'; name = (NameOf $L $v); sku = $v.ref; image = @((ImgAbs $v.img)); category = $cat.name; url = (Abs $L ('p/' + $fm.slug + '/')) + $(if ($multi) { '?v=' + $v.slug } else { '' }) }
       if ($v.slug -like 'adhesive-homey*') { $vp.brand = [ordered]@{ '@type' = 'Brand'; name = 'HOMEY' } }
       if ($v.w -and $v.l -and $v.l -lt 10) { $vp.width = [ordered]@{ '@type' = 'QuantitativeValue'; value = $v.w; unitCode = 'CMT' }; $vp.depth = [ordered]@{ '@type' = 'QuantitativeValue'; value = $v.l; unitCode = 'MTR' } }
-      $vp.offers = [ordered]@{ '@type' = 'Offer'; price = [string]$v.p; priceCurrency = 'ILS'; availability = $(if ($v.oos) { 'https://schema.org/PreOrder' } else { 'https://schema.org/InStock' }); itemCondition = 'https://schema.org/NewCondition'; url = $vp.url; seller = @{ '@id' = ($Base + '/#org') } }
+      $vp.offers = [ordered]@{ '@type' = 'Offer'; price = [string]$v.p; priceCurrency = 'ILS'; priceSpecification = [ordered]@{ '@type' = 'PriceSpecification'; price = [string]$v.p; priceCurrency = 'ILS'; valueAddedTaxIncluded = $true }; availability = $(if ($v.oos) { 'https://schema.org/PreOrder' } else { 'https://schema.org/InStock' }); itemCondition = 'https://schema.org/NewCondition'; url = $vp.url; seller = @{ '@id' = ($Base + '/#org') } }
       [void]$offers.Add($vp)
     }
     if ($offers.Count -eq 1 -and -not $multi) { $o1 = $offers[0]; $o1['@context'] = 'https://schema.org'; $o1.description = $desc; $ld += $o1 }
