@@ -32,8 +32,8 @@ ex. `"cat": "stone", "match": "אבן גמיש"`) ; le produit garde son univers
 | Accueil | Visite au défilement de 4 vraies pièces en travertin (src/assets/img/home/scenes/) : murs nus au départ, les plaques viennent se coller une à une, la caméra suit chaque plaque, lames chêne 035 sur le mur de côté de la salle de bain ; à la fin le nom חיפוי ישראל arrive lettre par lettre depuis le fond de l écran. Réglages : data/experience.json > home ; moteur src/assets/js/home-hero.js |
 | Catalogue | Tous les produits regroupés par famille (variantes), filtres type / aspect / couleur, recherche, tri par prix |
 | 14 pages catégories / 8 pages « aspects » | Une page = un mot-clé (lames acoustiques, effet bois, marbre, travertin…) |
-| Fiches produit | Plaque entière en perspective + loupe, photo réelle, variantes, prix TTC live, stock live, quantité, ajout au panier |
-| Panier `/cart/` | Quantités, total TTC, articles sur commande signalés |
+| Fiches produit | Plaque entière en perspective + loupe, photo réelle, variantes, prix HT live (avant TVA), stock live, quantité, ajout au panier |
+| Panier `/cart/` | Quantités, total HT, TVA, total TTC, articles sur commande signalés |
 | Demande de devis `/checkout/` | Coordonnées, livraison ou retrait au showroom, envoi de la demande sur WhatsApp (texte + lien vers le devis avec photos) ; aucune réservation, aucun paiement |
 | Devis `/order/` + Mes devis `/orders/` | Devis HI-AAMMJJ-XXXX avec photos : image à envoyer sur WhatsApp, impression / PDF, renvoi ; le lien `/order/#q=...` rouvre le devis complet chez vous (historique gardé dans le navigateur du client) |
 | Espace boutique `/pro/` (interne, non indexé, sans lien) | Suivi clients : écran « À faire » (devis à envoyer, à relancer, à commander, paiements à recevoir, tâches, photos en lecture), fiches clients (devis, paiements, tâches datées, notes, documents), devis par référence ou lignes libres, envoi WhatsApp, relances, paiements (acompte / solde), un bon de commande par fournisseur sans nos prix ; photo / PDF / capture d'un devis papier lue par Claude sur le PC (client + devis créés, « à vérifier ») |
@@ -133,17 +133,27 @@ Google Search Console : propriété `https://rnab26.github.io/kir-site/` validé
 SEO : `sitemap.xml` (hreflang he/en/fr + images), `robots.txt` (robots IA autorisés), `llms.txt`, `merchant-feed.xml`,
 schema.org (entreprise locale avec adresse/horaires/carte, ProductGroup/Product/Offer, FAQ, fil d'Ariane).
 
-**Jamais publié** : prix d'achat, TVA d'achat, prix des fournisseurs/concurrents. Seule la colonne « המחיר שלנו כולל מע״מ » apparaît.
+**Jamais publié** : prix d'achat, TVA d'achat, prix des fournisseurs/concurrents. Seul notre prix de vente apparaît (colonne « המחיר שלנו כולל מע״מ », affiché HT).
 
 ## Gérer le site depuis le Google Sheet (en direct)
 
+**Prix (depuis le 16/12/2026, demande de Raphaël : « je donne que des prix hors taxe »)** : on saisit **notre prix de vente
+HT** — onglet « מחיר לפי מידה », colonne G « המחיר שלנו ללא מע״מ » (une fois par taille), ou dans le catalogue, colonne N
+« המחיר שלנו ללא מע״מ » pour un prix propre à un modèle. Le TTC (catalogue colonne O, « מחיר לפי מידה » colonne H) se calcule
+seul avec la TVA de « הגדרות »!B2. L'onglet publié « לאתר » envoie le TTC (colonne O) ; le site l'affiche **HT** partout
+(`data/site.json > priceBasis = "ht"`, TVA ajoutée dans le panier et le devis).
+
+**Lignes de titre** : le catalogue est rangé par catégorie, chaque bloc commence par une ligne de titre grise à double trait
+(colonne « מס׳ תמונה » vide, donc jamais publiée). Un nouveau produit s'ajoute dans le bloc de sa catégorie ; une ligne n'est
+publiée que si « מס׳ תמונה » (colonne D) est rempli (formules FILTER de « לאתר »).
+
 Dans l'onglet du catalogue, chaque ligne a deux cases :
 
-- **« במלאי (אתר) »** (colonne Q) : cochée = en stock ; décochée = « sur commande » sur le site.
-- **« להסיר מהאתר »** (colonne R) : cochée = le produit disparaît du site (plus de stock et plus de réassort).
+- **« במלאי (אתר) »** (colonne R) : cochée = en stock ; décochée = « sur commande » sur le site.
+- **« להסיר מהאתר »** (colonne S) : cochée = le produit disparaît du site (plus de stock et plus de réassort).
 
-Prix (colonne « המחיר שלנו כולל מע״מ »), références, descriptions, dimensions : toute modification d'une ligne est reprise
-automatiquement. Un prix vide s'affiche « prix sur demande ».
+Prix, références, descriptions, dimensions : toute modification d'une ligne est reprise automatiquement. Un prix vide
+s'affiche « prix sur demande ».
 
 Comment ça s'actualise :
 
@@ -192,16 +202,18 @@ remplir le devis à la main. À la main sur le PC : `node scripts/crm/agent.mjs 
 et la **marge HT** (prix ramené hors TVA − coût), plus le total coût et marge sous le devis ; le coût se modifie sur la ligne
 (« Coût du Sheet » le remet) et « Masquer les coûts » les cache (pour montrer l'écran à un client). Coûts et marges ne sortent
 jamais dans le devis client, son lien, son image ni le message WhatsApp. Source : le Sheet privé (colonne L « מחיר הקנייה
-ללא מע״מ », M TTC, O « שם אצל הספק ») copié dans `boutique.costs` (lecture réservée au personnel, `boutique_costs`).
-**Mise à jour des coûts** : pas automatique ; une session avec le connecteur Google Sheets lit `קטלוג!L2:O` et `לאתר!A2:A`
-(même ordre de lignes que `data/products.json`) et réécrit les lignes de `boutique.costs` (`img`, `cost_ht`, `cost`, `sname`).
+ללא מע״מ », M TTC, P « הערות » = nom chez le fournisseur) copié dans `boutique.costs` (lecture réservée au personnel, `boutique_costs`).
+**Mise à jour des coûts** : pas automatique ; une session avec le connecteur Google Sheets lit `קטלוג!D2:P` en sautant les lignes
+de titre (colonne D vide) et `לאתר!A2:A` (même ordre que `data/products.json`) et réécrit les lignes de `boutique.costs` (`img`, `cost_ht`, `cost`, `sname`).
 La recherche de `/pro/` trouve aussi un produit par le **nom du fournisseur** et par le **nom du modèle chez le fournisseur**
-(colonne O), mots mélangés en hébreu et en français ; jusqu'à 60 résultats. Le lecteur de devis papier reçoit les mêmes noms
+(colonne P), mots mélangés en hébreu et en français ; jusqu'à 60 résultats. Le lecteur de devis papier reçoit les mêmes noms
 (`boutique_agent_snames`, sans les coûts). **Ligne libre** (produit hors catalogue, ex. carrelage) : nom, référence, et
 **photo** (appareil photo ou galerie, réduite à 1400 px) déposée dans le stockage public `boutique-photos` (noms de fichier
 aléatoires, écriture réservée au personnel) ; la photo et la référence apparaissent dans le devis client et dans son lien.
-**Devis sans TVA** (case sous le total) : tous les montants du devis passent hors TVA (prix déjà saisis convertis), le devis
-client dit « prix hors TVA » et n'a plus de ligne de TVA ; décocher remet les prix TTC. Un prix saisi plus haut que le
+**Devis HT (depuis le 16/12/2026)** : un nouveau devis se saisit avant TVA (`ht` dans le devis) : lignes HT, puis total HT,
+TVA et total TTC à payer ; les devis plus anciens gardent leurs montants TTC. **Devis sans TVA** (case sous le total) : plus
+de ligne de TVA, le devis client dit « prix hors TVA » ; sur un devis HT les montants ne bougent pas, sur un ancien devis TTC
+ils sont convertis. Un prix saisi plus haut que le
 catalogue n'affiche plus l'ancien prix barré au client (seule une baisse l'affiche).
 Vérification avant de pousser une modification du devis : `node scripts/crm/test-quote.mjs` (lien client avec lignes
 libres et photo, devis sans TVA, aucun coût dans le devis ni le WhatsApp) en plus de `scripts/check-layout.ps1 -Quick`.

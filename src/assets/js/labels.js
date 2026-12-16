@@ -1,6 +1,6 @@
 /* Price labels for the showroom (page /labels/, Hebrew, not indexed): pick products, print A4 sheets.
    Logo, reference, size and price; prices = the site's prices (Sheet column "המחיר שלנו כולל מע״מ",
-   updated live by app.js). Choices are kept on this device (localStorage). Requested by Raphael 24/11/2026;
+   updated live by app.js, shown before VAT like the site when data/site.json > priceBasis = "ht"). Choices are kept on this device (localStorage). Requested by Raphael 24/11/2026;
    100 x 50 mm cards (10 per A4, the default) added 25/11/2026. */
 (function () {
   'use strict';
@@ -23,7 +23,11 @@
   var root, cats = {}, items = [], byId = {}, st, loadErr = false, loaded = false;
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var T = (window.KIR && window.KIR.t) || {};
-  var nf = new Intl.NumberFormat('he-IL');
+  var nf = new Intl.NumberFormat('he-IL', { maximumFractionDigits: 2 });
+  // the site's price as shown: before VAT when data/site.json > priceBasis = "ht" (catalogue prices are VAT included)
+  var SH = (window.KIR && window.KIR.shop) || {}, VATF = 1 + (parseFloat(SH.vat) >= 0 ? parseFloat(SH.vat) : 18) / 100;
+  function shown(p) { return SH.ht ? Math.round(p / VATF * 100) / 100 : p; }
+  var TAG = T.priceTag || T.priceVat || 'כולל מע״מ';
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 
   function load() {
@@ -56,7 +60,7 @@
     if (o[k] != null && o[k] !== '') return o[k];
     if (k === 'r') return it.r || '';
     if (k === 's') return sizeText(it.s);
-    if (k === 'p') return it.p != null ? String(it.p) : '';
+    if (k === 'p') return it.p != null ? String(shown(it.p)) : '';
     return '';
   }
   function hasPrice(it) { return parseFloat(String(field(it, 'p')).replace(/[^\d.]/g, '')) > 0; }
@@ -80,7 +84,7 @@
       (st.name && it ? '<div class="lbl-title">' + esc(it.he || '') + '</div>' : '') +
       '<div class="lbl-row lbl-ref' + (r.length > 13 ? ' lbl-long' : '') + '"><span class="k">' + esc(T.sku || 'מק״ט') + '</span>' + v(r, true) + '</div>' +
       '<div class="lbl-row lbl-size"><span class="k">מידות</span>' + v(s) + '</div>' +
-      '<div class="lbl-price"><span class="k">מחיר</span><span class="v">' + priceHtml(p) + '</span>' + (st.vat ? '<small>' + esc(T.priceVat || 'כולל מע״מ') + '</small>' : '') + '</div>' +
+      '<div class="lbl-price"><span class="k">מחיר</span><span class="v">' + priceHtml(p) + '</span>' + (st.vat ? '<small>' + esc(TAG) + '</small>' : '') + '</div>' +
       '</div></div>';
   }
   function queue() {
@@ -155,7 +159,7 @@
       '<fieldset class="lbl-set"><legend>עיצוב</legend>' + DESIGNS.map(function (d) { return '<label class="lbl-radio"><input type="radio" name="lds" value="' + d[0] + '"' + (st.ds === d[0] ? ' checked' : '') + '><span><b>' + d[1] + '</b><small>' + d[2] + '</small></span></label>'; }).join('') + '</fieldset>' +
       '<div class="lbl-set lbl-opts">' +
       '<label class="lbl-check"><input type="checkbox" data-o="name"' + (st.name ? ' checked' : '') + '> להציג גם את שם המוצר</label>' +
-      '<label class="lbl-check"><input type="checkbox" data-o="vat"' + (st.vat ? ' checked' : '') + '> לכתוב „כולל מע״מ” ליד המחיר</label>' +
+      '<label class="lbl-check"><input type="checkbox" data-o="vat"' + (st.vat ? ' checked' : '') + '> לכתוב „' + esc(TAG) + '” ליד המחיר</label>' +
       '<label class="lbl-check"><input type="checkbox" data-o="cut"' + (st.cut ? ' checked' : '') + '> קווי חיתוך (להדפסה על דף רגיל)</label>' +
       '<label class="lbl-num">תוויות ריקות לכתיבה ביד <input type="number" min="0" max="240" data-o="blank" value="' + st.blank + '"></label>' +
       '<label class="lbl-num">לדלג על תוויות בתחילת הגיליון <input type="number" min="0" max="' + (SIZES[st.size].per - 1) + '" data-o="skip" value="' + st.skip + '"><small>לגיליון מדבקות שכבר השתמשו בחלקו</small></label>' +

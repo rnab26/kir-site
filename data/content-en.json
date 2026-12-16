@@ -2,13 +2,13 @@
   "lang": "en", "dir": "ltr", "locale": "en_US", "prefix": "en/",
   "tagline": "Walls you can feel",
   "metaTitleHome": "Wall Cladding & Wall Panels in Israel — Slats, Wood, Marble, Travertine | {brand}",
-  "metaDescHome": "Wall cladding catalog in Israel: fluted wall slats, PVC and SPC marble and travertine panels, flexible stone, 3D panels and LED mirrors. Prices incl. VAT, quick quote on WhatsApp, showroom in Netanya.",
+  "metaDescHome": "Wall cladding catalog in Israel: fluted wall slats, PVC and SPC marble and travertine panels, flexible stone, 3D panels and LED mirrors. Prices excl. VAT, quick quote on WhatsApp, showroom in Netanya.",
   "nav": {"catalog": "Catalog", "looks": "Materials", "studio": "Wall studio", "calc": "Calculator", "guide": "Guide", "contact": "Contact", "list": "Cart"},
   "ui": {
     "skip": "Skip to content", "menu": "Menu", "close": "Close", "search": "Search by name, color or code", "all": "All",
     "category": "Type", "look": "Look", "color": "Color", "sort": "Sort", "sortDefault": "Recommended", "sortPriceAsc": "Price: low to high", "sortPriceDesc": "Price: high to low",
     "results": "products", "noResults": "No products found. Try clearing the filters.", "clear": "Clear filters",
-    "sku": "Code", "size": "Size", "finish": "Finish", "matte": "Matte", "gloss": "Gloss", "priceVat": "incl. VAT", "perUnit": "per unit", "perM2": "per m² (approx.)",
+    "sku": "Code", "size": "Size", "finish": "Finish", "matte": "Matte", "gloss": "Gloss", "priceVat": "incl. VAT", "priceExVat": "excl. VAT", "perUnit": "per unit", "perM2": "per m² (approx.)",
     "onRequest": "Price on request", "preorder": "Made to order", "inStock": "In stock", "add": "Add to cart", "added": "In cart ✓", "ask": "Ask on WhatsApp",
     "width": "Width", "length": "Length", "cm": "cm", "m": "m", "height": "Height",
     "related": "In the same style", "seeOnWall": "See it on a wall", "details": "Product details", "home": "Home", "viewAll": "All products", "explore": "Explore",
@@ -16,7 +16,7 @@
     "sendWa": "Send on WhatsApp", "copy": "Copy the list", "copied": "Copied ✓", "listIntro": "Hello, I would like to order:", "estTotal": "Estimated total (priced items)",
     "noContact": "Contact details coming soon.", "ref": "Internal code",
     "illustration": "Visualisation for illustration only. Actual shade may vary — ask for a sample.",
-    "lang": "English", "langCode": "en", "priceNote": "Prices include Israeli VAT and may change. The final price is confirmed with your order.",
+    "lang": "English", "langCode": "en", "priceNote": "Prices exclude Israeli VAT, which is added in the cart and on the quote. Prices may change; the final price is confirmed with your order.",
     "breadcrumb": "Breadcrumb", "products": "products", "viewPlate": "Full panel", "viewPhoto": "Real photo", "inRoom": "In a room", "plateNote": "Full-size panel visualisation built from the product photo.",
       "viewSlats": "Two slats", "variants": "Models in this series", "models": "models", "from": "from ", "choose": "Choose a model", "series": "series"
   },
@@ -37,7 +37,7 @@
   "faq": [
     ["What is the difference between a slat and a panel?", "A slat is a narrow strip (usually 10–40 cm wide and 2.90 m long) installed side by side, often fluted. A panel is wide (about 96–122 cm) and covers a large area at once, for example in marble, travertine or concrete look."],
     ["PVC or SPC — what is the difference?", "Both are low-maintenance synthetic materials. SPC (stone-polymer composite) is denser and more rigid; PVC is lighter and easy to cut. The material is shown on the product page when known."],
-    ["Do prices include VAT?", "Yes, all prices include Israeli VAT. For products without a price, the price is given with your quote."],
+    ["Do prices include VAT?", "No, all prices are shown before Israeli VAT, which is added in the cart and on your quote. For products without a price, the price is given with your quote."],
     ["How do I calculate quantities?", "Divide the wall width by the unit width, round up and add about 10% for cuts. The calculator on the site does it for you."],
     ["How do I order?", "Add products to your cart, fill in your details and send the order on WhatsApp. We confirm availability, delivery and payment with you."],
     ["Why does the color differ from the photo?", "Photos were taken under different lighting. Before ordering, ask for a sample or visit the showroom."]
@@ -59,7 +59,7 @@
   "contactPending": "Full contact details coming soon.",
   "listDesc": "Products you selected are saved here. Review quantities and continue to checkout.",
   "notFound": "Page not found", "notFoundLead": "This wall is still empty. Back to the catalog.",
-  "footer": "Wall cladding and decorative panels. Showroom in Netanya. Prices include VAT.",
+  "footer": "Wall cladding and decorative panels. Showroom in Netanya. Prices exclude VAT.",
   "productTitle": "{name} — {sku} | {brand}",
   "productDesc": "{name}. {size}{price} See the photo, calculate quantities and order on WhatsApp.",
   "categories": {
@@ -69,7 +69,7 @@
     "deco": {"slug": "3d-panels", "name": "3D decorative panels", "title": "3D decorative wall panels — scales and hexagons", "intro": "Scale and hexagon patterns in white, black, wood and fabric looks for a feature wall full of depth."},
     "stone": {"slug": "stone", "name": "Stone-look cladding", "title": "Stone-look cladding and flexible stone", "intro": "Flexible stone, cut stone, rock and brick: the look of natural stone, lighter and easier to install."},
     "outdoor": {"slug": "outdoor", "name": "Exterior cladding", "title": "Exterior cladding — wood and stone look", "intro": "Façade and exterior wall cladding in wood and sandstone looks."},
-    "deck": {"slug": "decking", "name": "WPC decking", "title": "WPC wood-look decking", "intro": "WPC decking boards with an embossed wood texture in several browns."},
+    "deck": {"slug": "decking", "name": "Composite decking", "title": "Composite (WPC) wood-look decking", "intro": "Composite (WPC) decking boards with an embossed wood texture in several browns."},
     "mirror": {"slug": "led-mirrors", "name": "LED mirrors", "title": "Backlit LED mirrors", "intro": "Round, organic and capsule mirrors with 3-tone backlight — the perfect match for a clad wall."},
     "cornice": {"slug": "cornices", "name": "Cornices", "title": "Ceiling and wall cornices", "intro": "White concave, striped cornices in several sizes for a clean wall-to-ceiling finish."},
     "skirting": {"slug": "skirting", "name": "Skirting", "title": "White and black skirting boards", "intro": "Skirting boards 6–12 cm high in white and black."},

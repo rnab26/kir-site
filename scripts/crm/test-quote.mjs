@@ -5,6 +5,9 @@
 //   - a quote "without VAT" says so and has no VAT line, also after the link is reopened;
 //   - nothing private (purchase cost) reaches the customer's quote or WhatsApp text;
 //   - only a lower price shows the catalogue price struck through.
+// And since 16/12/2026 (Raphael: « tous les prix du site sont hors taxe ») the site shows prices before VAT:
+//   - a catalogue price (VAT included in the Sheet) is shown before VAT (LED-17: 501 -> 424.58);
+//   - a quote typed before VAT (o.ht) lists the lines before VAT, then total before VAT, VAT, total to pay; the link keeps it.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -61,6 +64,25 @@ ok(mn.totals.length === 1 && mn.totals[0][0] === texts.he.doc.qTotalNoVat && Q.t
 ok(mn.notes.includes(texts.he.doc.qNoVatNote), 'quote without VAT says so');
 ok(Q.quoteText(nv, 'he', 'x').includes(texts.he.doc.qTotalNoVat), 'WhatsApp text says without VAT');
 ok(Q.unpack(Q.linkFor(nv).split('#q=')[1]).noVat === true, 'link keeps "without VAT"');
+// prices before VAT (data/site.json > priceBasis = "ht")
+win.KIR.shop.ht = true;
+ok(Q.htBasis() && Q.shown(501) === 424.58 && Q.shown(44) === 37.29 && Q.shown(null) == null, 'catalogue price shown before VAT');
+const ht = Object.assign({}, quote, { ht: true, items: [{ id: 'led-17', q: 1, p: 424.58, r: 'LED-17', nm: { he: 'מראה' } }, { id: 's', q: 3, p: 37.29, r: '082 20325', nm: { he: 'סרגל' } }] });
+const TH = Q.totals(ht), mh = Q.quoteModel(ht, 'he');
+ok(TH.net === 536.45 && TH.vat === 96.56 && TH.total === 633.01, 'before VAT: net + VAT = total to pay (' + JSON.stringify(TH) + ')');
+ok(mh.totals.map((r) => r[0]).join('|') === [texts.he.doc.qNet, texts.he.doc.qVatAdd.replace('{vat}', 18), texts.he.doc.qGross].join('|') && mh.totals[2][2] === true, 'before VAT: three total lines, the amount to pay in bold');
+ok(mh.cols.unit === texts.he.doc.qUnitNet && mh.notes.some((x) => x.indexOf(texts.he.doc.qHtNote.split('(')[0]) === 0), 'before VAT: said on the quote');
+ok(mh.rows[0].unit.indexOf('424.58') >= 0 || mh.rows[0].unit.indexOf('424,58') >= 0, 'before VAT: line price as typed');
+const th = Q.quoteText(ht, 'he', 'offer', 'x');
+ok(th.includes(texts.he.doc.qNet) && th.includes(texts.he.doc.qGross) && th.includes('633'), 'before VAT: WhatsApp text has total before VAT and total to pay');
+ok(Q.unpack(Q.linkFor(ht).split('#q=')[1]).ht === true && Q.unpack(Q.linkFor(quote).split('#q=')[1]).ht === false, 'link keeps "before VAT"');
+const hn = Object.assign({}, ht, { noVat: true });
+ok(Q.totals(hn).vat === 0 && Q.totals(hn).total === 536.45 && Q.quoteModel(hn, 'he').totals.length === 1, 'before VAT + without VAT: no VAT at all');
+ok(Q.totals(quote).total === 1900 && Math.abs(Q.totals(quote).vat - 1900 * 18 / 118) < 1e-9, 'older quotes (VAT included) unchanged');
+win.KIR.shop.ht = false;
+const shopT = JSON.parse(readFileSync(join(root, 'data', 'content-shop.json'), 'utf8')), siteT = JSON.parse(readFileSync(join(root, 'data', 'content.json'), 'utf8'));
+siteT.en = JSON.parse(readFileSync(join(root, 'data', 'content-en.json'), 'utf8'));
+for (const L of ['he', 'fr', 'en']) ok(texts[L].doc.qNet && texts[L].doc.qVatAdd && texts[L].doc.qGross && texts[L].doc.qUnitNet && texts[L].doc.qHtNote && texts[L].pro.vatLine && shopT[L].ui.netTotal && shopT[L].ui.vatAdd && siteT[L].ui.priceExVat, 'before-VAT texts in ' + L);
 for (const L of ['he', 'fr', 'en']) ok(texts[L].doc.qTotalNoVat && texts[L].doc.qNoVatNote && texts[L].pro.noVatLbl && texts[L].pro.costLbl && texts[L].pro.photoAdd, 'texts in ' + L);
 
 console.log('ok (' + n + ' checks)');

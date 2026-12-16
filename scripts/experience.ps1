@@ -47,7 +47,7 @@ function ExpItems($L) {
       $seen[$it.img] = 1
       $fd = P $FaceDims $it.img; $fm = $FamOf[$it.slug]
       $u = (Href $L ('p/' + $fm.slug + '/')) + $(if ($fm.n -gt 1) { '?v=' + $it.slug } else { '' })
-      [void]$out.Add([ordered]@{ id = $it.img; s = [string]$it.slug; n = (NameOf $L $it); r = [string]$it.ref; p = $it.p; w = [double]$fd.wcm; h = [double]$fd.hcm; k = [string]$fd.kind; c = $c; u = $u; th = (ImgUrl $it.img); col = @($it.colors) })
+      [void]$out.Add([ordered]@{ id = $it.img; s = [string]$it.slug; n = (NameOf $L $it); r = [string]$it.ref; p = (Shown $it.p); w = [double]$fd.wcm; h = [double]$fd.hcm; k = [string]$fd.kind; c = $c; u = $u; th = (ImgUrl $it.img); col = @($it.colors) })
     }
   }
   , $out
@@ -90,7 +90,7 @@ function ExperiencePage($L) {
   }
   $floors = Loc-Kit $ExpCfg.floorKit
   $dz = $ExpCfg.design; $theme = $(if ($dz -and $dz.theme) { [string]$dz.theme } else { 'dark' }); $anim = $(if ($dz -and $dz.anim) { [string]$dz.anim } else { 'lift' }); $speed = $(if ($dz -and $dz.speed) { [double]$dz.speed } else { 1 })
-  $ht = ([string]$ExpCfg.priceBasis -eq 'ht')   # data/experience.json > priceBasis: 'ht' = studio prices shown before VAT
+  $ht = $PriceHT   # data/site.json > priceBasis: 'ht' = prices shown before VAT (product prices already converted by Shown)
   $cfg = [ordered]@{ priceBasis = $(if ($ht) { 'ht' } else { 'ttc' }); vat = $(if ($null -ne $Site.vatRate) { [double]$Site.vatRate } else { 18 }); design = [ordered]@{ theme = $theme; anim = $anim; speed = $speed }; waste = $(if ($null -ne $ExpCfg.waste) { [double]$ExpCfg.waste } else { 5 }); detectOpt = $ExpCfg.detect; rooms = $rooms; features = $feat; floorKit = $floors; storyRoom = $ExpRoom; storyRooms = @($(if ($ExpCfg.storyRooms) { $ExpCfg.storyRooms } else { @($ExpRoom) })); start = $ExpStart.img; detect = (AssetUrl ('js/experience-detect.js?v=' + $Ver)); ver = $Ver; verUrl = (AssetUrl 'version.txt'); lang = $L.lang; rtl = ($L.dir -eq 'rtl'); assets = (AssetUrl 'exp/'); img = (AssetUrl 'img/'); wa = $Wa; story = $ExpStory; quick = $quick; alb = $alb; plain = $ExpPlain; cats = $cats; colors = $cols; items = $items; t = $t }
   $html = $ExpTpl
   $vars = @{ waze = (WazeUrl); theme = $theme; speed = ([string]$speed).Replace(',', '.'); roomPhoto = (AssetUrl ('exp/rooms/' + $ExpRoom + '/photo.jpg')); lang = $L.lang; dir = $L.dir; head = $head; assets = (AssetUrl 'exp/'); home = (Href $L ''); brand = (Enc (BrandOf $L)); logoMark = $LogoMark; waNum = $Wa; phone = (Enc ([string]$Site.phoneDisplay)); js = (AssetUrl ('js/experience.js?v=' + $Ver)); p035 = $(if ($story -and $null -ne $story.p) { [string]$story.p } else { '44' }); config = ((To-Json $cfg) -replace '</', '<\/') }

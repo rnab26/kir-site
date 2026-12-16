@@ -16,8 +16,12 @@
   var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   var fine = window.matchMedia && matchMedia('(pointer: fine)').matches;
   var rtl = doc.dir === 'rtl';
-  var nf = new Intl.NumberFormat(K.lang === 'fr' ? 'fr-FR' : 'he-IL');
-  var money = function (n) { return nf.format(n) + ' ₪'; };
+  var nf = new Intl.NumberFormat(K.lang === 'fr' ? 'fr-FR' : 'he-IL', { maximumFractionDigits: 2 });
+  var SH = K.shop || {}, HT = !!SH.ht, VAT = parseFloat(SH.vat) >= 0 ? parseFloat(SH.vat) : 18;
+  var r2 = function (n) { return Math.round((+n || 0) * 100) / 100; };
+  // catalogue prices are VAT included (Sheet); the price as shown: before VAT when data/site.json > priceBasis = "ht"
+  var shown = function (p) { return p == null ? p : HT ? r2(p / (1 + VAT / 100)) : p; };
+  var money = function (n) { return nf.format(r2(n)) + ' ₪'; };
   var productUrl = function (id, fam) { return K.base + '/' + K.prefix + 'p/' + (fam || id) + '/' + (fam && fam !== id ? '?v=' + id : ''); };
 
   /* Header: scrolled state + mobile menu */
@@ -162,7 +166,7 @@
       var cols = Math.ceil(W / w), rows = Math.ceil(H / l), n = Math.ceil(cols * rows * 1.1);
       lastN = n;
       outN.textContent = nf.format(n);
-      outC.textContent = isNaN(p) ? (T.onRequest || '') : money(n * p);
+      outC.textContent = isNaN(p) ? (T.onRequest || '') : money(n * shown(p)) + (T.priceTag ? ' ' + T.priceTag : '');
       var msg = T.waste || '';
       if (rows > 1) msg += ' · ' + (T.tooTall || '');
       if (isNaN(p)) msg += ' · ' + (T.noPrice || '');
@@ -302,13 +306,16 @@
     Object.keys(cart).forEach(function (id) {
       var p = D[id]; if (!p || p.hide) return;
       var q = cart[id] || 1; n += q;
-      if (p.p != null) total += p.p * q; else quote++;
+      if (p.p != null) total += r2(shown(p.p) * q); else quote++;
       out.push({ p: p, q: q });
     });
-    return { list: out, total: total, quote: quote, n: n };
+    // before VAT: the VAT is added on top of the lines (same rounding as quote.js totals)
+    var net = r2(total), vat = HT ? r2(net * VAT / 100) : 0;
+    return { list: out, net: net, vat: vat, total: r2(net + vat), quote: quote, n: n };
   }
   function summaryHtml(S, withBtn) {
     var h = '<h2>' + esc(T.cart) + '</h2><dl class="sum"><div><dt>' + esc(T.items) + '</dt><dd>' + nf.format(S.n) + '</dd></div>' +
+      (HT ? '<div><dt>' + esc(T.netTotal) + '</dt><dd>' + money(S.net) + '</dd></div><div><dt>' + esc(String(T.vatAdd || '').replace('{vat}', VAT)) + '</dt><dd>' + money(S.vat) + '</dd></div>' : '') +
       '<div class="sum-total"><dt>' + esc(T.total) + '</dt><dd>' + money(S.total) + '</dd></div></dl>';
     if (S.quote) h += '<p class="note">+ ' + S.quote + ' ' + esc(T.quoteItems) + '</p>';
     if (withBtn) h += '<a class="btn btn-dark btn-big" href="' + pageUrl('checkout/') + '">' + esc(T.toCheckout) + '</a>' + (T.simSel ? '<a class="btn btn-ghost-dark" href="' + pageUrl('experience/?sel=1#walls') + '">' + esc(T.simSel) + '</a>' : '') + (T.simPhoto ? '<a class="btn btn-ghost-dark" href="' + pageUrl('experience/?sel=1#photo') + '">' + esc(T.simPhoto) + '</a>' : '') + '<a class="link" href="' + pageUrl('catalog/') + '">' + esc(T.continueShopping) + '</a>';
@@ -327,9 +334,9 @@
       cartBox.innerHTML = '<ul class="qlist">' + S.list.map(function (x) {
         var p = x.p;
         return '<li class="qitem"><img src="' + K.base + '/assets/img/thumb/' + p.img + '.jpg" alt="" width="64" height="80" loading="lazy">' +
-          '<div><a href="' + prodUrl(p) + '">' + esc(nameOf(p)) + '</a><small><bdi>' + esc(p.r) + '</bdi>' + (p.s ? ' · <bdi>' + esc(p.s) + '</bdi>' : '') + ' · ' + (p.p != null ? money(p.p) + ' ' + esc(T.unit) : esc(T.onRequest)) + (p.oos ? ' · <em class="oos">' + esc(T.outStock) + '</em>' : '') + '</small></div>' +
+          '<div><a href="' + prodUrl(p) + '">' + esc(nameOf(p)) + '</a><small><bdi>' + esc(p.r) + '</bdi>' + (p.s ? ' · <bdi>' + esc(p.s) + '</bdi>' : '') + ' · ' + (p.p != null ? money(shown(p.p)) + ' ' + esc(T.unit) + (HT && T.priceTag ? ' ' + esc(T.priceTag) : '') : esc(T.onRequest)) + (p.oos ? ' · <em class="oos">' + esc(T.outStock) + '</em>' : '') + '</small></div>' +
           '<label class="qty"><span class="sr">' + esc(T.qty) + '</span><input type="number" min="1" max="9999" value="' + x.q + '" data-qty="' + p.id + '"></label>' +
-          '<strong class="ltot">' + (p.p != null ? money(p.p * x.q) : '—') + '</strong>' +
+          '<strong class="ltot">' + (p.p != null ? money(shown(p.p) * x.q) : '—') + '</strong>' +
           '<button class="qremove" type="button" data-rm="' + p.id + '" aria-label="' + esc(T.remove) + '">✕</button></li>';
       }).join('') + '</ul>';
       if (cartSum) cartSum.innerHTML = summaryHtml(S, true);
@@ -346,6 +353,7 @@
     L.push((T.orderNo || '#') + ': ' + o.id);
     o.items.forEach(function (x) { L.push('• ' + x.n + ' | ' + (T.sku || '') + ' ' + x.r + (x.s ? ' | ' + x.s : '') + ' | ' + (T.qty || '') + ': ' + x.q + (x.p != null ? ' | ' + money(x.p * x.q) : ' | ' + T.onRequest)); });
     L.push('');
+    if (o.ht) { var nt = r2(o.total / (1 + VAT / 100)); L.push((T.netTotal || '') + ': ' + money(nt), String(T.vatAdd || '').replace('{vat}', VAT) + ': ' + money(o.total - nt)); }
     L.push((T.total || '') + ': ' + money(o.total) + (o.quote ? ' (+' + o.quote + ' ' + (T.quoteItems || '') + ')' : ''));
     L.push('');
     L.push((T.fName || '') + ': ' + o.c.name);
@@ -365,7 +373,7 @@
   if (co) {
     getData(function (D) {
       var S = lines(D);
-      if (coSum) coSum.innerHTML = S.list.length ? summaryHtml(S, false) + '<ul class="mini">' + S.list.map(function (x) { return '<li><span>' + esc(nameOf(x.p)) + ' × ' + x.q + '</span><b>' + (x.p.p != null ? money(x.p.p * x.q) : '—') + '</b></li>'; }).join('') + '</ul>' : '<p>' + esc(T.listEmpty) + '</p>';
+      if (coSum) coSum.innerHTML = S.list.length ? summaryHtml(S, false) + '<ul class="mini">' + S.list.map(function (x) { return '<li><span>' + esc(nameOf(x.p)) + ' × ' + x.q + '</span><b>' + (x.p.p != null ? money(shown(x.p.p) * x.q) : '—') + '</b></li>'; }).join('') + '</ul>' : '<p>' + esc(T.listEmpty) + '</p>';
     });
     var addr = $('[data-addr]', co);
     $$('input[name=delivery]', co).forEach(function (r) { r.addEventListener('change', function () { var d = co.delivery.value === 'delivery'; addr.hidden = !d; co.address.required = d; co.city.required = d; }); });
@@ -387,8 +395,8 @@
         var d = new Date(), pad = function (n) { return (n < 10 ? '0' : '') + n; };
         var o = {
           id: 'HI-' + String(d.getFullYear()).slice(2) + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' + Math.random().toString(36).slice(2, 6).toUpperCase(),
-          date: d.toISOString(), lang: K.lang, total: S.total, quote: S.quote,
-          items: S.list.map(function (x) { return { id: x.p.id, f: x.p.f, n: nameOf(x.p), nm: { he: x.p.he, fr: x.p.fr, en: x.p.en }, r: x.p.r, s: x.p.s, q: x.q, p: x.p.p, img: x.p.img }; }),
+          date: d.toISOString(), lang: K.lang, total: S.total, quote: S.quote, ht: HT,   // ht: line prices before VAT, VAT added (quote.js)
+          items: S.list.map(function (x) { return { id: x.p.id, f: x.p.f, n: nameOf(x.p), nm: { he: x.p.he, fr: x.p.fr, en: x.p.en }, r: x.p.r, s: x.p.s, q: x.q, p: shown(x.p.p), img: x.p.img }; }),
           c: { name: co.name.value.trim(), phone: co.phone.value.trim(), email: co.email.value.trim(), city: co.city.value.trim(), address: co.address.value.trim(), delivery: co.delivery.value, contact: co.contact.value, notes: co.notes.value.trim() }
         };
         var orders = load(OKEY, []); orders.unshift(o); save(OKEY, orders.slice(0, 30));
@@ -549,7 +557,7 @@
     Object.keys(DATA).forEach(function (id) { var p = DATA[id], r = LIVE[p.img]; if (!r) return; var v = liveRow(r); p.p = v.p; p.oos = v.oos; p.hide = v.hide; if (r.sup && String(r.sup).trim()) p.sup = String(r.sup).trim(); });
   }
   function priceHtml(p) {
-    return p != null ? '<span class="price"><bdi>' + nf.format(p) + '&nbsp;₪</bdi><small>' + (T.priceVat || '') + '</small></span>' : '<span class="price price-req">' + (T.onRequest || '') + '</span>';
+    return p != null ? '<span class="price"><bdi>' + nf.format(shown(p)) + '&nbsp;₪</bdi><small>' + esc(T.priceTag || '') + '</small></span>' : '<span class="price price-req">' + (T.onRequest || '') + '</span>';
   }
   function applyLiveToPage() {
     if (!LIVE) return;
@@ -560,7 +568,7 @@
       if (!vis) { c.remove(); return; }
       c.setAttribute('data-p', min == null ? '' : min);
       var slot = c.querySelector('.card-foot .price'); if (slot) {
-        var html = ids.length > 1 && min != null ? '<span class="price"><small class="from">' + (T.from || '') + '</small><bdi>' + nf.format(min) + '&nbsp;₪</bdi></span>' : priceHtml(min);
+        var html = ids.length > 1 && min != null ? '<span class="price"><small class="from">' + (T.from || '') + '</small><bdi>' + nf.format(shown(min)) + '&nbsp;₪</bdi>' + (HT ? '<small>' + esc(T.priceTag || '') + '</small>' : '') + '</span>' : priceHtml(min);
         slot.outerHTML = html;
       }
     });
