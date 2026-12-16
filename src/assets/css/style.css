@@ -1294,3 +1294,11 @@ body.pro-modal-open { overflow: hidden; }
 .pro-novat span { display: grid; gap: 2px; min-width: 0; }
 .pro-novat small { color: var(--muted); font-size: .8rem; }
 .pro-nv { display: inline-block; padding: 1px 8px; border-radius: 999px; background: #fff3d6; color: #8a5a12; font-size: .75rem; font-weight: 600; }
+/* /pro/ est un outil interne : pas de grand bandeau ni de pied de page du site (Raphaël, 16/12 : « beaucoup de superflu »). */
+.pro-page main > .band, .pro-page .site-footer, .pro-page .lang-bar { display: none; }
+.pro-page .pro-sec { padding-top: 16px; }
+.pro-page main { max-width: 960px; margin-inline: auto; }
+.pro-quick { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0 4px; }
+.pro-quick .btn { flex: 1 1 200px; min-height: 52px; font-size: 1.05rem; }
+.btn-ok { background: #1f7a45; border-color: #1f7a45; color: #fff; }
+.pro-review details summary { cursor: pointer; font-size: .9rem; color: var(--muted); }

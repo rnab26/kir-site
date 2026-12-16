@@ -324,7 +324,9 @@
     renderTop();
   }
   function renderTop() {
-    var agent = cloud.staff ? ' · <span class="pro-cloud ' + (agentOnline() ? 'on' : 'off') + '">' + esc(agentOnline() ? t('agentOn') : t('agentOff')) + '</span>' : '';
+    // Le lecteur des devis papier tourne sur le PC : n'en parler que s'il marche ou si une photo l'attend (Raphaël, 16/12 : « superflu »).
+    var wait = docs.some(function (d) { return d.ai_state === 'pending' || d.ai_state === 'running'; });
+    var agent = cloud.staff && (agentOnline() || wait) ? ' · <span class="pro-cloud ' + (agentOnline() ? 'on' : 'off') + '">' + esc(agentOnline() ? t('agentOn') : t('agentOff')) + '</span>' : '';
     // Sans compte, les devis enregistrés en ligne n'apparaissent pas : le badge devient le chemin vers la connexion (Raphaël, 16/12).
     $('[data-top]').innerHTML = !DB ? agent : cloud.staff ? '<span class="pro-cloud ' + (cloud.err ? 'bad' : 'on') + '">' + esc(cloud.err ? t('cloudErr') : t('cloudOn')) + '</span>' + agent
       : '<button type="button" class="pro-cloud bad" data-login-go>' + esc(t('loginGo')) + '</button>';
@@ -588,11 +590,32 @@
     var f = full(draft), T = Q.totals(f), c = clientById(draft.client_id), groups = split(f);
     box.innerHTML = '<p class="pro-no">' + esc(t('quoteNo')) + ' <bdi>' + esc(draft.id || '—') + '</bdi> ' + stBadge(draft.status) + ' ' + payBadge(draft) +
       (draft.saved ? ' <span class="pro-saved">' + esc(t('savedHist')) + '</span>' : '') + '</p>' +
-      '<p class="pro-edclient">' + (c ? '<button type="button" class="link" data-client="' + esc(c.id) + '">' + esc(c.name || c.phone || t('noName')) + '</button>' : esc(draft.c.name || t('noClient'))) + ' · <b>' + money(T.total) + '</b>' + (draft.noVat ? ' <small class="pro-nv">' + esc(t('exVat')) + '</small>' : '') + '</p>';
-    bindCommon(box);
+      '<p class="pro-edclient">' + (c ? '<button type="button" class="link" data-client="' + esc(c.id) + '">' + esc(c.name || c.phone || t('noName')) + '</button>' : esc(draft.c.name || t('noClient'))) + ' · <b>' + money(T.total) + '</b>' + (draft.noVat ? ' <small class="pro-nv">' + esc(t('exVat')) + '</small>' : '') + '</p>' + quickActs();
+    bindCommon(box); bindQuick(box);
     var bi = $('[data-badge="items"]'); if (bi) { bi.textContent = T.n; bi.hidden = !T.n; }
     var bs = $('[data-badge="sup"]'); if (bs) { bs.textContent = groups.length; bs.hidden = !groups.length; }
     var bp = $('[data-badge="pay"]'); if (bp) { var ps = payState(draft); bp.textContent = ps === 'full' ? '✓' : (draft.payments || []).length; bp.hidden = !ps || ps === 'none'; }
+  }
+  // Deux gestes d'un toucher en tête du devis : accepté, tout payé (Raphaël, 16/12 : « je sais même pas comment valider un devis »).
+  // Revenir en arrière : « Statut » (étape Client) et la liste des paiements (étape Paiements).
+  var OPEN = ['draft', 'quote', 'sent', 'check'];
+  function quickActs() {
+    if (!draft.items.length) return '';
+    var due = dueOf(draft), h = '';
+    if (OPEN.indexOf(draft.status) >= 0) h += '<button class="btn btn-ok" type="button" data-qok>✓ ' + esc(t('qAccept')) + '</button>';
+    if (due > 0) h += '<button class="btn btn-ok" type="button" data-qpaid>₪ ' + esc(t('payAll').replace('{a}', money(due))) + '</button>';
+    return h ? '<div class="pro-quick">' + h + '</div>' : '';
+  }
+  function saveQuick(msg) { if (!draft.saved) { if (!saveDraft()) return; } else touch(); drawHead(); renderTop(); if (step === 'pay' || step === 'client') render('edit'); toast(msg); }
+  function bindQuick(box) {
+    var ok = $('[data-qok]', box); if (ok) ok.onclick = function () { draft.status = 'confirmed'; saveQuick(t('st_confirmed')); };
+    var pd = $('[data-qpaid]', box); if (pd) pd.onclick = function () {
+      var due = dueOf(draft); if (!(due > 0)) return;
+      draft.payments = draft.payments || [];
+      draft.payments.push({ id: 'p-' + rnd(6).toLowerCase(), amount: due, date: today(), method: 'cash', note: '' });
+      if (OPEN.indexOf(draft.status) >= 0) draft.status = 'confirmed';
+      saveQuick(t('pay_full'));
+    };
   }
   function drawPaper() {
     var box = $('[data-paper]'); if (!box) return;
@@ -604,8 +627,9 @@
     if (reading.length) h += '<p class="note">⏳ ' + esc(t('aiReadingLong')) + (cloud.staff && !agentOnline() ? ' <em class="err">' + esc(t('agentStale')) + '</em>' : '') + '</p>';
     failed.forEach(function (d) { h += '<p class="note err">' + esc(t('aiFail')) + (d.ai_note ? ' : ' + esc(d.ai_note) : '') + ' <button type="button" class="link" data-reread="' + esc(d.id) + '">' + esc(t('aiRetry')) + '</button></p>'; });
     if (ai && ai.review && !reading.length) {
-      h += '<div class="pro-review"><p><b>' + esc(t('aiCheck')) + '</b>' + (ai.summary ? ' — ' + esc(ai.summary) : '') + '</p>' +
-        (ai.doubts && ai.doubts.length ? '<ul>' + ai.doubts.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : '') +
+      // Le détail de la lecture reste replié : il est écrit dans la langue de Claude, pas forcément celle de l'écran.
+      h += '<div class="pro-review"><p><b>' + esc(t('aiCheck')) + '</b></p>' +
+        (ai.summary || (ai.doubts && ai.doubts.length) ? '<details><summary>' + esc(t('aiDetails')) + '</summary>' + (ai.summary ? '<p>' + esc(ai.summary) + '</p>' : '') + (ai.doubts && ai.doubts.length ? '<ul>' + ai.doubts.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : '') + '</details>' : '') +
         (unres ? '<p class="note err">' + esc(t('unresolved').replace('{n}', unres)) + (step !== 'items' ? ' <button type="button" class="link" data-go="items">' + esc(t('tab_items')) + '</button>' : '') + '</p>' : '') +
         '<div class="pro-send"><button class="btn btn-dark" type="button" data-aiok>' + esc(t('aiOk')) + '</button>' + (ds[0] ? '<button class="btn" type="button" data-reread="' + esc(ds[0].id) + '">' + esc(t('aiReread')) + '</button>' : '') + '</div></div>';
     }
