@@ -471,15 +471,26 @@
     var tasks = c.tasks.filter(function (x) { return !x.done; }).length;
     return { n: os.length, due: round2(due), follow: follow, last: last, open: open, tasks: tasks };
   }
+  /* Tableau des clients sur le modèle du CRM de Melissa (Raphaël, 16/12 : « le même type de tableau que pour les clients
+     de Mélissa ») : une ligne par client, pastille d'état, montants alignés, tri par colonne, total en pied ; un toucher
+     déplie la fiche sous la ligne. L'état d'un client se lit sur ses devis par bucketsOf (même règle que le résumé). */
+  var CST = ['due', 'wait', 'sleep', 'paid', 'none'];
+  function clientRow(c) {
+    var os = ordersOf(c.id), b = {}, amt = 0, pot = 0, paid = 0, due = 0, last = ts(c.updated);
+    os.forEach(function (o) { var k = bucketsOf(o); Object.keys(k).forEach(function (x) { b[x] = 1; }); if (billable(o)) { amt += totalOf(o); due += dueOf(o); } else if (k.open) pot += totalOf(o); paid += paidOf(o); last = Math.max(last, ts(o.updated || o.date)); });
+    var st = due > 0 ? 'due' : b.wait ? 'wait' : b.sleep ? 'sleep' : b.paid ? 'paid' : 'none';
+    return { c: c, st: st, amt: round2(amt), pot: round2(pot), paid: round2(paid), due: round2(due), last: last, n: os.length };
+  }
   function renderClients() {
     var pane = paneEl('clients');
-    if (view.client) return renderClientFile(pane);
-    var FILT = ['all', 'open', 'follow', 'due'];
-    pane.innerHTML = '<div class="pro-hbar pro-cbar"><label class="fld"><span>' + esc(t('cSearch')) + '</span><input type="search" data-cq autocomplete="off" value="' + esc(view.cq) + '"></label>' +
-      '<button class="btn btn-dark" type="button" data-cnew>' + esc(t('cNew')) + '</button></div>' +
-      '<div class="pro-chips" role="group">' + FILT.map(function (f) { return '<button type="button" class="pro-chip" data-cf="' + f + '" aria-pressed="' + (view.cf === f) + '">' + esc(t('cf_' + f)) + '</button>'; }).join('') + '</div><div data-clist></div>';
+    if (view.client === 'new' || view.edit) return renderClientFile(pane);
+    view.cs = view.cs || []; view.sort = view.sort || { k: 'last', d: -1 };
+    pane.innerHTML = '<div class="pro-hbar pro-cbar"><input type="search" data-cq autocomplete="off" value="' + esc(view.cq) + '" placeholder="' + esc(t('cSearch')) + '" aria-label="' + esc(t('cSearch')) + '">' +
+      '<button class="btn btn-dark" type="button" data-cnew>+ ' + esc(t('cNew')) + '</button></div>' +
+      '<div class="pro-chips" role="group">' + CST.map(function (k) { return '<button type="button" class="pro-chip" data-cst="' + k + '" aria-pressed="' + (view.cs.indexOf(k) >= 0) + '"><span class="pro-dot d-' + k + '"></span>' + esc(t('cs_' + k)) + '</button>'; }).join('') + '</div>' +
+      '<div class="pro-ctab" data-clist></div>';
     $('[data-cq]', pane).addEventListener('input', function (e) { view.cq = e.target.value; drawClients(); });
-    $$('[data-cf]', pane).forEach(function (b) { b.addEventListener('click', function () { view.cf = b.getAttribute('data-cf'); $$('[data-cf]', pane).forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); }); drawClients(); }); });
+    $$('[data-cst]', pane).forEach(function (b) { b.addEventListener('click', function () { var k = b.getAttribute('data-cst'), i = view.cs.indexOf(k); if (i >= 0) view.cs.splice(i, 1); else view.cs.push(k); b.setAttribute('aria-pressed', String(i < 0)); drawClients(); }); });
     $('[data-cnew]', pane).addEventListener('click', function () { view.client = 'new'; renderClients(); });
     drawClients();
   }
@@ -489,20 +500,36 @@
       box.innerHTML = '<div class="pro-empty"><p class="lead">' + esc(t('cEmpty')) + '</p><div class="pro-send"><button class="btn" type="button" data-cap3>' + esc(t('capBtn')) + '</button></div></div>';
       $('[data-cap3]', box).addEventListener('click', function () { openCapture({}); }); return;
     }
-    var k = norm(view.cq), d = view.cq.replace(/\D/g, '');
-    var list = clients.map(function (c) { return { c: c, s: clientStats(c) }; }).filter(function (x) {
+    var k = norm(view.cq), d = view.cq.replace(/\D/g, ''), so = view.sort;
+    var list = clients.map(clientRow).filter(function (x) {
       if (k && !(norm(x.c.name + ' ' + x.c.city + ' ' + x.c.email).indexOf(k) >= 0 || (d.length >= 3 && String(x.c.phone).replace(/\D/g, '').indexOf(d) >= 0))) return false;
-      return view.cf === 'all' || (view.cf === 'open' && x.s.open) || (view.cf === 'follow' && x.s.follow) || (view.cf === 'due' && x.s.due > 0);
-    }).sort(function (a, b) { return b.s.last - a.s.last; });
-    if (!list.length) { box.innerHTML = '<p class="lead">' + esc(t('noMatch')) + '</p>'; return; }
-    box.innerHTML = '<ul class="pro-clist">' + list.map(function (x) {
-      var c = x.c, s = x.s;
-      return '<li><button type="button" class="pro-crow" data-client="' + esc(c.id) + '"><span class="pro-cname">' + esc(c.name || t('noName')) + '</span>' +
-        '<small>' + [c.phone ? '<bdi>' + esc(c.phone) + '</bdi>' : '', esc(c.city), s.n ? esc(t('cQuotes').replace('{n}', s.n)) : '', esc(fmtD(new Date(s.last).toISOString()))].filter(Boolean).join(' · ') + '</small>' +
-        '<span class="pro-cflags">' + (s.due > 0 ? '<span class="pro-pay pay-none">' + esc(t('dueShort')) + ' ' + money(s.due) + '</span>' : '') + (s.follow ? '<span class="pro-pay pay-part">' + esc(t('cf_follow')) + '</span>' : '') +
-        (s.tasks ? '<span class="pro-src">' + esc(t('cTasksN').replace('{n}', s.tasks)) + '</span>' : '') + '</span></button></li>';
-    }).join('') + '</ul>';
-    bindCommon(box);
+      return !view.cs.length || view.cs.indexOf(x.st) >= 0;
+    }).sort(function (a, b) {
+      if (so.k === 'name') return String(a.c.name || '').localeCompare(String(b.c.name || '')) * so.d;
+      if (so.k === 'st') return (CST.indexOf(a.st) - CST.indexOf(b.st)) * so.d;
+      return ((a[so.k] || 0) - (b[so.k] || 0)) * so.d;
+    });
+    var th = function (key, label, cls) { return '<button type="button" class="' + (cls || '') + '" data-sort="' + key + '">' + esc(label) + (so.k === key ? (so.d > 0 ? ' ▲' : ' ▼') : '') + '</button>'; };
+    var h = '<div class="pro-crow2 head">' + th('last', t('date'), 'c-date') + th('st', '', 'c-dot') + th('name', t('c_name')) + th('amt', t('total'), 'c-num') + th('paid', t('payPaid'), 'c-num c-paid') + th('due', t('payDue'), 'c-num') + '<span></span></div>';
+    if (!list.length) h += '<p class="lead">' + esc(t('noMatch')) + '</p>';
+    var sum = { amt: 0, paid: 0, due: 0, pot: 0 };
+    list.forEach(function (x) {
+      var c = x.c, open = view.client === c.id;
+      sum.amt += x.amt; sum.paid += x.paid; sum.due += x.due; sum.pot += x.pot;
+      h += '<div class="pro-cgroup' + (open ? ' open' : '') + '" data-cg="' + esc(c.id) + '"><button type="button" class="pro-crow2" data-crow="' + esc(c.id) + '" aria-expanded="' + open + '">' +
+        '<span class="c-date">' + esc(x.last ? fmtD(new Date(x.last).toISOString()) : '') + '</span><span class="c-dot"><span class="pro-dot d-' + x.st + '" title="' + esc(t('cs_' + x.st)) + '"></span></span>' +
+        '<span class="c-name">' + esc(c.name || c.phone || t('noName')) + (c.city ? ' <small>' + esc(c.city) + '</small>' : '') + '</span>' +
+        '<span class="c-num">' + (x.amt ? money(x.amt) : x.pot ? '<small class="c-pot">' + money(x.pot) + '</small>' : '—') + '</span>' +
+        '<span class="c-num c-paid">' + (x.paid ? money(x.paid) : '—') + '</span>' +
+        '<span class="c-num ' + (x.due > 0 ? 'c-due' : 'c-ok') + '">' + money(x.due) + '</span><span class="c-chev">' + (open ? '▾' : '▸') + '</span></button>' +
+        (open ? '<div class="pro-cdetail" data-cdetail></div>' : '') + '</div>';
+    });
+    if (list.length) h += '<div class="pro-crow2 foot"><span class="c-date"></span><span class="c-dot"></span><span>' + esc(t('cTotal').replace('{n}', list.length)) + (sum.pot ? ' <small class="c-pot">' + esc(t('b_open')) + ' ' + money(sum.pot) + '</small>' : '') + '</span>' +
+      '<span class="c-num">' + money(sum.amt) + '</span><span class="c-num c-paid">' + money(sum.paid) + '</span><span class="c-num ' + (sum.due > 0 ? 'c-due' : 'c-ok') + '">' + money(sum.due) + '</span><span></span></div>';
+    box.innerHTML = h;
+    $$('[data-sort]', box).forEach(function (b) { b.addEventListener('click', function () { var key = b.getAttribute('data-sort'); view.sort = { k: key, d: view.sort.k === key ? -view.sort.d : (key === 'name' || key === 'st' ? 1 : -1) }; drawClients(); }); });
+    $$('[data-crow]', box).forEach(function (b) { b.addEventListener('click', function () { var id = b.getAttribute('data-crow'); view.client = view.client === id ? null : id; view.edit = false; drawClients(); }); });
+    var det = $('[data-cdetail]', box); if (det) renderClientFile(det);
   }
   function clientForm(c) {
     var f = function (k, type, extra) { return '<label class="fld"><span>' + esc(t('c_' + k)) + '</span><input name="' + k + '" type="' + type + '" value="' + esc(c[k] || '') + '"' + (extra || '') + '></label>'; };
@@ -535,7 +562,7 @@
   function renderClientFile(pane) {
     var isNew = view.client === 'new', c = isNew ? newClient() : clientById(view.client);
     if (!c) { view.client = null; return renderClients(); }
-    var back = '<button type="button" class="link pro-back" data-cback>← ' + esc(t('tab_clients')) + '</button>';
+    var inline = !isNew && !view.edit, back = inline ? '' : '<button type="button" class="link pro-back" data-cback>← ' + esc(t('tab_clients')) + '</button>';
     if (isNew || view.edit) { pane.innerHTML = back + '<h3>' + esc(isNew ? t('cNew') : t('cEdit')) + '</h3>' + clientForm(c); $('[data-cback]', pane).onclick = function () { view.client = null; view.edit = false; renderClients(); }; bindClientForm(pane, c, isNew); return; }
     var os = ordersOf(c.id).sort(function (a, b) { return ts(b.updated || b.date) - ts(a.updated || a.date); }), s = clientStats(c);
     var accepted = os.filter(billable), tot = accepted.reduce(function (a, o) { return a + totalOf(o); }, 0), pd = os.reduce(function (a, o) { return a + paidOf(o); }, 0);
@@ -556,7 +583,6 @@
       '<section><div class="pro-sechead"><h4>' + esc(t('docsTitle')) + '</h4><button class="btn" type="button" data-cdoc>' + esc(t('docAdd')) + '</button></div>' +
       (cdocs.length ? '<ul class="pro-docs">' + cdocs.map(docRow).join('') + '</ul>' : '<p class="note">' + esc(cloud.staff ? t('docNone') : t('docNeedAcct')) + '</p>') + '</section>' +
       '<section class="pro-danger"><button class="link danger" type="button" data-cdel>' + esc(t('cDelete')) + '</button><div data-cdelask hidden></div></section></article>';
-    $('[data-cback]', pane).onclick = function () { view.client = null; renderClients(); };
     $('[data-cedit]', pane).onclick = function () { view.edit = true; renderClients(); };
     $('[data-cq-new]', pane).onclick = function () { newQuote(c.id); };
     $('[data-cdoc]', pane).onclick = function () { openCapture({ client: c.id }); };

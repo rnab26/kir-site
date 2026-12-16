@@ -1313,3 +1313,34 @@ body.pro-modal-open { overflow: hidden; }
 .pro-page .pro-chips { margin-bottom: 12px; }
 .pro-chip small { opacity: .7; }
 .pro-page .pro-hbar input { width: 100%; min-height: 48px; padding: 0 14px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--surface); font: 16px var(--sans); color: var(--ink); }
+/* Tableau clients façon CRM Melissa */
+.pro-ctab { background: var(--surface); border-radius: var(--r); box-shadow: var(--shadow); overflow: hidden; }
+.pro-crow2 { display: grid; grid-template-columns: 76px 22px minmax(0, 1fr) 96px 96px 96px 18px; gap: 6px; align-items: center; width: 100%; padding: 10px 12px; border: 0; border-bottom: 1px solid var(--line); background: none; font: inherit; font-size: .92rem; color: var(--ink); text-align: start; cursor: pointer; min-height: 48px; }
+.pro-crow2:hover { background: var(--bg-2); }
+.pro-crow2.head { background: var(--bg-2); cursor: default; min-height: 40px; }
+.pro-crow2.head button { border: 0; background: none; padding: 0; font: 600 .74rem var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); cursor: pointer; text-align: start; }
+.pro-crow2.foot { cursor: default; font-weight: 700; background: var(--bg-2); border-bottom: 0; }
+.pro-crow2 .c-num, .pro-crow2.head .c-num { text-align: end; font-variant-numeric: tabular-nums; }
+.pro-crow2 .c-date { color: var(--muted); font-size: .82rem; }
+.pro-crow2 .c-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pro-crow2 .c-name small, .c-pot { font-weight: 400; color: var(--muted); }
+.c-due { color: #b42318; font-weight: 700; }
+.c-ok { color: #1f7a45; }
+.c-chev { color: var(--muted); }
+.pro-dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; vertical-align: middle; }
+.d-due { background: #d92d20; } .d-wait { background: #2e90fa; } .d-sleep { background: #f79009; } .d-paid { background: #12b76a; } .d-none { background: #98a2b3; }
+.pro-chip .pro-dot { margin-inline-end: 6px; }
+.pro-cgroup.open { border: 2px solid var(--ink); border-radius: 10px; margin: 6px; overflow: hidden; }
+.pro-cgroup.open > .pro-crow2 { background: var(--bg-2); }
+.pro-cdetail { padding: 12px; }
+.pro-cdetail .pro-cfile { box-shadow: none; padding: 0; }
+.pro-page .pro-cbar { display: flex; gap: 10px; }
+.pro-page .pro-cbar input { flex: 1; }
+@media (max-width: 600px) {
+  .pro-crow2 { grid-template-columns: 18px minmax(0, 1fr) 84px 84px 14px; padding: 10px 8px; font-size: .88rem; }
+  .pro-crow2 .c-date, .pro-crow2 .c-paid { display: none; }
+}
+/* 5 univers principaux (miroirs ajoutés le 16/12) : le 5e prend toute la largeur en 2 colonnes */
+.main-unis { grid-template-columns: repeat(5, 1fr); }
+@media (max-width: 900px) { .main-unis { grid-template-columns: 1fr 1fr; } .main-unis > .main-uni:nth-child(5) { grid-column: 1 / -1; } .main-unis > .main-uni:nth-child(5) .uni-img { aspect-ratio: 16 / 9; } }
+@media (max-width: 900px) { .nav-mains > :last-child:nth-child(odd) { grid-column: 1 / -1; aspect-ratio: 16 / 7; } }

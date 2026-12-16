@@ -20,10 +20,10 @@
       "he": {"nav": "חוץ", "name": "חוץ — חיפוי ודק", "title": "חיפוי חוץ, אבן גמישה ודק WPC — לחזיתות, מרפסות וגינות", "intro": "מוצרים לשימוש בחוץ: חיפוי חוץ לחזיתות בדמוי עץ ואבן חול, אבן גמישה שמתאימה גם לפנים וגם לחוץ, ולוחות דק WPC למרפסות ולגינות.", "short": "חיפוי חזיתות, אבן גמישה ודק WPC"},
       "fr": {"nav": "Extérieur", "name": "Extérieur : bardage & terrasse", "title": "Bardage extérieur, pierre flexible et terrasse WPC", "intro": "Produits pour l'extérieur : bardage de façade effet bois et grès, pierre flexible (intérieur comme extérieur) et lames de terrasse en WPC pour balcons et jardins.", "short": "Bardage de façade, pierre flexible et terrasse WPC"},
       "en": {"nav": "Outdoor", "name": "Outdoor: cladding & decking", "title": "Exterior cladding, flexible stone and WPC decking", "intro": "Products for outdoor use: facade cladding in wood and sandstone looks, flexible stone (indoor and outdoor) and WPC decking boards for balconies and gardens.", "short": "Facade cladding, flexible stone and WPC decking"}},
-    {"key": "mirrors", "cats": ["mirror"],
-      "he": {"name": "מראות LED", "short": "מראות עם תאורה אחורית בשלושה גוונים"},
-      "fr": {"name": "Miroirs LED", "short": "Miroirs rétroéclairés, 3 teintes de lumière"},
-      "en": {"name": "LED mirrors", "short": "Backlit mirrors, 3 light tones"}},
+    {"key": "mirrors", "cats": ["mirror"], "img": "home/cats/mirrors.jpg",
+      "he": {"nav": "מראות", "name": "מראות LED", "short": "מראות עם תאורה אחורית בשלושה גוונים"},
+      "fr": {"nav": "Miroirs", "name": "Miroirs LED", "short": "Miroirs rétroéclairés, 3 teintes de lumière"},
+      "en": {"nav": "Mirrors", "name": "LED mirrors", "short": "Backlit mirrors, 3 light tones"}},
     {"key": "trims", "cats": ["cornice", "skirting", "molding", "column", "ornament"], "slug": "trims",
       "he": {"name": "קרניזים, שיפולים ועיטורים", "title": "קרניזים, שיפולים, פרופילי עיטור ועמודים", "intro": "כל הגימורים לקיר ולתקרה: קרניזים, שיפולים, פרופילי עיטור למסגרות, עמודים דקורטיביים ופסים מחוררים.", "short": "קרניזים, שיפולים, פרופילים, עמודים ופסים"},
       "fr": {"name": "Corniches, plinthes & moulures", "title": "Corniches, plinthes, moulures et colonnes", "intro": "Toutes les finitions murales et plafond : corniches, plinthes, moulures pour cadres, colonnes décoratives et bandeaux ajourés.", "short": "Corniches, plinthes, moulures, colonnes, bandeaux"},
@@ -34,7 +34,7 @@
       "en": {"name": "Adhesives & installation", "short": "Hybrid adhesive for slats and panels"}}
   ],
   "_main": "Les 4 univers montres en premier (menu du haut, menu du telephone, accueil), dans l'ordre. img = photo dans src/assets/img/, nav = nom court du menu. Un univers sans produit (soon) a sa page qui le dit, avec WhatsApp.",
-  "main": ["slats", "panels", "parquet", "exterior"],
+  "main": ["slats", "panels", "mirrors", "exterior", "parquet"],
   "soon": [
     {"key": "parquet", "slug": "parquet", "img": "home/cats/parquet.jpg",
       "he": {"nav": "פרקט", "name": "פרקט", "title": "פרקט — בקרוב בקטלוג", "intro": "פרקט למינציה ו־SPC בהנחת הרינגבון, שברון ופרקט ישר, במגוון גוונים. הקולקציה בהכנה: כתבו לנו בוואטסאפ ונשלח דוגמאות ומחירים.", "short": "הרינגבון, שברון ופרקט ישר — בקרוב"},
