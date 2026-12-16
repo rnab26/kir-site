@@ -1061,6 +1061,7 @@ body.has-buybar .site-footer { padding-bottom: 96px; }
 .pro-li-lbl { color: var(--muted); font-size: .72rem; }
 .pro-page [data-wa-float] { display: none; }.pro-cloud { font-size: .8rem; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
 .pro-cloud.on { background: #e3f1e8; color: #1f7a45; }
+button.pro-cloud { border: 0; font: inherit; font-size: .9rem; font-weight: 600; min-height: 44px; padding: 0 16px; cursor: pointer; white-space: normal; text-align: start; }
 .pro-cloud.off { background: var(--bg-2); color: var(--muted); }
 .pro-cloud.bad { background: #fbe4e1; color: #b42318; }
 .pro-badge.new { background: #b42318; }
