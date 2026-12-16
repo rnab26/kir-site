@@ -325,7 +325,10 @@
   }
   function renderTop() {
     var agent = cloud.staff ? ' · <span class="pro-cloud ' + (agentOnline() ? 'on' : 'off') + '">' + esc(agentOnline() ? t('agentOn') : t('agentOff')) + '</span>' : '';
-    $('[data-top]').innerHTML = (DB ? '<span class="pro-cloud ' + (cloud.staff ? (cloud.err ? 'bad' : 'on') : 'off') + '">' + esc(cloud.staff ? (cloud.err ? t('cloudErr') : t('cloudOn')) : t('cloudOff')) + '</span>' : '') + agent;
+    // Sans compte, les devis enregistrés en ligne n'apparaissent pas : le badge devient le chemin vers la connexion (Raphaël, 16/12).
+    $('[data-top]').innerHTML = !DB ? agent : cloud.staff ? '<span class="pro-cloud ' + (cloud.err ? 'bad' : 'on') + '">' + esc(cloud.err ? t('cloudErr') : t('cloudOn')) + '</span>' + agent
+      : '<button type="button" class="pro-cloud bad" data-login-go>' + esc(t('loginGo')) + '</button>';
+    var lg = $('[data-login-go]'); if (lg) lg.onclick = function () { show('cfg'); };
     var T = Q.totals(full(draft));
     var be = $('[data-badge="edit"]'); be.textContent = T.n; be.hidden = !T.n;
     var L = todoLists(), n = L.read.length + L.review.length + L.check.length + L.send.length + L.follow.length + L.order.length + L.pay.length + L.tasks.filter(function (x) { return x.late; }).length;
