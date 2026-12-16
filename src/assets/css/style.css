@@ -1334,6 +1334,29 @@ body.pro-modal-open { overflow: hidden; }
 .pro-cgroup.open > .pro-crow2 { background: var(--bg-2); }
 .pro-cdetail { padding: 12px; }
 .pro-cdetail .pro-cfile { box-shadow: none; padding: 0; }
+/* Devis dépliés dans la fiche client, clients archivés, documents renommables, relance */
+.d-arch { background: #d0d5dd; box-shadow: inset 0 0 0 2px #98a2b3; }
+.pro-qlist { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; min-width: 0; }
+.pro-qi { border-radius: var(--r); background: var(--surface); box-shadow: var(--shadow); min-width: 0; }
+.pro-qi.open { box-shadow: inset 0 0 0 2px var(--ink), var(--shadow); }
+.pro-qhead { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; width: 100%; min-height: 48px; padding: 10px 14px; border: 0; background: none; font: inherit; color: var(--ink); text-align: start; cursor: pointer; box-sizing: border-box; }
+.pro-qhead > bdi { font-weight: 700; }
+.pro-qsum { flex: 1 1 200px; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; color: var(--muted); font-size: .88rem; min-width: 0; }
+.pro-qbody { display: grid; gap: 12px; padding: 4px 14px 16px; min-width: 0; }
+.pro-qbody h5 { margin: 6px 0 0; font-size: .95rem; }
+.pro-qact { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pro-qact .btn { min-height: 42px; padding: 0 14px; font-size: .9rem; }
+.pro-qst { display: inline-flex; gap: 6px; align-items: center; font-size: .85rem; color: var(--muted); }
+.pro-qst select { min-height: 42px; border: 1px solid var(--line-2); border-radius: 10px; padding: 0 8px; font: inherit; background: #fff; color: var(--ink); }
+.pro-qbody .pro-sum, .pro-qbody .pro-lines { min-width: 0; }
+.pro-drow { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; justify-content: space-between; min-width: 0; }
+.pro-drow .pro-docrow { flex: 1 1 220px; width: auto; }
+.pro-docren { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
+.pro-docren input { flex: 1 1 180px; min-height: 44px; padding: 6px 10px; border: 1px solid var(--line-2); border-radius: 10px; font: inherit; background: #fff; color: var(--ink); min-width: 0; box-sizing: border-box; }
+.pro-docren .btn { min-height: 44px; padding: 0 16px; }
+.pro-relance .btn { min-height: 42px; padding: 0 16px; }
+/* .pro-sum sert aussi au résumé chiffré (3 colonnes) : le bloc total / remise du devis reste sur une colonne */
+[data-sum] > .pro-sum { grid-template-columns: minmax(0, 1fr); margin-bottom: 0; }
 .pro-page .pro-cbar { display: flex; gap: 10px; }
 .pro-page .pro-cbar input { flex: 1; }
 @media (max-width: 600px) {
