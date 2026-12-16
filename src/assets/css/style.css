@@ -1302,3 +1302,14 @@ body.pro-modal-open { overflow: hidden; }
 .pro-quick .btn { flex: 1 1 200px; min-height: 52px; font-size: 1.05rem; }
 .btn-ok { background: #1f7a45; border-color: #1f7a45; color: #fff; }
 .pro-review details summary { cursor: pointer; font-size: .9rem; color: var(--muted); }
+.pro-sum { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 18px; }
+@media (max-width: 600px) { .pro-sum { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.pro-sum .pro-kpi { border: 0; font: inherit; text-align: start; cursor: pointer; }
+.pro-kpi small { font-size: .78rem; color: var(--muted); }
+.pro-sum-sleep b { color: #b45309; }
+.pro-sum-due b { color: #b42318; }
+.pro-sum-month b { color: #1f7a45; }
+.pro-page .pro-hbar { grid-template-columns: 1fr; margin-bottom: 10px; }
+.pro-page .pro-chips { margin-bottom: 12px; }
+.pro-chip small { opacity: .7; }
+.pro-page .pro-hbar input { width: 100%; min-height: 48px; padding: 0 14px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--surface); font: 16px var(--sans); color: var(--ink); }
