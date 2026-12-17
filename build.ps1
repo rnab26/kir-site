@@ -637,7 +637,7 @@ function Band([string]$kicker, [string]$title, [string]$lead, [int]$count = -1, 
 
 function ContactCards($L) {
   $c = ''
-  if ($Wa) { $c += '<a class="contact-card" href="' + (WaLink (T $L 'waHello')) + '" target="_blank" rel="noopener">' + $Icons.wa + '<strong>WhatsApp</strong><bdi>' + (Enc $Site.phoneDisplay) + '</bdi><span class="cc-cta">' + (Enc (T $L 'chatWa')) + '</span></a>' }
+  if ($Wa) { $c += '<a class="contact-card" href="' + (WaLink (T $L 'waHello')) + '" target="_blank" rel="noopener">' + $Icons.wa + '<strong>WhatsApp</strong><span class="cc-cta">' + (Enc (T $L 'chatWa')) + '</span></a>' }
   if ($Site.phone) { $c += '<a class="contact-card" href="tel:' + (Enc $Site.phone) + '">' + $Icons.phone + '<strong>' + (Enc (T $L 'phone')) + '</strong><bdi>' + (Enc $Site.phoneDisplay) + '</bdi></a>' }
   if ($Site.address) { $c += '<a class="contact-card" href="' + (MapUrl) + '" target="_blank" rel="noopener">' + $Icons.pin + '<strong>' + (Enc (T $L 'address')) + '</strong><span>' + (Enc (SiteBy 'addressByLang' $L)) + '</span></a>' }
   if ($Site.hoursByLang) { $c += '<div class="contact-card">' + $Icons.clock + '<strong>' + (Enc (T $L 'hours')) + '</strong><span>' + (Enc (SiteBy 'hoursByLang' $L)) + '</span></div>' }
