@@ -14,6 +14,8 @@
   if (!root) return;
   function t(k) { return PT[k] != null ? PT[k] : k; }
   var Q = null, DATA = {}, LIST = [];
+  // Aide repliée : une icône ⓘ qui montre le texte au toucher (Raphaël, 22/12 : « moins de phrases d'aide »).
+  function tip(k, v) { var s = String(t(k)); Object.keys(v || {}).forEach(function (x) { s = s.replace('{' + x + '}', v[x]); }); return '<span class="pro-tip"><button type="button" class="pro-tip-b" data-tip aria-expanded="false" aria-label="' + esc(t('tipLbl')) + '">ⓘ</button><span class="pro-tip-t" hidden>' + esc(s) + '</span></span>'; }
   var LS = { draft: 'kir-pro-draft-v1', orders: 'kir-pro-orders-v1', cfg: 'kir-pro-cfg-v1', tab: 'kir-pro-tab', clients: 'kir-pro-clients-v1' };
   function load(k, d) { try { var v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } }
   function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { toast(t('saveFail'), true); return false; } }
@@ -286,7 +288,9 @@
   var money = function (n) { return Q.money(n, K.lang); };
 
   /* ---------- shell ---------- */
-  var TOP = ['todo', 'clients', 'hist', 'edit', 'cfg'];
+  var TOP = ['todo', 'clients', 'fourn', 'hist', 'cfg', 'edit'];   // 'edit' = l'éditeur de devis en plein écran, sans onglet : « Retour » ramène d'où l'on vient
+  var NAV = ['todo', 'clients', 'fourn', 'hist', 'cfg'];
+  var back = { k: 'todo' };
   var STEPS = ['items', 'client', 'sup', 'pay'];
   var cur = 'todo', step = 'items', view = { client: null, cq: '', cf: 'all' }, pendingLink = null;
   function paneEl(k) { return root.querySelector('.pro > [data-pane="' + k + '"]'); }
@@ -296,12 +300,15 @@
   function shell() {
     root.innerHTML =
       '<div class="pro">' +
+      '<div class="pro-backbar" data-backbar hidden><button class="btn" type="button" data-back>' + esc(t('backTo')) + '</button></div>' +
       '<div class="pro-top"><p class="pro-no" data-top></p><div class="pro-top-act"><button class="btn" type="button" data-cap>' + esc(t('capBtn')) + '</button><button class="btn btn-dark" type="button" data-new>' + esc(t('newQuote')) + '</button></div></div>' +
-      '<nav class="pro-tabs" role="tablist">' + TOP.map(function (k) { return '<button type="button" role="tab" data-tab="' + k + '" aria-selected="false">' + esc(t('tab_' + k)) + '<span class="pro-badge" data-badge="' + k + '" hidden></span></button>'; }).join('') + '</nav>' +
+      '<nav class="pro-tabs" role="tablist">' + NAV.map(function (k) { return '<button type="button" role="tab" data-tab="' + k + '" aria-selected="false">' + esc(t('tab_' + k)) + '<span class="pro-badge" data-tbadge="' + k + '" hidden></span></button>'; }).join('') + '</nav>' +
       TOP.map(function (k) { return '<section class="pro-pane" data-pane="' + k + '" role="tabpanel" hidden></section>'; }).join('') +
       '</div>';
     $$('[data-tab]').forEach(function (b) { b.addEventListener('click', function () { var k = b.getAttribute('data-tab'); if (k === 'clients') view.client = null; show(k); }); });
+    $('[data-back]').addEventListener('click', function () { show(back.k === 'edit' ? 'todo' : back.k, true); });
     $('[data-new]').addEventListener('click', function () { newQuote(''); });
+    root.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('[data-tip]'); if (!b) return; var tt = b.nextElementSibling; if (tt) { tt.hidden = !tt.hidden; b.setAttribute('aria-expanded', String(!tt.hidden)); } });
     $('[data-cap]').addEventListener('click', function () { openCapture({}); });
   }
   function newQuote(clientId) {
@@ -322,14 +329,16 @@
   function openClient(id) { view.client = id; view.q = null; show('clients'); }
   function show(k, noScroll) {
     if (STEPS.indexOf(k) >= 0) { step = k; k = 'edit'; }
+    if (k === 'edit' && cur !== 'edit') back = { k: cur };
     cur = k; try { sessionStorage.setItem(LS.tab, k === 'edit' ? step : k); } catch (e) { }
     $$('[data-tab]').forEach(function (b) { b.setAttribute('aria-selected', String(b.getAttribute('data-tab') === k)); });
     TOP.forEach(function (x) { paneEl(x).hidden = x !== k; });
+    var pro = $('.pro'); if (pro) pro.classList.toggle('is-edit', k === 'edit'); var bb = $('[data-backbar]'); if (bb) bb.hidden = k !== 'edit';
     render(k);
     if (!noScroll) window.scrollTo({ top: Math.max(0, root.getBoundingClientRect().top + window.scrollY - 90), behavior: 'smooth' });
   }
   function render(k) {
-    if (k === 'todo') renderTodo(); else if (k === 'clients') renderClients(); else if (k === 'hist') renderHist(); else if (k === 'edit') renderEdit(); else renderCfg();
+    if (k === 'todo') renderTodo(); else if (k === 'clients') renderClients(); else if (k === 'hist') renderHist(); else if (k === 'fourn') renderFourn(); else if (k === 'edit') renderEdit(); else renderCfg();
     renderTop();
   }
   function renderTop() {
@@ -340,12 +349,11 @@
     $('[data-top]').innerHTML = !DB ? agent : cloud.staff ? '<span class="pro-cloud ' + (cloud.err ? 'bad' : 'on') + '">' + esc(cloud.err ? t('cloudErr') : t('cloudOn')) + '</span>' + agent
       : '<button type="button" class="pro-cloud bad" data-login-go>' + esc(t('loginGo')) + '</button>';
     var lg = $('[data-login-go]'); if (lg) lg.onclick = function () { show('cfg'); };
-    var T = Q.totals(full(draft));
-    var be = $('[data-badge="edit"]'); be.textContent = T.n; be.hidden = !T.n;
     var L = todoLists(), n = L.read.length + L.review.length + L.check.length + L.send.length + L.follow.length + L.order.length + L.pay.length + L.tasks.filter(function (x) { return x.late; }).length;
-    var bt = $('[data-badge="todo"]'); bt.textContent = n; bt.hidden = !n;
-    var nr = newRequests(), bh = $('[data-badge="hist"]'); bh.textContent = nr ? '+' + nr : orders.length; bh.hidden = !orders.length; bh.classList.toggle('new', !!nr);
-    var bc = $('[data-badge="clients"]'); bc.textContent = clients.length; bc.hidden = !clients.length;
+    var bt = $('[data-tbadge="todo"]'); bt.textContent = n; bt.hidden = !n;
+    var nf = fournRows().filter(function (r) { return r.po.st === 'todo'; }).length, bf = $('[data-tbadge="fourn"]'); bf.textContent = nf; bf.hidden = !nf;
+    var nr = newRequests(), bh = $('[data-tbadge="hist"]'); bh.textContent = nr ? '+' + nr : orders.length; bh.hidden = !orders.length; bh.classList.toggle('new', !!nr);
+    var bc = $('[data-tbadge="clients"]'); bc.textContent = clients.length; bc.hidden = !clients.length;
   }
 
   /* ---------- to do ---------- */
@@ -379,20 +387,24 @@
     return b;
   }
   var BK = ['open', 'wait', 'sleep', 'won', 'due', 'part', 'paid', 'lost'];
+  // Marge d'un devis accepté (réservée au personnel connecté : les coûts ne sont chargés que pour lui, jamais dans un devis partagé) : costTotals sur les lignes dont le coût est connu.
+  function marginOf(o) { var f = full(o), C = costTotals(f, Q.totals(f)); return { mg: C.any ? C.margin : 0, net: C.any ? C.margin + C.cost : 0, miss: C.miss, any: C.any }; }
   function summary() {
-    var r = {}, m = today().slice(0, 7), cash = { cash: 0, card: 0, other: 0 };
+    var r = {}, m = today().slice(0, 7), cash = { cash: 0, card: 0, other: 0 }, g = { mm: 0, mt: 0, nm: 0, nt: 0, netm: 0, nett: 0, miss: 0 };
     BK.forEach(function (k) { r[k] = { n: 0, sum: 0 }; });
     orders.forEach(function (o) {
       var b = bucketsOf(o);
       Object.keys(b).forEach(function (k) { r[k].n++; r[k].sum += k === 'due' ? dueOf(o) : k === 'part' ? paidOf(o) : totalOf(o); });
+      if (b.won && showCost()) { var x = marginOf(o); if (x.any) { g.mt += x.mg; g.nett += x.net; g.nt++; if (String(o.acceptedAt || o.date || '').slice(0, 7) === m) { g.mm += x.mg; g.netm += x.net; g.nm++; } } g.miss += x.miss; }
       (o.payments || []).forEach(function (p) { if (String(p.date || '').slice(0, 7) === m) cash[p.method === 'cash' || p.method === 'card' ? p.method : 'other'] += +p.amount || 0; });
     });
-    r.month = cash; return r;
+    r.month = cash; r.mg = g; return r;
   }
   function summaryHtml() {
     var r = summary(), c = r.month, mon = c.cash + c.card + c.other;
     var card = function (k, val, sub) { return '<button type="button" class="pro-kpi pro-sum-' + k + '" data-bucket="' + k + '"><b>' + val + '</b><span>' + esc(t('b_' + k)) + '</span>' + (sub ? '<small>' + sub + '</small>' : '') + '</button>'; };
     var n = function (k) { return esc(t('nQuotes').replace('{n}', r[k].n)); };
+    var g = r.mg, mgc = function (k, v, cnt, net, miss) { return '<div class="pro-kpi pro-sum-mg' + (v < 0 ? ' neg' : '') + '"><b>' + money(v) + '</b><span>' + esc(t(k)) + '</span><small>' + esc(t('nQuotes').replace('{n}', cnt)) + (net > 0 ? ' · ' + Math.round(v / net * 100) + '%' : '') + (miss ? ' · ' + esc(t('mgMiss').replace('{n}', miss)) : '') + '</small></div>'; };
     return '<div class="pro-sum">' +
       card('open', money(r.open.sum), n('open')) +
       card('wait', money(r.wait.sum), n('wait')) +
@@ -400,6 +412,7 @@
       card('due', money(r.due.sum), n('due')) +
       card('part', money(r.part.sum), n('part')) +
       card('month', money(mon), esc(t('pm_cash')) + ' ' + money(c.cash) + ' · ' + esc(t('pm_card')) + ' ' + money(c.card) + (c.other ? ' · ' + esc(t('pm_other')) + ' ' + money(c.other) : '')) +
+      (showCost() ? mgc('mgMonth', g.mm, g.nm, g.netm, 0) + mgc('mgTotal', g.mt, g.nt, g.nett, g.miss) : '') +
       '</div>';
   }
   function orderLine(o, extra, actions) {
@@ -427,7 +440,7 @@
       return orderLine(o, esc(t('sentAgo').replace('{n}', ageDays(o.sentAt || o.updated))) + (o.follows ? ' · ' + esc(t('followed').replace('{n}', o.follows)) : ''),
         '<button class="btn btn-wa" type="button" data-follow="' + esc(o.id) + '">' + esc(t('followBtn')) + '</button><button class="btn" type="button" data-setst="confirmed" data-id="' + esc(o.id) + '">' + esc(t('st_confirmed')) + '</button><button class="btn" type="button" data-setst="cancelled" data-id="' + esc(o.id) + '">' + esc(t('lostBtn')) + '</button>');
     }).join(''));
-    h += sec('order', t('tOrder'), L.order.map(function (o) { return orderLine(o, '', '<button class="btn" type="button" data-open="' + esc(o.id) + '" data-st="sup">' + esc(t('tab_sup')) + '</button>'); }).join(''));
+    h += sec('order', t('tOrder'), L.order.map(function (o) { return orderLine(o, '', '<button class="btn" type="button" data-go="fourn">' + esc(t('tab_fourn')) + '</button>'); }).join(''));
     h += sec('pay', t('tPay'), L.pay.map(function (o) { return orderLine(o, '<b class="err">' + esc(t('dueShort')) + ' ' + money(dueOf(o)) + '</b>', '<button class="btn" type="button" data-open="' + esc(o.id) + '" data-st="pay">' + esc(t('payAddBtn')) + '</button>'); }).join(''));
     h += sec('tasks', t('tTasks'), L.tasks.map(function (x) {
       return '<li class="pro-todo-i' + (x.late ? ' late' : '') + '"><label class="pro-task-chk"><input type="checkbox" data-tdone="' + esc(x.c.id) + '|' + esc(x.tk.id) + '"><span>' + esc(x.tk.text) + '</span></label>' +
@@ -453,7 +466,7 @@
   }
   function setStatus(id, st) {
     var o = orderById(id); if (!o) return;
-    o.status = st; o.updated = nowIso(); o.synced = false; if (st === 'sent' && !o.sentAt) o.sentAt = o.updated;
+    o.status = st; o.updated = nowIso(); o.synced = false; if (st === 'sent' && !o.sentAt) o.sentAt = o.updated; if (billable(o) && !o.acceptedAt) o.acceptedAt = o.updated;
     saveOrders(); if (draft.id === id) { draft.status = st; draft.sentAt = o.sentAt; save(LS.draft, draft); }
     pushOrder(o); toast(t('savedOk') + ' · ' + t('st_' + st));
   }
@@ -488,10 +501,10 @@
      déplie la fiche sous la ligne. L'état d'un client se lit sur ses devis par bucketsOf (même règle que le résumé). */
   var CST = ['due', 'wait', 'sleep', 'paid', 'none', 'arch'];   // 'arch' : clients archivés, cachés tant que cette pastille n'est pas choisie
   function clientRow(c) {
-    var os = ordersOf(c.id), b = {}, amt = 0, pot = 0, paid = 0, due = 0, last = ts(c.updated);
-    os.forEach(function (o) { var k = bucketsOf(o); Object.keys(k).forEach(function (x) { b[x] = 1; }); if (billable(o)) { amt += totalOf(o); due += dueOf(o); } else if (k.open) pot += totalOf(o); paid += paidOf(o); last = Math.max(last, ts(o.updated || o.date)); });
+    var os = ordersOf(c.id), b = {}, amt = 0, pot = 0, paid = 0, due = 0, mg = 0, miss = 0, any = false, last = ts(c.updated), sc = showCost();
+    os.forEach(function (o) { var k = bucketsOf(o); Object.keys(k).forEach(function (x) { b[x] = 1; }); if (billable(o)) { amt += totalOf(o); due += dueOf(o); if (sc) { var m = marginOf(o); mg += m.mg; miss += m.miss; any = any || m.any; } } else if (k.open) pot += totalOf(o); paid += paidOf(o); last = Math.max(last, ts(o.updated || o.date)); });
     var st = c.archived ? 'arch' : due > 0 ? 'due' : b.wait ? 'wait' : b.sleep ? 'sleep' : b.paid ? 'paid' : 'none';
-    return { c: c, st: st, amt: round2(amt), pot: round2(pot), paid: round2(paid), due: round2(due), last: last, n: os.length };
+    return { c: c, st: st, amt: round2(amt), pot: round2(pot), paid: round2(paid), due: round2(due), mg: round2(mg), mgMiss: miss, mgAny: any, last: last, n: os.length };
   }
   function renderClients() {
     var pane = paneEl('clients');
@@ -512,7 +525,7 @@
       '<span class="c-name">' + esc(c.name || c.phone || t('noName')) + (c.city ? ' <small>' + esc(c.city) + '</small>' : '') + '</span>' +
       '<span class="c-num">' + (x.amt ? money(x.amt) : x.pot ? '<small class="c-pot">' + money(x.pot) + '</small>' : '—') + '</span>' +
       '<span class="c-num c-paid">' + (x.paid ? money(x.paid) : '—') + '</span>' +
-      '<span class="c-num ' + (x.due > 0 ? 'c-due' : 'c-ok') + '">' + money(x.due) + '</span><span class="c-chev">' + (open ? '▾' : '▸') + '</span>';
+      '<span class="c-num ' + (x.due > 0 ? 'c-due' : 'c-ok') + '">' + money(x.due) + '</span>' + (showCost() ? '<span class="c-num c-mg' + (x.mg < 0 ? ' c-due' : '') + '">' + (x.mgAny ? money(x.mg) + (x.mgMiss ? '*' : '') : '—') + '</span>' : '') + '<span class="c-chev">' + (open ? '▾' : '▸') + '</span>';
   }
   var lastCl = [];
   function drawClients() {
@@ -521,7 +534,8 @@
       box.innerHTML = '<div class="pro-empty"><p class="lead">' + esc(t('cEmpty')) + '</p><div class="pro-send"><button class="btn" type="button" data-cap3>' + esc(t('capBtn')) + '</button></div></div>';
       $('[data-cap3]', box).addEventListener('click', function () { openCapture({}); }); return;
     }
-    var k = norm(view.cq), d = view.cq.replace(/\D/g, ''), so = view.sort;
+    var k = norm(view.cq), d = view.cq.replace(/\D/g, ''), so = view.sort, sc = showCost();
+    box.classList.toggle('has-mg', sc);
     var list = clients.map(clientRow).filter(function (x) {
       if (k && !(norm(x.c.name + ' ' + x.c.city + ' ' + x.c.email).indexOf(k) >= 0 || (d.length >= 3 && String(x.c.phone).replace(/\D/g, '').indexOf(d) >= 0))) return false;
       return view.cs.length ? view.cs.indexOf(x.st) >= 0 : x.st !== 'arch';
@@ -532,17 +546,17 @@
     });
     lastCl = list.map(function (x) { return x.c; });
     var th = function (key, label, cls) { return '<button type="button" class="' + (cls || '') + '" data-sort="' + key + '">' + esc(label) + (so.k === key ? (so.d > 0 ? ' ▲' : ' ▼') : '') + '</button>'; };
-    var h = '<div class="pro-crow2 head">' + th('last', t('date'), 'c-date') + th('st', '', 'c-dot') + th('name', t('c_name')) + th('amt', t('total'), 'c-num') + th('paid', t('payPaid'), 'c-num c-paid') + th('due', t('payDue'), 'c-num') + '<span></span></div>';
+    var h = '<div class="pro-crow2 head">' + th('last', t('date'), 'c-date') + th('st', '', 'c-dot') + th('name', t('c_name')) + th('amt', t('total'), 'c-num') + th('paid', t('payPaid'), 'c-num c-paid') + th('due', t('payDue'), 'c-num') + (sc ? th('mg', t('mgCol'), 'c-num c-mg') : '') + '<span></span></div>';
     if (!list.length) h += '<p class="lead">' + esc(t('noMatch')) + '</p>';
-    var sum = { amt: 0, paid: 0, due: 0, pot: 0 };
+    var sum = { amt: 0, paid: 0, due: 0, pot: 0, mg: 0 }, star = false;
     list.forEach(function (x) {
       var c = x.c, open = view.client === c.id;
-      sum.amt += x.amt; sum.paid += x.paid; sum.due += x.due; sum.pot += x.pot;
+      sum.amt += x.amt; sum.paid += x.paid; sum.due += x.due; sum.pot += x.pot; sum.mg += x.mg; star = star || !!x.mgMiss;
       h += '<div class="pro-cgroup' + (open ? ' open' : '') + '" data-cg="' + esc(c.id) + '"><button type="button" class="pro-crow2" data-crow="' + esc(c.id) + '" aria-expanded="' + open + '">' + crowInner(x, open) + '</button>' +
         (open ? '<div class="pro-cdetail" data-cdetail></div>' : '') + '</div>';
     });
     if (list.length) h += '<div class="pro-crow2 foot"><span class="c-date"></span><span class="c-dot"></span><span>' + esc(t('cTotal').replace('{n}', list.length)) + (sum.pot ? ' <small class="c-pot">' + esc(t('b_open')) + ' ' + money(sum.pot) + '</small>' : '') + '</span>' +
-      '<span class="c-num">' + money(sum.amt) + '</span><span class="c-num c-paid">' + money(sum.paid) + '</span><span class="c-num ' + (sum.due > 0 ? 'c-due' : 'c-ok') + '">' + money(sum.due) + '</span><span></span></div>';
+      '<span class="c-num" data-ft="amt">' + money(sum.amt) + '</span><span class="c-num c-paid" data-ft="paid">' + money(sum.paid) + '</span><span class="c-num ' + (sum.due > 0 ? 'c-due' : 'c-ok') + '" data-ft="due">' + money(sum.due) + '</span>' + (sc ? '<span class="c-num c-mg" data-ft="mg">' + money(sum.mg) + '</span>' : '') + '<span></span></div>' + (sc && star ? '<p class="pro-tipline">' + esc(t('mgStar')) + '</p>' : '');
     box.innerHTML = h;
     $$('[data-sort]', box).forEach(function (b) { b.addEventListener('click', function () { var key = b.getAttribute('data-sort'); view.sort = { k: key, d: view.sort.k === key ? -view.sort.d : (key === 'name' || key === 'st' ? 1 : -1) }; drawClients(); }); });
     $$('[data-crow]', box).forEach(function (b) { b.addEventListener('click', function () { var id = b.getAttribute('data-crow'); view.client = view.client === id ? null : id; view.q = null; view.edit = false; drawClients(); }); });
@@ -589,10 +603,6 @@
       });
     });
   }
-  function cnumsHtml(c) {
-    var os = ordersOf(c.id), tot = os.filter(billable).reduce(function (a, o) { return a + totalOf(o); }, 0), pd = os.reduce(function (a, o) { return a + paidOf(o); }, 0), due = clientStats(c).due;
-    return '<div><dt>' + esc(t('tab_hist')) + '</dt><dd>' + os.length + '</dd></div><div><dt>' + esc(t('cAccepted')) + '</dt><dd>' + money(tot) + '</dd></div><div><dt>' + esc(t('payPaid')) + '</dt><dd>' + money(pd) + '</dd></div><div' + (due > 0 ? ' class="err"' : '') + '><dt>' + esc(t('payDue')) + '</dt><dd>' + money(due) + '</dd></div>';
-  }
   /* Devis déplié dans la fiche client (Raphaël, 16/12 : « dérouler les devis, voir la liste des éléments, composer, modifier, directement depuis cet espace »).
      Le devis ouvert devient le brouillon courant : l'éditeur de lignes (renderItems / drawLines), les paiements (renderPay) et l'enregistrement
      (touch → upsert → pushOrder) sont ceux de l'onglet éditeur, simplement dessinés dans ce bloc (voir P()). */
@@ -601,19 +611,19 @@
   }
   function qItem(o) {
     var open = view.q === o.id;
-    return '<li class="pro-qi' + (open ? ' open' : '') + '" data-qi="' + esc(o.id) + '"><button type="button" class="pro-qhead" data-qtoggle="' + esc(o.id) + '" aria-expanded="' + open + '"><bdi>' + esc(o.id) + '</bdi><span class="pro-qsum" data-qsum>' + qSummary(o) + '</span><span class="c-chev" aria-hidden="true">' + (open ? '▾' : '▸') + '</span></button>' + (open ? '<div class="pro-qbody" data-qbody></div>' : '') + '</li>';
+    return '<li class="pro-qi' + (open ? ' open' : '') + '" data-qi="' + esc(o.id) + '"><button type="button" class="pro-qhead" data-qtoggle="' + esc(o.id) + '" aria-expanded="' + open + '"><bdi>' + esc(o.id) + '</bdi><span class="pro-qsum" data-qsum>' + qSummary(o) + '</span><span class="c-chev" aria-hidden="true">' + (open ? '▾' : '▸') + '</span></button>' + poBarEl(o) + (open ? '<div class="pro-qbody" data-qbody></div>' : '') + '</li>';
   }
   function inlSync() {   // après chaque modification dans un devis déplié : l'en-tête, les chiffres de la fiche et la ligne du tableau suivent
     if (!inl || !inl.isConnected || cur !== 'clients') return;
     var o = orderById(draft.id), li = inl.closest('[data-qi]'), c = o && clientById(o.client_id); if (!o || !li) return;
     var sm = $('[data-qsum]', li); if (sm) sm.innerHTML = qSummary(o);
-    var nm = inl.closest('.pro-cfile') && $('[data-cnums]', inl.closest('.pro-cfile')); if (nm && c) nm.innerHTML = cnumsHtml(c);
     var row = c && $('[data-crow="' + c.id + '"]'); if (row) row.innerHTML = crowInner(clientRow(c), true);
-    var ft = $('.pro-crow2.foot'), sm2 = { amt: 0, paid: 0, due: 0 };
+    var ft = $('.pro-crow2.foot'), sm2 = { amt: 0, paid: 0, due: 0, mg: 0 };
     if (ft) {   // le pied du tableau suit aussi
-      lastCl.forEach(function (k) { var x = clientRow(k); sm2.amt += x.amt; sm2.paid += x.paid; sm2.due += x.due; });
-      var ns = $$('.c-num', ft); if (ns.length === 3) { ns[0].textContent = money(sm2.amt); ns[1].textContent = money(sm2.paid); ns[2].textContent = money(sm2.due); ns[2].className = 'c-num ' + (sm2.due > 0 ? 'c-due' : 'c-ok'); }
+      lastCl.forEach(function (k) { var x = clientRow(k); sm2.amt += x.amt; sm2.paid += x.paid; sm2.due += x.due; sm2.mg += x.mg; });
+      $$('[data-ft]', ft).forEach(function (e) { var k = e.getAttribute('data-ft'); e.textContent = money(sm2[k]); if (k === 'due') e.className = 'c-num ' + (sm2.due > 0 ? 'c-due' : 'c-ok'); });
     }
+    syncPoBar(li, o);
   }
   function drawQBody(box, id) {
     if (!loadOrder(id)) { view.q = null; renderClients(); return; }
@@ -637,7 +647,7 @@
   }
   // Relance façon CRM de Melissa : texte prêt (modifiable), copier, WhatsApp. Devis envoyé sans réponse, sinon solde à payer.
   function relanceOf(c, os) {
-    var sent = os.filter(function (o) { return o.status === 'sent'; }).sort(function (a, b) { return ts(lastNews(a)) - ts(lastNews(b)); })[0];
+    var sent = os.filter(function (o) { return o.status === 'sent' && ageDays(lastNews(o)) >= Math.max(0, cfg.followDays); }).sort(function (a, b) { return ts(lastNews(a)) - ts(lastNews(b)); })[0];
     if (sent) return { o: sent, text: followText(sent) };
     var due = os.filter(function (o) { return billable(o) && dueOf(o) > 0; })[0];
     if (!due) return null;
@@ -670,7 +680,7 @@
       '<article class="pro-cfile"><header class="pro-chead"><div><h3>' + esc(c.name || t('noName')) + '</h3><p>' + [c.phone ? '<bdi>' + esc(c.phone) + '</bdi>' : '', c.email ? '<bdi>' + esc(c.email) + '</bdi>' : '', esc([c.city, c.address].filter(Boolean).join(', '))].filter(Boolean).join(' · ') + '</p></div>' +
       '<div class="pro-send">' + (wa ? '<a class="btn btn-wa" href="' + esc(wa) + '" target="_blank" rel="noopener">WhatsApp</a>' : '') + (tel ? '<a class="btn" href="' + esc(tel) + '">' + esc(t('call')) + '</a>' : '') +
       (c.email ? '<a class="btn" href="mailto:' + esc(c.email) + '">' + esc(t('c_email')) + '</a>' : '') + '<button class="btn" type="button" data-cedit>' + esc(t('cEdit')) + '</button><button class="btn" type="button" data-carch>' + esc(t(c.archived ? 'cUnarchive' : 'cArchive')) + '</button></div></header>' +
-      '<dl class="pro-cnums" data-cnums>' + cnumsHtml(c) + '</dl>' + relanceHtml(c, os) +
+      relanceHtml(c, os) +
       '<section><div class="pro-sechead"><h4>' + esc(t('tab_hist')) + '</h4><button class="btn btn-dark" type="button" data-cq-new>' + esc(t('cNewQuote')) + '</button></div>' +
       (os.length ? '<ul class="pro-qlist">' + os.map(qItem).join('') + '</ul>' : '<p class="note">' + esc(t('cNoQuote')) + '</p>') + '</section>' +
       '<section><h4>' + esc(t('tTasks')) + '</h4><ul class="pro-tasks">' + c.tasks.map(function (tk) {
@@ -685,7 +695,7 @@
     $('[data-cq-new]', pane).onclick = function () { newQuote(c.id); };
     $('[data-cdoc]', pane).onclick = function () { openCapture({ client: c.id }); };
     $('[data-carch]', pane).onclick = function () { c.archived = !c.archived; saveClient(c, true); toast(t(c.archived ? 'cArchived' : 'cUnarchived')); if (c.archived) view.client = null; renderClients(); };
-    bindCommon(pane); bindDocs(pane); bindRelance(pane, c, os);
+    bindCommon(pane); bindDocs(pane); bindRelance(pane, c, os); fillPoBars(pane);
     $$('[data-qtoggle]', pane).forEach(function (b) { b.addEventListener('click', function () { var id = b.getAttribute('data-qtoggle'); view.q = view.q === id ? null : id; drawClients(); }); });
     var qb = $('[data-qbody]', pane); if (qb && view.q) drawQBody(qb, view.q);
     $$('[data-tk]', pane).forEach(function (li) {
@@ -749,8 +759,8 @@
     var f = full(draft), T = Q.totals(f), c = clientById(draft.client_id), groups = split(f);
     box.innerHTML = '<p class="pro-no">' + esc(t('quoteNo')) + ' <bdi>' + esc(draft.id || '—') + '</bdi> ' + stBadge(draft.status) + ' ' + payBadge(draft) +
       (draft.saved ? ' <span class="pro-saved">' + esc(t('savedHist')) + '</span>' : '') + '</p>' +
-      '<p class="pro-edclient">' + (c ? '<button type="button" class="link" data-client="' + esc(c.id) + '">' + esc(c.name || c.phone || t('noName')) + '</button>' : esc(draft.c.name || t('noClient'))) + ' · <b>' + money(T.total) + '</b>' + (draft.noVat ? ' <small class="pro-nv">' + esc(t('exVat')) + '</small>' : '') + '</p>' + quickActs();
-    bindCommon(box); bindQuick(box);
+      '<p class="pro-edclient">' + (c ? '<button type="button" class="link" data-client="' + esc(c.id) + '">' + esc(c.name || c.phone || t('noName')) + '</button>' : esc(draft.c.name || t('noClient'))) + ' · <b>' + money(T.total) + '</b>' + (draft.noVat ? ' <small class="pro-nv">' + esc(t('exVat')) + '</small>' : '') + '</p>' + quickActs() + (draft.saved ? poBarEl(draft) : '');
+    bindCommon(box); bindQuick(box); fillPoBars(box);
     var bi = $('[data-badge="items"]'); if (bi) { bi.textContent = T.n; bi.hidden = !T.n; }
     var bs = $('[data-badge="sup"]'); if (bs) { bs.textContent = groups.length; bs.hidden = !groups.length; }
     var bp = $('[data-badge="pay"]'); if (bp) { var ps = payState(draft); bp.textContent = ps === 'full' ? '✓' : (draft.payments || []).length; bp.hidden = !ps || ps === 'none'; }
@@ -886,7 +896,7 @@
     if (!cloud.staff) return '';
     var C = costTotals(f, T), h = '<div class="pro-costsum">';
     if (showCost() && C.any) h += '<dl class="sum"><div><dt>' + esc(t('costTotal')) + '</dt><dd>' + money(C.cost) + '</dd></div><div class="pro-mgt' + (C.margin < 0 ? ' neg' : '') + '"><dt>' + esc(t('marginTotal')) + '</dt><dd>' + money(C.margin) + ' · ' + C.pct + '%</dd></div></dl>' +
-      (C.miss ? '<p class="note">' + esc(t('costMissing').replace('{n}', C.miss)) + '</p>' : '') + '<p class="note">' + esc(t('costPriv')) + '</p>';
+      (C.miss ? '<p class="note">' + esc(t('costMissing').replace('{n}', C.miss)) + '</p>' : '') + '<p class="pro-tipline">' + tip('costPriv') + '</p>';
     return h + '<button type="button" class="link" data-costtog>' + esc(cfg.hideCost ? t('costShow') : t('costHide')) + '</button></div>';
   }
   function phHtml(x) {
@@ -1042,6 +1052,7 @@
   function upsert(announce) {
     var f = clone(draft); f.saved = true; f.updated = nowIso(); f.synced = false;
     f.total = Q.totals(full(draft)).total;
+    if (billable(f) && !f.acceptedAt) { f.acceptedAt = nowIso(); draft.acceptedAt = f.acceptedAt; }   // le mois de la marge = celui de l'acceptation
     var at = -1; for (var i = 0; i < orders.length; i++) if (orders[i].id === draft.id) at = i;
     if (at >= 0) { f.source = orders[at].source || f.source; orders[at] = f; } else orders.unshift(f);
     f.source = f.source || 'pro'; draft.source = f.source;
@@ -1062,7 +1073,7 @@
     var fld = function (k, type, extra) { return '<label class="fld"><span>' + esc(t('c_' + k)) + '</span><input name="' + k + '" type="' + type + '" value="' + esc(c[k] || '') + '"' + (extra || '') + '></label>'; };
     var pickBox = linked
       ? '<div class="pro-linked"><span>' + esc(t('linkedTo')) + ' <b>' + esc(linked.name || linked.phone || linked.id) + '</b></span><button class="link" type="button" data-client="' + esc(linked.id) + '">' + esc(t('cOpenFile')) + '</button><button class="link" type="button" data-unlink>' + esc(t('cChange')) + '</button></div>'
-      : '<div class="pro-cpick"><label class="fld"><span>' + esc(t('cPick')) + '</span><input type="search" data-cpq autocomplete="off" placeholder="' + esc(t('cPickPh')) + '"></label><ul class="pro-sugg" data-cps></ul><p class="note">' + esc(t('cPickHelp')) + '</p></div>';
+      : '<div class="pro-cpick"><label class="fld"><span>' + esc(t('cPick')) + '</span><input type="search" data-cpq autocomplete="off" placeholder="' + esc(t('cPickPh')) + '"></label><ul class="pro-sugg" data-cps></ul><p class="pro-tipline">' + tip('cPickHelp') + '</p></div>';
     pane.innerHTML = pickBox + '<form class="pro-client" data-cform novalidate>' +
       (draft.from ? '<p class="note ok">' + esc(t('fromLink')) + ' ' + esc(draft.from) + '</p>' : '') +
       '<div class="pro-grid2">' + fld('name', 'text', ' autocomplete="off"') + fld('phone', 'tel', ' inputmode="tel" dir="ltr" autocomplete="off"') + fld('city', 'text') + fld('address', 'text') + '</div>' + fld('email', 'email', ' dir="ltr" autocomplete="off"') +
@@ -1126,13 +1137,108 @@
     f.items.forEach(function (x) { if (x.custom) return; var k = String(x.sup || cfg.def).toUpperCase(); if (!g[k]) { g[k] = []; order.push(k); } g[k].push(x); });
     return order.map(function (k) { return { code: k, items: g[k] }; });
   }
+
+  /* ---------- bons de commande fournisseur : un seul code pour la fiche client, l'onglet Fournisseurs et l'étape « Fournisseurs » ---------- */
+  function poOf(o, code) { return (o.po && o.po[code]) || { st: 'todo', direct: false }; }
+  function poOpenWa(o, code, items) {   // ouvre le bon dans WhatsApp et le passe à « envoyé » s'il était « à envoyer »
+    var info = supInfo(code) || { code: code, name: '', wa: '' }, po = o.po[code] || (o.po[code] = { st: 'todo', direct: false });
+    var wc = showCost(), miss = wc ? items.filter(function (x) { return x.cost == null || x.cost === ''; }).length : 0;
+    if (miss && !confirm(t('poMissAsk').replace('{n}', miss))) return false;
+    if (!info.wa) toast(t('noSupPhone'), true);
+    if (po.st === 'todo') po.st = 'sent';
+    window.open(Q.wa(info.wa, Q.poText(full(o), info, items, cfg.poLang, po.direct, wc)), '_blank', 'noopener');
+    return true;
+  }
+  function poSave(o) {   // enregistre un devis qui n'est pas dans l'éditeur (comme setStatus) et garde le brouillon à jour
+    o.updated = nowIso(); o.synced = false; o.po = o.po || {};
+    if (draft.id === o.id) { draft.po = clone(o.po); save(LS.draft, draft); }
+    saveOrders(); pushOrder(o);
+  }
+  function poSend(id, code) {
+    var o = orderById(id), g = o && split(full(o)).filter(function (x) { return x.code === code; })[0]; if (!g) return;
+    if (poOpenWa(o, code, g.items)) poSave(o);
+  }
+  function poSet(id, code, st) {
+    var o = orderById(id); if (!o) return;
+    o.po = o.po || {}; (o.po[code] = o.po[code] || { st: 'todo', direct: false }).st = st; poSave(o); toast(t('savedOk') + ' · ' + t('pst_' + st));
+  }
+  function poAfter() { renderTop(); if (cur === 'fourn') renderFourn(); else if (cur === 'edit' && step === 'sup') renderSup(); }
+  // Une ligne par fournisseur d'un devis accepté : l'état du bon + « Envoyer au fournisseur » (fiche client, tête de devis, éditeur).
+  function poBarOk(o) { return billable(o) && o.status !== 'delivered' && o.items.some(function (x) { return !x.custom; }); }
+  function poBarEl(o) { return poBarOk(o) ? '<div class="pro-pobar" data-pobar="' + esc(o.id) + '"></div>' : ''; }
+  function drawPoBar(bar) {
+    var id = bar.getAttribute('data-pobar'), o = orderById(id); if (!o) { bar.innerHTML = ''; return; }
+    bar.innerHTML = split(full(o)).map(function (g) {
+      var info = supInfo(g.code), po = poOf(o, g.code);
+      return '<div class="pro-po-row po-' + esc(po.st) + '" data-pcode="' + esc(g.code) + '"><span class="pro-po-n">' + esc((info && info.name) || g.code) + '</span>' +
+        '<select data-pset aria-label="' + esc(t('status')) + '">' + PST.map(function (x) { return '<option value="' + x + '"' + (po.st === x ? ' selected' : '') + '>' + esc(t('pst_' + x)) + '</option>'; }).join('') + '</select>' +
+        '<button class="btn btn-wa" type="button" data-psend title="' + esc(t('sendSup')) + '">' + esc(t('sendSupShort')) + '</button></div>';
+    }).join('');
+    $$('.pro-po-row', bar).forEach(function (row) {
+      var code = row.getAttribute('data-pcode');
+      $('[data-pset]', row).addEventListener('change', function (e) { poSet(id, code, e.target.value); drawPoBar(bar); poAfter(); });
+      $('[data-psend]', row).addEventListener('click', function () { poSend(id, code); drawPoBar(bar); poAfter(); });
+    });
+  }
+  function fillPoBars(box) { $$('[data-pobar]', box).forEach(drawPoBar); }
+  function syncPoBar(li, o) {   // après un changement du devis déplié : la barre apparaît, se met à jour ou disparaît
+    var bar = $('[data-pobar]', li);
+    if (!poBarOk(o)) { if (bar) bar.remove(); return; }
+    if (!bar) { var h = $('.pro-qhead', li); h.insertAdjacentHTML('afterend', poBarEl(o)); bar = $('[data-pobar]', li); }
+    drawPoBar(bar);
+  }
+  /* ---------- onglet Fournisseurs : tous les bons, par fournisseur, à envoyer / envoyés / reçus ---------- */
+  function fournRows() {
+    var rows = [];
+    orders.forEach(function (o) {
+      if (!billable(o)) return;
+      split(full(o)).forEach(function (g) { var po = poOf(o, g.code); if (po.st === 'todo' && o.status === 'delivered') return; rows.push({ o: o, code: g.code, items: g.items, po: po }); });
+    });
+    return rows;
+  }
+  function renderFourn() {
+    var pane = paneEl('fourn');
+    if (DB && !cloud.checked) { pane.innerHTML = '<p class="lead pro-loading">' + esc(t('loading')) + '</p>'; return; }
+    var rows = fournRows();
+    if (!rows.length) { pane.innerHTML = '<div class="pro-empty"><p class="lead">' + esc(t('fnEmpty')) + '</p>' + (DB && !cloud.staff ? '<p><button class="link" type="button" data-go="cfg">' + esc(t('loginGo')) + '</button></p>' : '') + '</div>'; bindCommon(pane); return; }
+    var off = showCost() ? '' : '<p class="pro-tipline">' + esc(t('fnCostOff')) + '</p>';
+    var codes = []; sups().forEach(function (x) { var c = String(x.code).toUpperCase(); if (codes.indexOf(c) < 0) codes.push(c); });
+    rows.forEach(function (r) { if (codes.indexOf(r.code) < 0) codes.push(r.code); });
+    var sec = function (k, list, open) {
+      if (!list.length) return '';
+      var li = list.map(function (r) {
+        var o = r.o, buy = '';
+        if (showCost()) { var sum = 0, miss = 0; r.items.forEach(function (x) { if (x.cost == null || x.cost === '') miss++; else sum += +x.cost * x.q; }); buy = (sum ? ' · ' + esc(t('fnBuy').replace('{x}', money(round2(sum)))) : '') + (miss ? ' · <em class="err">' + esc(t('fnBuyMiss').replace('{n}', miss)) + '</em>' : ''); }
+        return '<li class="pro-todo-i" data-fo="' + esc(o.id) + '|' + esc(r.code) + '"><div class="pro-todo-t"><button type="button" class="link pro-todo-open" data-open="' + esc(o.id) + '">' + esc(oName(o) || t('noName')) + '</button>' +
+          '<small><bdi>' + esc(o.id) + '</bdi> · ' + esc(t('fnItems').replace('{n}', r.items.length)) + buy + '</small></div><div class="pro-todo-a">' +
+          '<select data-pset aria-label="' + esc(t('status')) + '">' + PST.map(function (x) { return '<option value="' + x + '"' + (r.po.st === x ? ' selected' : '') + '>' + esc(t('pst_' + x)) + '</option>'; }).join('') + '</select>' +
+          '<button class="btn btn-wa" type="button" data-psend title="' + esc(t('sendSup')) + '">' + esc(t('sendSupShort')) + '</button><button class="btn" type="button" data-open="' + esc(o.id) + '">' + esc(t('open')) + '</button></div></li>';
+      }).join('');
+      return '<details class="pro-fsec fs-' + k + '"' + (open ? ' open' : '') + '><summary>' + esc(t('fnSec_' + k)) + ' <small>' + list.length + '</small></summary><ul class="pro-todo-list">' + li + '</ul></details>';
+    };
+    pane.innerHTML = off + codes.map(function (c) {
+      var mine = rows.filter(function (r) { return r.code === c; }); if (!mine.length) return '';
+      var info = supInfo(c), by = function (f) { return mine.filter(f); };
+      return '<article class="pro-fcard"><h3>' + esc((info && info.name) || t('supUnknown').replace('{code}', c)) + ' <small>' + esc(c) + '</small></h3>' +
+        sec('send', by(function (r) { return r.po.st === 'todo'; }), true) +
+        sec('wait', by(function (r) { return r.po.st !== 'todo' && r.po.st !== 'received'; }), true) +
+        sec('recv', by(function (r) { return r.po.st === 'received'; }), false) + '</article>';
+    }).join('');
+    bindCommon(pane);
+    $$('[data-fo]', pane).forEach(function (li) {
+      var p = li.getAttribute('data-fo').split('|');
+      $('[data-pset]', li).addEventListener('change', function (e) { poSet(p[0], p[1], e.target.value); poAfter(); });
+      $('[data-psend]', li).addEventListener('click', function () { poSend(p[0], p[1]); poAfter(); });
+    });
+  }
   function renderSup() {
     var pane = $('[data-pane="sup"]'), f = full(draft), groups = split(f), free = f.items.filter(function (x) { return x.custom; }).length;
     if (!groups.length) { pane.innerHTML = '<div class="pro-empty"><p class="lead">' + esc(free ? t('supOnlyFree') : t('emptyItems')) + '</p></div>'; return; }
-    pane.innerHTML = '<p class="lead pro-intro">' + esc(t('supIntro').replace('{n}', groups.length)) + '</p>' + (free ? '<p class="note">' + esc(t('supFree').replace('{n}', free)) + '</p>' : '') + groups.map(function (g) {
+    pane.innerHTML = '<p class="pro-tipline">' + tip('supIntro', { n: groups.length }) + '</p>' + (free ? '<p class="note">' + esc(t('supFree').replace('{n}', free)) + '</p>' : '') + groups.map(function (g) {
       var info = supInfo(g.code), po = draft.po[g.code] || { st: 'todo', direct: false };
       return '<article class="pro-po" data-code="' + esc(g.code) + '"><header><h3>' + (info && info.name ? esc(info.name) : esc(t('supUnknown').replace('{code}', g.code))) + ' <small>' + esc(g.code) + ' · ' + g.items.length + ' ' + esc(t('lines')) + '</small></h3>' +
         '<label class="pro-inline"><span>' + esc(t('status')) + '</span><select data-pst>' + PST.map(function (s) { return '<option value="' + s + '"' + (po.st === s ? ' selected' : '') + '>' + esc(t('pst_' + s)) + '</option>'; }).join('') + '</select></label></header>' +
+        (showCost() ? (g.items.some(function (x) { return x.cost == null || x.cost === ''; }) ? '<p class="note err">' + esc(t('poMissWarn').replace('{n}', g.items.filter(function (x) { return x.cost == null || x.cost === ''; }).length)) + '</p>' : '') : '<p class="pro-tipline">' + esc(t('fnCostOff')) + '</p>') +
         (info && info.name ? '' : '<p class="note err">' + esc(t('supSetup')) + ' <button class="link" type="button" data-go="cfg">' + esc(t('tab_cfg')) + '</button></p>') +
         '<label class="opt"><input type="checkbox" data-direct' + (po.direct ? ' checked' : '') + '> ' + esc(t('directDelivery')) + '</label>' +
         '<div class="pro-send"><button class="btn btn-wa" type="button" data-wa-sup>' + esc(t('sendSup')) + '</button><button class="btn" type="button" data-copy-sup>' + esc(t('copyText')) + '</button></div>' +
@@ -1142,17 +1248,15 @@
       var code = card.getAttribute('data-code'), g = groups.filter(function (x) { return x.code === code; })[0];
       var info = supInfo(code) || { code: code, name: '', wa: '' };
       var po = function () { return draft.po[code] || (draft.po[code] = { st: 'todo', direct: false }); };
-      var model = function () { return Q.poModel(full(draft), info, g.items, cfg.poLang, po().direct); };
-      var text = function () { return Q.poText(full(draft), info, g.items, cfg.poLang, po().direct); };
+      var model = function () { return Q.poModel(full(draft), info, g.items, cfg.poLang, po().direct, showCost()); };
+      var text = function () { return Q.poText(full(draft), info, g.items, cfg.poLang, po().direct, showCost()); };
       var draw = function () { $('[data-doc]', card).innerHTML = Q.html(model()); };
       draw();
       var act = Q.actions($('[data-doc-actions]', card), model, 'commande-' + draft.id + '-' + code, text);
       $('[data-pst]', card).addEventListener('change', function (e) { po().st = e.target.value; touch(); });
       $('[data-direct]', card).addEventListener('change', function (e) { po().direct = e.target.checked; touch(); draw(); act.reset(); });
       $('[data-wa-sup]', card).addEventListener('click', function () {
-        if (!info.wa) toast(t('noSupPhone'), true);
-        saveDraft(); if (po().st === 'todo') { po().st = 'sent'; $('[data-pst]', card).value = 'sent'; touch(); }
-        window.open(Q.wa(info.wa, text()), '_blank', 'noopener');
+        saveDraft(); poOpenWa(draft, code, g.items); $('[data-pst]', card).value = po().st; touch(); draw();
       });
       $('[data-copy-sup]', card).addEventListener('click', function () { (navigator.clipboard ? navigator.clipboard.writeText(text()) : Promise.reject()).then(function () { toast(t('copied')); }, function () { toast(t('copyFail'), true); }); });
       var go = $('[data-go]', card); if (go) go.addEventListener('click', function () { show('cfg'); });
@@ -1359,7 +1463,7 @@
     }
     var files = [], sorted = clients.slice().sort(function (a, b) { return String(a.name).localeCompare(String(b.name)); });
     var m = modal('<header class="pro-modal-head"><h3>' + esc(t('capTitle')) + '</h3><button type="button" class="qremove" data-mclose aria-label="' + esc(t('close')) + '">✕</button></header>' +
-      '<p class="note">' + esc(t('capHelp')) + '</p>' +
+      '<p class="pro-tipline">' + tip('capHelp') + '</p>' +
       '<div class="pro-capbtns"><label class="btn btn-dark pro-file pro-capfile">' + esc(t('capCam')) + '<input type="file" accept="image/*" capture="environment" hidden data-capcam></label>' +
       '<label class="btn pro-file pro-capfile">' + esc(t('capPick')) + '<input type="file" accept="image/*,application/pdf" multiple hidden data-capin></label></div>' +
       '<ul class="pro-capfiles" data-capfiles></ul>' +
@@ -1420,24 +1524,24 @@
       '<p>' + esc(t('loggedAs')) + ' <b><bdi>' + esc(s.email || '') + '</bdi></b>' + (cloud.me && cloud.me.name ? ' (' + esc(cloud.me.name) + ')' : '') + '</p>' +
       '<p class="note" data-cloudst aria-live="polite">' + esc(cloud.err || (cloud.staff ? t('syncOk') + (cloud.at ? ' · ' + new Date(cloud.at).toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit' }) : '') : (cloud.checked ? t('notStaff') : t('syncing')))) + '</p>' +
       '<div class="pro-send">' + (cloud.staff ? '<button class="btn" type="button" data-syncnow>' + esc(t('syncNow')) + '</button>' : '') + '<button class="btn" type="button" data-logout>' + esc(t('logout')) + '</button></div>'
-      : '<p class="note">' + esc(t('acctHelp')) + '</p><form class="pro-login" data-login novalidate><div class="pro-grid2">' +
+      : '<p class="pro-tipline">' + tip('acctHelp') + '</p><form class="pro-login" data-login novalidate><div class="pro-grid2">' +
       '<label class="fld"><span>' + esc(t('email')) + '</span><input type="email" name="email" autocomplete="username" dir="ltr" required></label>' +
       '<label class="fld"><span>' + esc(t('password')) + '</span><input type="password" name="password" autocomplete="current-password" dir="ltr" required></label></div>' +
       '<button class="btn btn-dark" type="submit">' + esc(t('login')) + '</button><p class="note" data-loginmsg aria-live="polite"></p></form>') + '</section>';
     var agent = cloud.staff ? '<section class="pro-acct"><h3>' + esc(t('agentTitle')) + '</h3><p>' + esc(agentOnline() ? t('agentOnLong') : t('agentOffLong')) +
-      (cloud.agent && cloud.agent.last_seen ? ' (' + esc(t('agentSeen').replace('{d}', fmtDT(cloud.agent.last_seen))) + ')' : '') + '</p><p class="note">' + esc(t('agentHelp')) + '</p></section>' : '';
-    pane.innerHTML = acct + agent + '<p class="note pro-private">' + esc(cloud.staff ? t('privateNoteCloud') : t('privateNote')) + '</p>' +
+      (cloud.agent && cloud.agent.last_seen ? ' (' + esc(t('agentSeen').replace('{d}', fmtDT(cloud.agent.last_seen))) + ')' : '') + '</p><p class="pro-tipline">' + tip('agentHelp') + '</p></section>' : '';
+    pane.innerHTML = acct + agent + '<p class="pro-tipline">' + tip(cloud.staff ? 'privateNoteCloud' : 'privateNote') + '</p>' +
       '<h3>' + esc(t('followTitle')) + '</h3><div class="pro-grid2"><label class="fld"><span>' + esc(t('followDays')) + '</span><input type="number" min="0" max="90" data-fdays value="' + esc(cfg.followDays) + '" inputmode="numeric"></label>' +
       '<label class="fld"><span>' + esc(t('sleepDays')) + '</span><input type="number" min="1" max="365" data-sdays value="' + esc(cfg.sleepDays) + '" inputmode="numeric"></label></div>' +
-      '<label class="fld"><span>' + esc(t('followMsg')) + '</span><textarea rows="3" data-fmsg placeholder="' + esc((PT.followDef && PT.followDef[K.lang]) || t('followMsgDef')) + '">' + esc(cfg.followMsg) + '</textarea></label><p class="note">' + esc(t('followHelp')) + '</p>' +
-      '<h3>' + esc(t('suppliers')) + '</h3><p class="note">' + esc(cloud.staff ? t('supHelpCloud') : t('supHelp')) + '</p><div data-sups></div>' +
+      '<label class="fld"><span>' + esc(t('followMsg')) + '</span><textarea rows="3" data-fmsg placeholder="' + esc((PT.followDef && PT.followDef[K.lang]) || t('followMsgDef')) + '">' + esc(cfg.followMsg) + '</textarea></label><p class="pro-tipline">' + tip('followHelp') + '</p>' +
+      '<h3>' + esc(t('suppliers')) + ' ' + tip(cloud.staff ? 'supHelpCloud' : 'supHelp') + '</h3><div data-sups></div>' +
       '<button class="btn" type="button" data-supadd>' + esc(t('supAdd')) + '</button>' +
       '<div class="pro-grid2 pro-cfg2"><label class="fld"><span>' + esc(t('supDefault')) + '</span><select data-def></select></label>' +
       '<label class="fld"><span>' + esc(t('poLang')) + '</span><select data-polang>' + ['he', 'fr', 'en'].map(function (l) { return '<option value="' + l + '"' + (cfg.poLang === l ? ' selected' : '') + '>' + esc(t('lang_' + l)) + '</option>'; }).join('') + '</select></label>' +
       '<label class="fld"><span>' + esc(t('validDays')) + '</span><input type="number" min="0" max="365" data-days value="' + esc(cfg.days) + '" inputmode="numeric"></label>' +
       '<label class="fld"><span>' + esc(t('staffName')) + '</span><input type="text" data-staff value="' + esc(cfg.staff) + '"></label></div>' +
       '<label class="fld"><span>' + esc(t('quoteNote')) + '</span><textarea rows="2" data-qnote>' + esc(cfg.note) + '</textarea></label>' +
-      '<h3>' + esc(t('dataTitle')) + '</h3><p class="note">' + esc(t('dataHelp')) + '</p>' +
+      '<h3>' + esc(t('dataTitle')) + ' ' + tip('dataHelp') + '</h3>' +
       '<div class="pro-send"><button class="btn" type="button" data-exp>' + esc(t('exportAll')) + '</button><label class="btn pro-file">' + esc(t('importAll')) + '<input type="file" accept="application/json,.json" data-imp hidden></label>' +
       '<button class="btn" type="button" data-cfglink>' + esc(t('cfgLink')) + '</button></div><p class="note" data-cfgmsg aria-live="polite"></p>';
     drawSups();

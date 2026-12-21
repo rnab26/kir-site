@@ -101,20 +101,26 @@
     };
   }
   /* Purchase order for one supplier: supplier reference first, our code, quantity. No sale prices. */
-  function poModel(o, sup, items, lang, direct) {
+  // withCost (staff signed in only): the PURCHASE price before VAT of each line (x.cost), never our sale price or margin. A line without a known cost says "to confirm" and is left out of the total.
+  function costOf(x) { return x.cost != null && x.cost !== '' && !isNaN(+x.cost) ? +x.cost : null; }
+  function poSum(items) { var sum = 0, miss = 0; items.forEach(function (x) { var c = costOf(x); if (c == null) miss++; else sum += c * x.q; }); return { sum: r2(sum), miss: miss }; }
+  function poModel(o, sup, items, lang, direct, withCost) {
     lang = lang || 'he';
     var t = tr(lang), meta = [[t.qDate, fmtDate(new Date().toISOString(), lang)], [t.poClientRef, o.id]];
     var party = [sup.name || sup.code, sup.contact, sup.wa].filter(Boolean);
     var notes = [];
     if (direct && o.c) notes.push(t.poDirect + ' : ' + partyLines(o.c, t).join(' · '));
+    var qty = [t.qQty, String(items.reduce(function (a, x) { return a + (+x.q || 0); }, 0)), !withCost], S = poSum(items), tot = [qty];
+    if (withCost) { tot.push([t.poTotalHt, money(S.sum, lang), true]); notes.unshift(t.poExVat); if (S.miss) notes.push(t.poMissNote); }
     return {
       kind: 'po', lang: lang, dir: lang === 'he' ? 'rtl' : 'ltr', head: head(lang), title: t.poTitle, number: o.id + '-' + sup.code, meta: meta,
-      partyLabel: t.poFor, party: party, priced: false,
-      cols: { name: t.qProduct, q: t.qQty },
+      partyLabel: t.poFor, party: party, priced: !!withCost,
+      cols: { name: t.qProduct, q: t.qQty, unit: t.poUnit, total: t.qLineTotal },
       rows: items.map(function (x) {
-        return { img: x.img, big: ltr(x.r || ''), name: nameOf(x, lang), sub: [ltr(x.s), (t.poCode || '') + ' ' + ltr(ourCode(x, sup.code))].filter(Boolean).join(' · '), q: x.q };
+        return { img: x.img, big: ltr(x.r || ''), name: nameOf(x, lang), sub: [ltr(x.s), (t.poCode || '') + ' ' + ltr(ourCode(x, sup.code))].filter(Boolean).join(' · '), q: x.q,
+          unit: costOf(x) != null ? money(costOf(x), lang) : t.poConfirm, total: costOf(x) != null ? money(costOf(x) * x.q, lang) : '—' };
       }),
-      totals: [[t.qQty, String(items.reduce(function (a, x) { return a + (+x.q || 0); }, 0)), true]], notes: notes, foot: [t.poFoot]
+      totals: tot, notes: notes, foot: [t.poFoot]
     };
   }
 
@@ -377,9 +383,10 @@
     if (link && link.length < 2500) L.push('', t.qLink, link);
     return L.join('\n');
   }
-  function poText(o, sup, items, lang, direct) {
+  function poText(o, sup, items, lang, direct, withCost) {
     var t = tr(lang || 'he'), L = [t.poHello, '', t.poTitle + ' ' + o.id + '-' + sup.code, ''];
-    items.forEach(function (x) { L.push('• ' + ltr(x.r || '') + ' — ' + nameOf(x, lang) + (x.s ? ' — ' + ltr(x.s) : '') + ' — ' + t.qQty + ': ' + x.q + ' (' + t.poCode + ' ' + ltr(ourCode(x, sup.code)) + ')'); });
+    items.forEach(function (x) { L.push('• ' + ltr(x.r || '') + ' — ' + nameOf(x, lang) + (x.s ? ' — ' + ltr(x.s) : '') + ' — ' + t.qQty + ': ' + x.q + ' (' + t.poCode + ' ' + ltr(ourCode(x, sup.code)) + ')' + (withCost ? ' — ' + (costOf(x) != null ? money(costOf(x), lang) + ' × ' + x.q + ' = ' + money(costOf(x) * x.q, lang) : t.poConfirm) : '')); });
+    if (withCost) { var S = poSum(items); L.push('', t.poTotalHt + ': ' + money(S.sum, lang), t.poExVat); if (S.miss) L.push(t.poMissNote); }
     if (direct && o.c) L.push('', t.poDirect + ':', partyLines(o.c, t).join(' · '));
     L.push('', t.poFoot);
     return L.join('\n');
