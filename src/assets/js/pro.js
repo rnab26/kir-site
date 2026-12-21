@@ -390,12 +390,13 @@
   // Marge d'un devis accepté (réservée au personnel connecté : les coûts ne sont chargés que pour lui, jamais dans un devis partagé) : costTotals sur les lignes dont le coût est connu.
   function marginOf(o) { var f = full(o), C = costTotals(f, Q.totals(f)); return { mg: C.any ? C.margin : 0, net: C.any ? C.margin + C.cost : 0, miss: C.miss, any: C.any }; }
   function summary() {
-    var r = {}, m = today().slice(0, 7), cash = { cash: 0, card: 0, other: 0 }, g = { mm: 0, mt: 0, nm: 0, nt: 0, netm: 0, nett: 0, miss: 0 };
+    var r = {}, m = today().slice(0, 7), cash = { cash: 0, card: 0, other: 0 }, g = { mm: 0, mt: 0, nm: 0, nt: 0, netm: 0, nett: 0, miss: 0, v: { out: 0, inn: 0, n: 0, miss: 0 } };
     BK.forEach(function (k) { r[k] = { n: 0, sum: 0 }; });
     orders.forEach(function (o) {
       var b = bucketsOf(o);
       Object.keys(b).forEach(function (k) { r[k].n++; r[k].sum += k === 'due' ? dueOf(o) : k === 'part' ? paidOf(o) : totalOf(o); });
-      if (b.won && showCost()) { var x = marginOf(o); if (x.any) { g.mt += x.mg; g.nett += x.net; g.nt++; if (String(o.acceptedAt || o.date || '').slice(0, 7) === m) { g.mm += x.mg; g.netm += x.net; g.nm++; } } g.miss += x.miss; }
+      if (b.won && showCost()) { var x = marginOf(o); if (x.any) { g.mt += x.mg; g.nett += x.net; g.nt++; if (String(o.acceptedAt || o.date || '').slice(0, 7) === m) { g.mm += x.mg; g.netm += x.net; g.nm++; } } g.miss += x.miss;
+        if (String(o.acceptedAt || o.date || '').slice(0, 7) === m) { var f = full(o), V = vatCalc(f, Q.totals(f)); g.v.out += V.out; g.v.inn += V.inn; g.v.n++; g.v.miss += V.miss; } }
       (o.payments || []).forEach(function (p) { if (String(p.date || '').slice(0, 7) === m) cash[p.method === 'cash' || p.method === 'card' ? p.method : 'other'] += +p.amount || 0; });
     });
     r.month = cash; r.mg = g; return r;
@@ -405,6 +406,7 @@
     var card = function (k, val, sub) { return '<button type="button" class="pro-kpi pro-sum-' + k + '" data-bucket="' + k + '"><b>' + val + '</b><span>' + esc(t('b_' + k)) + '</span>' + (sub ? '<small>' + sub + '</small>' : '') + '</button>'; };
     var n = function (k) { return esc(t('nQuotes').replace('{n}', r[k].n)); };
     var g = r.mg, mgc = function (k, v, cnt, net, miss) { return '<div class="pro-kpi pro-sum-mg' + (v < 0 ? ' neg' : '') + '"><b>' + money(v) + '</b><span>' + esc(t(k)) + '</span><small>' + esc(t('nQuotes').replace('{n}', cnt)) + (net > 0 ? ' · ' + Math.round(v / net * 100) + '%' : '') + (miss ? ' · ' + esc(t('mgMiss').replace('{n}', miss)) : '') + '</small></div>'; };
+    var vatc = function (v) { return '<div class="pro-kpi pro-sum-vat"><b>' + money(round2(v.out - v.inn)) + '</b><span>' + esc(t('vatMonth')) + '</span><small>' + esc(t('vatOut')) + ' ' + money(round2(v.out)) + ' · ' + esc(t('vatIn')) + ' ' + money(round2(v.inn)) + (v.miss ? ' · ' + esc(t('vatMiss').replace('{n}', v.miss)) : '') + '</small></div>'; };
     return '<div class="pro-sum">' +
       card('open', money(r.open.sum), n('open')) +
       card('wait', money(r.wait.sum), n('wait')) +
@@ -412,7 +414,7 @@
       card('due', money(r.due.sum), n('due')) +
       card('part', money(r.part.sum), n('part')) +
       card('month', money(mon), esc(t('pm_cash')) + ' ' + money(c.cash) + ' · ' + esc(t('pm_card')) + ' ' + money(c.card) + (c.other ? ' · ' + esc(t('pm_other')) + ' ' + money(c.other) : '')) +
-      (showCost() ? mgc('mgMonth', g.mm, g.nm, g.netm, 0) + mgc('mgTotal', g.mt, g.nt, g.nett, g.miss) : '') +
+      (showCost() ? mgc('mgMonth', g.mm, g.nm, g.netm, 0) + mgc('mgTotal', g.mt, g.nt, g.nett, g.miss) + vatc(g.v) : '') +
       '</div>';
   }
   function orderLine(o, extra, actions) {
@@ -812,13 +814,16 @@
     var pane = P('items'), sid = pane.hasAttribute('data-ip') ? 'pro-sugg-i' : 'pro-sugg';
     if (!pane.firstChild) {
       pane.innerHTML =
-        '<div class="pro-add"><label class="fld pro-qfld"><span>' + esc(t('searchLbl')) + '</span><input type="search" data-q autocomplete="off" spellcheck="false" enterkeyhint="go" placeholder="' + esc(t('searchPh')) + '" aria-controls="' + sid + '"></label>' +
-        '<label class="fld pro-qn"><span>' + esc(t('qty')) + '</span><input type="number" data-qn min="1" max="99999" value="1" inputmode="numeric"></label>' +
-        '<button class="btn btn-dark" type="button" data-addq>' + esc(t('add')) + '</button></div>' +
+        '<div class="pro-bar"><input type="search" data-q autocomplete="off" spellcheck="false" enterkeyhint="go" placeholder="' + esc(t('searchPh')) + '" aria-label="' + esc(t('searchLbl')) + '" aria-controls="' + sid + '">' +
+        '<input type="number" data-qn min="1" max="99999" value="1" inputmode="numeric" aria-label="' + esc(t('qty')) + '">' +
+        '<button class="btn btn-dark" type="button" data-addq>' + esc(t('add')) + '</button>' +
+        '<button class="btn" type="button" data-free>' + esc(t('freeAddS')) + '</button>' +
+        '<button class="btn pro-more" type="button" data-barmore aria-haspopup="menu" aria-label="' + esc(t('moreAct')) + '">⋯</button></div>' +
         '<ul class="pro-sugg" id="' + sid + '" data-sugg role="listbox"></ul>' +
         '<p class="pro-cartimp" data-cartimp hidden></p>' +
-        '<details class="pro-bulk"><summary>' + esc(t('bulkSum')) + '</summary><label class="fld"><span>' + esc(t('bulkLbl')) + '</span><textarea data-bulk rows="5" dir="ltr" placeholder="082 20325  12&#10;035 20025  x4"></textarea></label>' +
-        '<button class="btn" type="button" data-bulkgo>' + esc(t('bulkGo')) + '</button><p class="note" data-bulkmsg aria-live="polite"></p></details>' +
+        '<div class="pro-bulkp" data-bulkp hidden><label class="fld"><span>' + esc(t('bulkLbl')) + '</span><textarea data-bulk rows="4" dir="ltr" placeholder="082 20325  12&#10;035 20025  x4"></textarea></label>' +
+        '<div class="pro-send"><button class="btn btn-dark" type="button" data-bulkgo>' + esc(t('bulkGo')) + '</button><button class="btn" type="button" data-bulkx>' + esc(t('cancel')) + '</button></div><p class="note" data-bulkmsg aria-live="polite"></p></div>' +
+        '<input type="file" accept="image/*" capture="environment" data-phnewin hidden>' +
         '<div data-lines></div><div data-sum></div>';
       var q = $('[data-q]', pane), qn = $('[data-qn]', pane), sugg = $('[data-sugg]', pane), hi = 0, res = [];
       var drawSugg = function () {
@@ -842,6 +847,15 @@
       qn.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); if (res[hi]) pick(res[hi].id); } });
       sugg.addEventListener('click', function (e) { var li = e.target.closest('[data-pick]'); if (li) pick(li.getAttribute('data-pick')); });
       $('[data-addq]', pane).addEventListener('click', function () { if (res[hi]) pick(res[hi].id); else { toast(q.value.trim() ? t('noMatch') : t('typeRef'), true); q.focus(); } });
+      $('[data-free]', pane).addEventListener('click', addFree);
+      var bp = $('[data-bulkp]', pane), phin = $('[data-phnewin]', pane);
+      $('[data-bulkx]', pane).addEventListener('click', function () { bp.hidden = true; });
+      phin.addEventListener('change', function () { var file = phin.files && phin.files[0]; phin.value = ''; if (file) newPhotoLine(file); });
+      $('[data-barmore]', pane).addEventListener('click', function (e) {
+        openMenu(e.currentTarget, [
+          { l: t('bulkSum'), fn: function () { bp.hidden = false; $('[data-bulk]', pane).focus(); } },
+          { l: t('photoProduct'), fn: function () { if (!cloud.staff) { toast(t('photoNeedAcc'), true); return; } phin.click(); } }]);
+      });
       $('[data-bulkgo]', pane).addEventListener('click', function () {
         var ok = 0, bad = [];
         $('[data-bulk]', pane).value.split(/\n+/).forEach(function (line) {
@@ -874,35 +888,43 @@
   }
   function addFree() {
     draft.items.push({ id: 'x-' + rnd(6).toLowerCase(), custom: true, q: 1, r: '', s: '', nm: { he: '', fr: '', en: '' }, p: null });
-    touch(); drawLines(); renderTop(); drawHead();
-    var ins = $$('[data-n-i]', P('items')); if (ins.length) ins[ins.length - 1].focus();
+    touch(); drawLines(); renderTop(); drawHead(); focusLastName();
   }
+  function focusLastName() { var ins = $$('[data-n-i]', P('items')); if (ins.length) { var l = ins[ins.length - 1]; l.focus(); l.scrollIntoView({ block: 'nearest' }); } }
   // staff only: purchase cost of the line (from the Sheet, or typed here) and the margin it leaves
   function showCost() { return cloud.staff && !cfg.hideCost; }
-  function costHtml(x, nv) {
-    if (!showCost()) return '';
-    var c = x.cost == null || x.cost === '' ? '' : x.cost, ph = x.p != null && x.p !== '' ? exVat(x.p, nv) : null, mg = c !== '' && ph != null ? round2(ph - +c) : null;
-    return '<label class="pro-li-c"><small class="pro-li-lbl">' + esc(t('costLbl')) + ' (₪, ' + esc(t('exVat')) + ')</small><input type="number" min="0" step="0.01" inputmode="decimal" value="' + esc(c) + '" placeholder="—" data-c-i></label>' +
-      (mg != null ? '<small class="pro-mg' + (mg < 0 ? ' neg' : '') + '">' + esc(t('marginLbl')) + ' ' + money(mg) + (ph > 0 ? ' · ' + Math.round(mg / ph * 100) + '%' : '') + '</small>' : '') +
-      (!x.custom && x.c0 != null && x.cost != null && +x.cost !== +x.c0 ? '<button type="button" class="link" data-reset-c>' + esc(t('costSheet')) + ' ' + money(x.c0) + '</button>' : '');
-  }
+  // the unit price of a line is stored in the terms of its quote (x.p): VAT included on older quotes, before VAT when netQ(quote).
+  // The two columns of the table show it both ways; typing one computes the other and stores the single value x.p.
+  function r4(n) { return Math.round((+n || 0) * 10000) / 10000; }
+  function pHT(p, f) { return netQ(f) ? round2(p) : round2(p / vatF()); }
+  function pTTC(p, f) { return f.ht ? round2(p * vatF()) : round2(p); }   // only called when the quote has VAT (not noVat)
+  function numStr(n) { return String(round2(n)); }
   function costTotals(f, T) {   // cost of all lines that have one, margin on the price after discount (delivery excluded)
     var cost = 0, miss = 0, base = 0;
     f.items.forEach(function (x) { if (x.p == null || x.p === '') return; if (x.cost == null || x.cost === '') { miss++; return; } cost += +x.cost * x.q; base += +x.p * x.q; });
     var share = T.sub > 0 ? base / T.sub : 0, net = exVat(base - T.disc * share, netQ(f));
     return { cost: round2(cost), margin: round2(net - cost), pct: net > 0 ? Math.round((net - cost) / net * 100) : 0, miss: miss, any: base > 0 };
   }
-  function costSumHtml(f, T) {
-    if (!cloud.staff) return '';
-    var C = costTotals(f, T), h = '<div class="pro-costsum">';
-    if (showCost() && C.any) h += '<dl class="sum"><div><dt>' + esc(t('costTotal')) + '</dt><dd>' + money(C.cost) + '</dd></div><div class="pro-mgt' + (C.margin < 0 ? ' neg' : '') + '"><dt>' + esc(t('marginTotal')) + '</dt><dd>' + money(C.margin) + ' · ' + C.pct + '%</dd></div></dl>' +
-      (C.miss ? '<p class="note">' + esc(t('costMissing').replace('{n}', C.miss)) + '</p>' : '') + '<p class="pro-tipline">' + tip('costPriv') + '</p>';
-    return h + '<button type="button" class="link" data-costtog>' + esc(cfg.hideCost ? t('costShow') : t('costHide')) + '</button></div>';
+  // VAT to set aside (staff only): VAT collected from the customer minus VAT recoverable on the purchases (costs are stored before VAT).
+  // One function for the quote summary and the dashboard card. A quote without VAT collects none. margin = the same margin as everywhere (after discount, delivery left out).
+  function vatCalc(f, T) {
+    var C = costTotals(f, T), out = f.noVat ? 0 : round2(T.vat), inn = round2(C.cost * (vatF() - 1));
+    return { out: out, inn: inn, keep: round2(out - inn), margin: C.margin, pct: C.pct, miss: C.miss, any: C.any, nv: !!f.noVat, cost: C.cost };
+  }
+  function costRows(f, T) {   // rows of the summary (staff only), the show/hide button sits with the other buttons
+    if (!showCost()) return '';
+    var V = vatCalc(f, T), fr = function (l, v, c) { return '<div class="fr ' + c + '"><span>' + esc(l) + '</span><b>' + v + '</b></div>'; };
+    if (!V.any && !T.sub) return '';
+    return (V.any ? fr(t('costTotal'), money(V.cost), 'cost') : '') +
+      '<div class="fr vat-h"><span>' + esc(t('vatTitle')) + '</span></div>' +
+      fr(t('vatOut'), money(V.out) + (V.nv ? ' <small>(' + esc(t('vatNone')) + ')</small>' : ''), 'vat') + fr(t('vatIn'), money(V.inn), 'vat') + fr(t('vatKeep'), money(V.keep), 'vat vat-keep') +
+      (V.any ? fr(t('mgReal'), money(V.margin) + ' · ' + V.pct + '%', 'cost' + (V.margin < 0 ? ' neg' : '')) : '') +
+      (V.miss || !V.any ? '<p class="fr note">' + esc(t('vatMiss').replace('{n}', V.any ? V.miss : f.items.filter(function (x) { return x.p != null && x.p !== ''; }).length)) + '</p>' : '');
   }
   function phHtml(x) {
     var file = '<input type="file" accept="image/*" capture="environment" data-phcam hidden><input type="file" accept="image/*" data-phfile hidden>';
-    if (!x.img) return '<button type="button" class="pro-ph pro-ph-add" data-ph aria-label="' + esc(t('photoAdd')) + '"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><small>' + esc(t('photoAdd')) + '</small></button>' + file;
-    return '<button type="button" class="pro-ph" data-ph aria-label="' + esc(t('photoMenu')) + '"><img src="' + esc(x.img) + '" alt="" width="56" height="70" loading="lazy"></button>' + file;
+    if (!x.img) return '<button type="button" class="pro-ph pro-ph-add" data-ph aria-label="' + esc(t('photoAdd')) + '"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button>' + file;
+    return '<button type="button" class="pro-ph" data-ph aria-label="' + esc(t('photoMenu')) + '"><img src="' + esc(x.img) + '" alt="" width="32" height="40" loading="lazy"></button>' + file;
   }
   // photo of a product that is not in the catalogue: made smaller on the phone, then stored in the shop photo space (public link)
   function shrink(file, max) {
@@ -929,95 +951,136 @@
       function (e) { if (li) li.classList.remove('busy'); toast(t('photoFail') + (e && e.message ? ' (' + e.message + ')' : ''), true); return false; });
   }
   // in the shop: photograph a product that is not in the catalogue -> a free line with its photo, then type its name and price
-  function freeActs() {
-    return '<p class="pro-freeacts"><button class="link" type="button" data-free>' + esc(t('freeAdd')) + '</button>' +
-      '<button class="link" type="button" data-phnew>' + esc(t('photoProduct')) + '</button><input type="file" accept="image/*" capture="environment" data-phnewin hidden></p>';
+  function newPhotoLine(file) {
+    var it = { id: 'x-' + rnd(6).toLowerCase(), custom: true, q: 1, r: '', s: '', nm: { he: '', fr: '', en: '' }, p: null };
+    draft.items.push(it); touch(); drawLines(); renderTop(); drawHead();
+    var trs = $$('.pro-tr', P('items')), tr = trs[trs.length - 1];
+    attachPhoto(it, file, tr).then(focusLastName);
   }
-  function bindFreeActs(box) {
-    $$('[data-free]', box).forEach(function (b) { b.onclick = addFree; });
-    var b = $('[data-phnew]', box), inp = $('[data-phnewin]', box); if (!b) return;
-    b.onclick = function () { if (!cloud.staff) { toast(t('photoNeedAcc'), true); return; } inp.click(); };
-    inp.onchange = function () {
-      var file = inp.files && inp.files[0]; inp.value = ''; if (!file) return;
-      var it = { id: 'x-' + rnd(6).toLowerCase(), custom: true, q: 1, r: '', s: '', nm: { he: '', fr: '', en: '' }, p: null };
-      draft.items.push(it); touch(); drawLines(); renderTop(); drawHead();
-      var lis = $$('.pro-line', P('items')), li = lis[lis.length - 1];
-      attachPhoto(it, file, li).then(function () { var ns = $$('[data-n-i]', P('items')); if (ns.length) ns[ns.length - 1].focus(); });
-    };
+  /* one floating menu (⋯) shared by the add bar and the rows: a menu inside the scrolling table would be cut off */
+  var menuEl = null;
+  function closeMenu() { if (menuEl) { menuEl.remove(); menuEl = null; } }
+  function openMenu(btn, items) {
+    var again = menuEl && menuEl._b === btn; closeMenu(); if (again || !items.length) return;
+    var m = document.createElement('div'); m.className = 'pro-menu'; m.setAttribute('role', 'menu'); m._b = btn; m._t = Date.now();
+    m.innerHTML = items.map(function (a, k) { return '<button type="button" role="menuitem" data-mi="' + k + '"' + (a.cls ? ' class="' + a.cls + '"' : '') + '>' + esc(a.l) + '</button>'; }).join('');
+    document.body.appendChild(m); menuEl = m;
+    var r = btn.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight, rtl = getComputedStyle(btn).direction === 'rtl';
+    var left = Math.max(4, Math.min(rtl ? r.left : r.right - w, window.innerWidth - w - 4)), top = r.bottom + 2;
+    if (top + h > window.innerHeight - 4) top = Math.max(4, r.top - h - 2);
+    m.style.left = left + 'px'; m.style.top = top + 'px';
+    m.addEventListener('click', function (e) { var b = e.target.closest('[data-mi]'); if (!b) return; var a = items[+b.getAttribute('data-mi')]; closeMenu(); a.fn(); });
+  }
+  document.addEventListener('click', function (e) { if (menuEl && !menuEl.contains(e.target) && !menuEl._b.contains(e.target)) closeMenu(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeMenu(); });
+  window.addEventListener('scroll', function (e) { if (menuEl && !menuEl.contains(e.target) && Date.now() - menuEl._t > 400) closeMenu(); }, true);
+
+  // the read-only rows of the summary (sub-total, totals, costs) and the amount of a % discount: redrawn alone, so the typed fields keep the focus
+  function calcFoot(f) {
+    var sum = $('[data-sum]', P('items')), T = Q.totals(f), nv = !!f.noVat, fr = function (l, v, c) { return '<div class="fr' + (c ? ' ' + c : '') + '"><span>' + esc(l) + '</span><b>' + v + '</b></div>'; };
+    $('[data-dsub]', sum).textContent = f.disc.pct && T.disc ? '− ' + money(T.disc) : '';
+    $('[data-calc1]', sum).innerHTML = fr(t('subtotal'), money(T.sub)) +   // always there: a row that appears after typing would move the field under the next tap
+      (nv ? '' : fr(t('totalNoVat'), money(T.net)) + fr(t('vatLine').replace('{vat}', Q.vatRate()), money(T.vat))) + fr(t(nv ? 'totalNoVat' : 'total'), money(T.total), 'tot');
+    $('[data-calc2]', sum).innerHTML = (T.quote ? '<p class="fr note">+ ' + T.quote + ' ' + esc(t('quoteItems')) + '</p>' : '') + costRows(f, T);
+  }
+  // refresh the cells of one row after a price / quantity / cost change (same rules as the markup of drawLines)
+  function syncRow(li, x, f) {
+    var nv = !!f.noVat, has = !(x.p == null || x.p === ''), ht = has ? pHT(x.p, f) : '', cost = x.cost == null || x.cost === '' ? '' : x.cost;
+    var set = function (sel, v) { var el = $(sel, li); if (el) el.value = v === '' ? '' : numStr(v); };
+    set('[data-ph-i]', ht); set('[data-pt-i]', has && !nv ? pTTC(x.p, f) : '');
+    $('[data-q-i]', li).value = x.q;
+    $$('td.c-p', li).forEach(function (td) { td.classList.toggle('nop', !has); });
+    var tot = $('.c-t strong', li); if (tot) tot.textContent = has ? money(nv ? round2(x.p * x.q) : pTTC(x.p * x.q, f)) : '—';
+    var m = $('.c-m', li); if (m) { var mg = cost !== '' && has ? round2(ht - +cost) : null; m.classList.toggle('neg', mg != null && mg < 0); m.innerHTML = mg != null ? '<span title="' + (ht > 0 ? Math.round(mg / ht * 100) + '%' : '') + '">' + money(mg) + '</span>' : '—'; }
   }
   function drawLines() {
+    closeMenu();
     var pane = P('items'), box = $('[data-lines]', pane), sum = $('[data-sum]', pane);
     var f = full(draft);
     if (!f.items.length) {
-      box.innerHTML = '<div class="pro-empty"><p class="lead">' + esc(t('emptyItems')) + '</p><div class="pro-send"><button class="btn" type="button" data-free>' + esc(t('freeAdd')) + '</button><button class="btn" type="button" data-phnew>' + esc(t('photoProduct')) + '</button><input type="file" accept="image/*" capture="environment" data-phnewin hidden><a class="btn" href="' + K.base + '/' + (K.prefix || '') + 'catalog/">' + esc(t('openCatalog')) + '</a></div></div>';
-      bindFreeActs(box);
+      box.innerHTML = '<div class="pro-empty"><p class="lead">' + esc(t('emptyItems')) + '</p><div class="pro-send"><a class="btn" href="' + K.base + '/' + (K.prefix || '') + 'catalog/">' + esc(t('openCatalog')) + '</a></div></div>';
       sum.innerHTML = ''; return;
     }
-    box.innerHTML = '<ul class="pro-lines">' + f.items.map(function (x, i) {
-      var price = x.p == null || x.p === '' ? '' : x.p;
-      var info = x.custom
-        ? '<input class="pro-li-name" type="text" dir="auto" data-n-i value="' + esc(Q.nameOf(x, K.lang)) + '" placeholder="' + esc(t('freeName')) + '" aria-label="' + esc(t('freeName')) + '">' +
-          '<input class="pro-li-ref" type="text" data-r-i dir="ltr" autocomplete="off" spellcheck="false" value="' + esc(x.r) + '" placeholder="' + esc(t('freeRef')) + '" aria-label="' + esc(t('freeRef')) + '">' +
-          '<small>' + esc(t('freeLine')) + (x.s ? ' · <bdi>' + esc(x.s) + '</bdi>' : '') + (x.u ? ' · ' + esc(x.u) : '') + '</small>'
-        : '<b><bdi>' + esc(x.r) + '</bdi></b> <span>' + esc(Q.nameOf(x, K.lang)) + '</span><small><bdi>' + esc(x.s || '') + '</bdi> · <span class="pro-sup">' + esc(x.sup) + '</span> · <bdi>' + esc(Q.ourCode(x)) + '</bdi>' + (x.missing ? ' · <em class="oos">' + esc(t('missing')) + '</em>' : '') + '</small>';
+    var nv = !!f.noVat, staffCost = showCost(), ncol = 6 + (nv ? 0 : 1) + (staffCost ? 2 : 0) + 1;
+    var th = function (c, k) { return '<th class="' + c + '">' + esc(t(k)) + '</th>'; };
+    var head = '<thead><tr><th class="c-img"><span class="sr">' + esc(t('photoAdd')) + '</span></th>' + th('c-ref', 'colRef') + th('c-des', 'colDes') + th('c-q', 'colQty') + th('c-p', 'colHT') + (nv ? '' : th('c-p', 'colTTC')) +
+      (staffCost ? th('c-c', 'colCost') + th('c-m', 'colMargin') : '') + th('c-t', nv ? 'colTotHT' : 'colTotTTC') + '<th class="c-a"><span class="sr">' + esc(t('moreAct')) + '</span></th></tr></thead>';
+    var lbl = function (k) { return ' data-l="' + esc(t(k)) + '"'; };
+    box.innerHTML = '<div class="pro-tw"><table class="pro-tbl">' + head + '<tbody>' + f.items.map(function (x, i) {
+      var has = !(x.p == null || x.p === ''), ht = has ? pHT(x.p, f) : '', tt = has && !nv ? pTTC(x.p, f) : '';
+      var cost = x.cost == null || x.cost === '' ? '' : x.cost, mg = cost !== '' && has ? round2(ht - +cost) : null;
+      var lineTot = has ? (nv ? round2(x.p * x.q) : pTTC(x.p * x.q, f)) : null;
       var flag = x.custom
-        ? (x.nf ? '<span class="pro-flag">' + esc(t('refNotFound')).replace('{r}', '<bdi dir="ltr">' + esc(x.nf) + '</bdi>') + '</span>' : '') + '<span class="pro-flagact"><button type="button" class="link" data-relink>' + esc(t('relink')) + '</button>' + (x.nf ? '<button type="button" class="link" data-nfok>' + esc(t('nfOk')) + '</button>' : '') + '</span>'
+        ? (x.nf ? '<span class="pro-flag">' + esc(t('refNotFound')).replace('{r}', '<bdi dir="ltr">' + esc(x.nf) + '</bdi>') + '</span>' : '') + (x.nf ? '<span class="pro-flagact"><button type="button" class="link" data-relink>' + esc(t('relink')) + '</button><button type="button" class="link" data-nfok>' + esc(t('nfOk')) + '</button></span>' : '')
         : (x.chk ? '<span class="pro-flag warn">' + esc(t('chkDesc')).replace('{r}', '<bdi>' + esc(x.chk) + '</bdi>') + '</span><span class="pro-flagact"><button type="button" class="link" data-chkok>' + esc(t('chkOk')) + '</button><button type="button" class="link" data-relink>' + esc(t('relinkOther')) + '</button></span>' : '');
-      if (x.custom) info += '<div class="pro-phmenu" data-phmenu hidden>' + (x.img ? '<button type="button" class="link" data-phview>' + esc(t('photoView')) + '</button>' : '') +
-        '<button type="button" class="link" data-phcamb>' + esc(t(x.img ? 'photoNew' : 'photoCam')) + '</button><button type="button" class="link" data-phgal>' + esc(t('photoGallery')) + '</button>' +
-        (x.img ? '<button type="button" class="link danger" data-phrm>' + esc(t('photoRemove')) + '</button>' : '') + '</div>';
-      info += flag + '<div class="pro-rlbox" data-rlbox hidden><input type="search" data-rlq dir="auto" autocomplete="off" spellcheck="false" placeholder="' + esc(t('relinkPh')) + '" aria-label="' + esc(t('relink')) + '"><ul class="pro-sugg" data-rls role="listbox"></ul></div>';
-      return '<li class="pro-line' + (x.missing ? ' missing' : '') + (x.custom ? ' free' : '') + (x.nf ? ' nf' : '') + (x.chk ? ' chk' : '') + '" data-i="' + i + '">' +
-        (x.custom ? phHtml(x) : x.img ? '<img src="' + K.base + '/assets/img/thumb/' + esc(x.img) + '.jpg" alt="" width="56" height="70" loading="lazy">' : '<span class="pro-noimg"></span>') +
-        '<div class="pro-li-info">' + info + '</div>' +
-        '<div class="pro-li-q"><button type="button" data-dq="-1" aria-label="−">−</button><input type="number" min="1" max="99999" inputmode="numeric" value="' + x.q + '" data-q-i aria-label="' + esc(t('qty')) + '"><button type="button" data-dq="1" aria-label="+">+</button></div>' +
-        '<div class="pro-li-p"><label class="pro-li-pp"><small class="pro-li-lbl">' + esc(t('unitPrice')) + ' (₪, ' + esc(t(netQ(f) ? 'exVat' : 'incVat')) + ')</small><input type="number" min="0" step="0.01" inputmode="decimal" value="' + esc(price) + '" placeholder="' + esc(t('onRequest')) + '" data-p-i></label>' +
-        (!x.custom && x.p0 != null && +x.p !== +x.p0 ? '<button type="button" class="link" data-reset-p>' + esc(t('catalogPrice')) + ' ' + money(x.p0) + '</button>' : '') + costHtml(x, netQ(f)) + '</div>' +
-        '<strong class="pro-li-t">' + (price !== '' ? money(x.p * x.q) : '—') + '</strong>' +
-        '<button class="qremove" type="button" data-rm aria-label="' + esc(t('remove')) + '">✕</button></li>';
-    }).join('') + '</ul>' + freeActs();
-    var T = Q.totals(f);
-    sum.innerHTML = '<div class="pro-sum"><div class="pro-adj">' +
-      '<label class="fld"><span>' + esc(t('discount')) + '</span><span class="pro-inline"><input type="number" min="0" step="0.01" inputmode="decimal" value="' + (+draft.disc.v || '') + '" data-disc><select data-discpct><option value="0"' + (draft.disc.pct ? '' : ' selected') + '>₪</option><option value="1"' + (draft.disc.pct ? ' selected' : '') + '>%</option></select></span></label>' +
-      '<label class="fld"><span>' + esc(t('deliveryFee')) + '</span><input type="number" min="0" step="1" inputmode="decimal" value="' + (+draft.deliv || '') + '" data-deliv></label></div>' +
-      '<dl class="sum">' + (T.disc || T.deliv ? '<div><dt>' + esc(t('subtotal')) + '</dt><dd>' + money(T.sub) + '</dd></div>' : '') +
-      (T.disc ? '<div><dt>' + esc(t('discount')) + '</dt><dd>− ' + money(T.disc) + '</dd></div>' : '') + (T.deliv ? '<div><dt>' + esc(t('deliveryFee')) + '</dt><dd>' + money(T.deliv) + '</dd></div>' : '') +
-      (f.ht && !f.noVat ? '<div><dt>' + esc(t('totalNoVat')) + '</dt><dd>' + money(T.net) + '</dd></div><div><dt>' + esc(t('vatLine').replace('{vat}', Q.vatRate())) + '</dt><dd>' + money(T.vat) + '</dd></div>' : '') +
-      '<div class="sum-total"><dt>' + esc(t(f.noVat ? 'totalNoVat' : 'total')) + '</dt><dd>' + money(T.total) + '</dd></div></dl>' +
-      '<label class="pro-novat"><input type="checkbox" data-novat' + (f.noVat ? ' checked' : '') + '><span><b>' + esc(t('noVatLbl')) + '</b><small>' + esc(t('noVatHint')) + '</small></span></label>' + (T.quote ? '<p class="note">+ ' + T.quote + ' ' + esc(t('quoteItems')) + '</p>' : '') + costSumHtml(f, T) +
-      '<div class="pro-next"><button class="btn" type="button" data-clear>' + esc(t('clear')) + '</button>' + (inl && P('items') !== $('[data-pane="items"]') ? '' : '<button class="btn btn-dark" type="button" data-go="client">' + esc(t('nextClient')) + '</button>') + '</div></div>';
-    $$('.pro-line', box).forEach(function (li) {
-      var i = +li.getAttribute('data-i'), it = draft.items[i];
-      var qi = $('[data-q-i]', li), pi = $('[data-p-i]', li), ni = $('[data-n-i]', li);
-      var upd = function () { touch(); drawLines(); renderTop(); drawHead(); };
-      $$('[data-dq]', li).forEach(function (b) { b.addEventListener('click', function () { it.q = Math.max(1, it.q + +b.getAttribute('data-dq')); upd(); }); });
-      qi.addEventListener('change', function () { it.q = Math.max(1, Math.min(99999, parseInt(qi.value, 10) || 1)); upd(); });
-      pi.addEventListener('change', function () { var v = pi.value.trim(); it.p = v === '' ? null : Math.max(0, Math.round(parseFloat(v) * 100) / 100); upd(); });
+      var cls = 'pro-tr' + (x.missing ? ' missing' : '') + (x.custom ? ' free' : '') + (x.nf ? ' nf' : '') + (x.chk ? ' chk' : '');
+      var num = function (attr, v, lab) { return '<input type="number" min="0" step="0.01" inputmode="decimal" dir="ltr" value="' + esc(v === '' ? '' : numStr(v)) + '" placeholder="—" ' + attr + ' aria-label="' + esc(lab) + '">'; };
+      return '<tr class="' + cls + '" data-i="' + i + '">' +
+        '<td class="c-img">' + (x.custom ? phHtml(x) : x.img ? '<img src="' + K.base + '/assets/img/thumb/' + esc(x.img) + '.jpg" alt="" width="32" height="40" loading="lazy">' : '<span class="pro-noimg"></span>') + '</td>' +
+        '<td class="c-ref">' + (x.custom ? '<input type="text" data-r-i dir="ltr" autocomplete="off" spellcheck="false" value="' + esc(x.r) + '" placeholder="' + esc(t('colRef')) + '" aria-label="' + esc(t('freeRef')) + '">' : '<bdi>' + esc(x.r) + '</bdi>') + '</td>' +
+        '<td class="c-des">' + (x.custom ? '<input type="text" dir="auto" data-n-i value="' + esc(Q.nameOf(x, K.lang)) + '" placeholder="' + esc(t('freeName')) + '" aria-label="' + esc(t('freeName')) + '">'
+          : '<span class="pro-dn">' + esc(Q.nameOf(x, K.lang)) + '</span><small><bdi>' + esc(x.s || '') + '</bdi> · <span class="pro-sup">' + esc(x.sup) + '</span> · <bdi>' + esc(Q.ourCode(x)) + '</bdi>' + (x.missing ? ' · <em class="oos">' + esc(t('missing')) + '</em>' : '') + '</small>') + '</td>' +
+        '<td class="c-q"' + lbl('colQty') + '><div class="pro-qq"><button type="button" data-dq="-1" aria-label="−" tabindex="-1">−</button><input type="number" min="1" max="99999" inputmode="numeric" value="' + x.q + '" data-q-i aria-label="' + esc(t('qty')) + '"><button type="button" data-dq="1" aria-label="+" tabindex="-1">+</button></div></td>' +
+        '<td class="c-p' + (has ? '' : ' nop') + '"' + lbl('colHT') + '>' + num('data-ph-i', ht, t('colHT')) + '</td>' +
+        (nv ? '' : '<td class="c-p' + (has ? '' : ' nop') + '"' + lbl('colTTC') + '>' + num('data-pt-i', tt, t('colTTC')) + '</td>') +
+        (staffCost ? '<td class="c-c"' + lbl('colCost') + '>' + num('data-c-i', cost, t('costLbl')) + '</td><td class="c-m' + (mg != null && mg < 0 ? ' neg' : '') + '"' + lbl('colMargin') + '>' + (mg != null ? '<span title="' + (ht > 0 ? Math.round(mg / ht * 100) + '%' : '') + '">' + money(mg) + '</span>' : '—') + '</td>' : '') +
+        '<td class="c-t"' + lbl(nv ? 'colTotHT' : 'colTotTTC') + '><strong>' + (lineTot != null ? money(lineTot) : '—') + '</strong></td>' +
+        '<td class="c-a"><button type="button" class="pro-more" data-more aria-haspopup="menu" aria-label="' + esc(t('moreAct')) + '">⋯</button></td></tr>' +
+        '<tr class="pro-tr-sub" data-sub="' + i + '"' + (flag ? '' : ' hidden') + '><td colspan="' + ncol + '">' + flag +
+        '<div class="pro-rlbox" data-rlbox hidden><input type="search" data-rlq dir="auto" autocomplete="off" spellcheck="false" placeholder="' + esc(t('relinkPh')) + '" aria-label="' + esc(t('relink')) + '"><ul class="pro-sugg" data-rls role="listbox"></ul></div></td></tr>';
+    }).join('') + '</tbody></table></div>';
+    sum.innerHTML = '<div class="pro-foot">' +
+      '<label class="fr"><span>' + esc(t('discount')) + ' <small data-dsub></small></span><span class="pro-inline"><input type="number" min="0" step="0.01" inputmode="decimal" dir="ltr" value="' + (+draft.disc.v || '') + '" data-disc placeholder="0"><select data-discpct aria-label="' + esc(t('discount')) + '"><option value="0"' + (draft.disc.pct ? '' : ' selected') + '>₪</option><option value="1"' + (draft.disc.pct ? ' selected' : '') + '>%</option></select></span></label>' +
+      '<label class="fr"><span>' + esc(t('deliveryFee')) + '</span><input type="number" min="0" step="1" inputmode="decimal" dir="ltr" value="' + (+draft.deliv || '') + '" data-deliv placeholder="0"></label>' +
+      '<div class="pro-calc" data-calc1></div>' +
+      '<label class="fr chk" title="' + esc(t('noVatHint')) + '"><span>' + esc(t('noVatLbl')) + '</span><input type="checkbox" data-novat' + (f.noVat ? ' checked' : '') + '></label>' +
+      '<div class="pro-calc" data-calc2></div></div>' +
+      '<div class="pro-next pro-next-c">' + (cloud.staff ? '<button type="button" class="btn" data-costtog>' + esc(cfg.hideCost ? t('costShow') : t('costHide')) + '</button>' : '') +
+      '<button class="btn" type="button" data-clear>' + esc(t('clear')) + '</button>' + (inl && P('items') !== $('[data-pane="items"]') ? '' : '<button class="btn btn-dark" type="button" data-go="client">' + esc(t('nextClient')) + '</button>') + '</div>';
+    calcFoot(f);
+    // a typed number only updates its row and the totals in place: rebuilding the table would swallow the next tap (the blur of the field fires before the click)
+    var upd = function () { touch(); drawLines(); renderTop(); drawHead(); };
+    var updRow = function (li, i) { touch(); var f2 = full(draft); syncRow(li, f2.items[i], f2); calcFoot(f2); renderTop(); drawHead(); inlSync(); };
+    $$('.pro-tr', box).forEach(function (li) {
+      var i = +li.getAttribute('data-i'), it = draft.items[i], x = f.items[i], sub = $('[data-sub="' + i + '"]', box);
+      var qi = $('[data-q-i]', li), ph = $('[data-ph-i]', li), pt = $('[data-pt-i]', li), ni = $('[data-n-i]', li), flagged = !!(x.nf || x.chk);
+      $$('[data-dq]', li).forEach(function (b) { b.addEventListener('click', function () { it.q = Math.max(1, it.q + +b.getAttribute('data-dq')); updRow(li, i); }); });
+      qi.addEventListener('change', function () { it.q = Math.max(1, Math.min(99999, parseInt(qi.value, 10) || 1)); updRow(li, i); });
+      // typing one price column computes the other: only x.p is stored, in the terms of the quote (see pHT / pTTC)
+      var setP = function (v, fromTTC) {
+        v = parseFloat(v); if (isNaN(v)) { it.p = null; return updRow(li, i); }
+        v = Math.max(0, v);
+        it.p = fromTTC ? (f.ht ? r4(v / vatF()) : round2(v)) : (netQ(f) ? round2(v) : r4(v * vatF()));
+        updRow(li, i);
+      };
+      ph.addEventListener('change', function () { setP(ph.value, false); });
+      if (pt) pt.addEventListener('change', function () { setP(pt.value, true); });
       if (ni) ni.addEventListener('change', function () { var v = ni.value.trim(); it.nm = { he: v, fr: v, en: v }; touch(); drawHead(); });
       var ri = $('[data-r-i]', li); if (ri) ri.addEventListener('change', function () { it.r = ri.value.trim().slice(0, 80); touch(); drawHead(); });
-      var ci = $('[data-c-i]', li); if (ci) ci.addEventListener('change', function () { var v = ci.value.trim(); if (v === '' || isNaN(parseFloat(v))) delete it.cst; else it.cst = Math.max(0, Math.round(parseFloat(v) * 100) / 100); upd(); });
-      var rc = $('[data-reset-c]', li); if (rc) rc.addEventListener('click', function () { delete it.cst; upd(); });
+      var ci = $('[data-c-i]', li); if (ci) ci.addEventListener('change', function () { var v = ci.value.trim(); if (v === '' || isNaN(parseFloat(v))) delete it.cst; else it.cst = Math.max(0, Math.round(parseFloat(v) * 100) / 100); updRow(li, i); });
+      var photoItems = [];
       var phb = $('[data-ph]', li);
       if (phb) {
-        var phc = $('[data-phcam]', li), phf = $('[data-phfile]', li), mb = $('[data-phmenu]', li);
-        phb.addEventListener('click', function () { if (!cloud.staff) { toast(t('photoNeedAcc'), true); return; } mb.hidden = !mb.hidden; });
+        var phc = $('[data-phcam]', li), phf = $('[data-phfile]', li);
         [phc, phf].forEach(function (inp) { inp.addEventListener('change', function () { var file = inp.files && inp.files[0]; inp.value = ''; if (file) attachPhoto(it, file, li); }); });
-        $('[data-phcamb]', li).addEventListener('click', function () { phc.click(); });
-        $('[data-phgal]', li).addEventListener('click', function () { phf.click(); });
-        var pv = $('[data-phview]', li), pm = $('[data-phrm]', li);
-        if (pv) pv.addEventListener('click', function () { window.open(it.img, '_blank', 'noopener'); });
-        if (pm) pm.addEventListener('click', function () { if (!confirm(t('photoConfirmRm'))) return; it.img = ''; touch(); drawLines(); drawHead(); toast(t('photoRemoved')); });
+        if (x.img) photoItems.push({ l: t('photoView'), fn: function () { window.open(it.img, '_blank', 'noopener'); } });
+        photoItems.push({ l: t(x.img ? 'photoNew' : 'photoCam'), fn: function () { phc.click(); } }, { l: t('photoGallery'), fn: function () { phf.click(); } });
+        if (x.img) photoItems.push({ l: t('photoRemove'), cls: 'danger', fn: function () { if (!confirm(t('photoConfirmRm'))) return; it.img = ''; touch(); drawLines(); drawHead(); toast(t('photoRemoved')); } });
+        phb.addEventListener('click', function () { if (!cloud.staff) { toast(t('photoNeedAcc'), true); return; } openMenu(phb, photoItems); });
       }
-      var rp = $('[data-reset-p]', li); if (rp) rp.addEventListener('click', function () { delete it.p; upd(); });
       // paper quotes: link a line to the right catalogue product (keeps quantity and the price written on the quote)
-      var bx = $('[data-rlbox]', li), rq = $('[data-rlq]', li), rs = $('[data-rls]', li);
+      var bx = $('[data-rlbox]', sub), rq = $('[data-rlq]', sub), rs = $('[data-rls]', sub);
       var drawRl = function () {
         var r = search(rq.value);
         rs.innerHTML = rq.value.trim() ? (r.length ? r.map(function (p) { return '<li role="option" data-rlpick="' + esc(p.id) + '"><img src="' + K.base + '/assets/img/thumb/' + esc(p.img) + '.jpg" alt="" width="40" height="50" loading="lazy"><span><b><bdi>' + esc(p.r) + '</bdi></b> ' + esc(pname(p)) + '<small><bdi>' + esc(p.s || '') + '</bdi> · ' + (p.p != null ? money(catP(p.p, draft)) : esc(t('onRequest'))) + ' · ' + esc(supLabel(p)) + '</small></span></li>'; }).join('') : '<li class="pro-none">' + esc(t('relinkNone')) + '</li>') : '';
       };
-      $$('[data-relink]', li).forEach(function (b) { b.addEventListener('click', function () { bx.hidden = !bx.hidden; if (!bx.hidden) { rq.value = it.nf || (it.custom ? Q.nameOf(it, K.lang) : it.chk || ''); drawRl(); rq.focus(); rq.select(); } }); });
+      var toggleRl = function (open) {
+        bx.hidden = open === undefined ? !bx.hidden : !open; sub.hidden = bx.hidden && !flagged;
+        if (!bx.hidden) { rq.value = it.nf || (it.custom ? Q.nameOf(it, K.lang) : it.chk || ''); drawRl(); rq.focus(); rq.select(); }
+      };
+      $$('[data-relink]', sub).forEach(function (b) { b.addEventListener('click', function () { toggleRl(); }); });
       rq.addEventListener('input', drawRl);
-      rq.addEventListener('keydown', function (e) { if (e.key === 'Escape') bx.hidden = true; else if (e.key === 'Enter') { e.preventDefault(); var f1 = $('[data-rlpick]', rs); if (f1) f1.click(); } });
+      rq.addEventListener('keydown', function (e) { if (e.key === 'Escape') toggleRl(false); else if (e.key === 'Enter') { e.preventDefault(); var f1 = $('[data-rlpick]', rs); if (f1) f1.click(); } });
       rs.addEventListener('click', function (e) {
         var o = e.target.closest('[data-rlpick]'); if (!o) return;
         var p = DATA[o.getAttribute('data-rlpick')]; if (!p) return;
@@ -1025,14 +1088,22 @@
         if (it.p != null && it.p !== '') n.p = it.p;
         draft.items[i] = n; touch(); drawLines(); renderTop(); drawHead(); drawPaper(); toast(t('relinked') + ' — ' + p.r);
       });
-      var ck = $('[data-chkok]', li); if (ck) ck.addEventListener('click', function () { delete it.chk; touch(); drawLines(); drawPaper(); toast(t('savedOk')); });
-      var nk = $('[data-nfok]', li); if (nk) nk.addEventListener('click', function () { delete it.nf; touch(); drawLines(); drawPaper(); toast(t('savedOk')); });
-      $('[data-rm]', li).addEventListener('click', function () { draft.items.splice(i, 1); upd(); toast(t('removed')); });
+      var ck = $('[data-chkok]', sub); if (ck) ck.addEventListener('click', function () { delete it.chk; touch(); drawLines(); drawPaper(); toast(t('savedOk')); });
+      var nk = $('[data-nfok]', sub); if (nk) nk.addEventListener('click', function () { delete it.nf; touch(); drawLines(); drawPaper(); toast(t('savedOk')); });
+      // ⋯ : everything that is not a number to type
+      $('[data-more]', li).addEventListener('click', function (e) {
+        var x = full(draft).items[i], m = [{ l: t('relink'), fn: function () { toggleRl(true); } }];
+        if (x.custom && cloud.staff) m = m.concat(photoItems);
+        if (!x.custom && x.p0 != null && +x.p !== +x.p0) m.push({ l: t('catalogPrice') + ' ' + money(x.p0), fn: function () { delete it.p; upd(); } });
+        if (staffCost && !x.custom && x.c0 != null && x.cost != null && +x.cost !== +x.c0) m.push({ l: t('costSheet') + ' ' + money(x.c0), fn: function () { delete it.cst; upd(); } });
+        m.push({ l: t('remove'), cls: 'danger', fn: function () { if (!confirm(t('confirmRmLine'))) return; draft.items.splice(i, 1); upd(); toast(t('removed')); } });
+        openMenu(e.currentTarget, m);
+      });
     });
-    bindFreeActs(box);
-    $('[data-disc]', sum).addEventListener('change', function (e) { draft.disc.v = Math.max(0, parseFloat(e.target.value) || 0); touch(); drawLines(); renderTop(); drawHead(); });
-    $('[data-discpct]', sum).addEventListener('change', function (e) { draft.disc.pct = e.target.value === '1'; touch(); drawLines(); renderTop(); drawHead(); });
-    $('[data-deliv]', sum).addEventListener('change', function (e) { draft.deliv = Math.max(0, parseFloat(e.target.value) || 0); touch(); drawLines(); renderTop(); drawHead(); });
+    var footUpd = function () { touch(); calcFoot(full(draft)); renderTop(); drawHead(); inlSync(); };
+    $('[data-disc]', sum).addEventListener('change', function (e) { draft.disc.v = Math.max(0, parseFloat(e.target.value) || 0); footUpd(); });
+    $('[data-discpct]', sum).addEventListener('change', function (e) { draft.disc.pct = e.target.value === '1'; footUpd(); });
+    $('[data-deliv]', sum).addEventListener('change', function (e) { draft.deliv = Math.max(0, parseFloat(e.target.value) || 0); footUpd(); });
     // switching a quote to / from 'without VAT' converts the amounts already typed, so the customer price stays the same before VAT
     $('[data-novat]', sum).addEventListener('change', function (e) {
       // a quote typed before VAT (o.ht) keeps its amounts: only the VAT line goes or comes back
