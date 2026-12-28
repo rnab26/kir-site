@@ -215,8 +215,16 @@ TVA et total TTC à payer ; les devis plus anciens gardent leurs montants TTC. *
 de ligne de TVA, le devis client dit « prix hors TVA » ; sur un devis HT les montants ne bougent pas, sur un ancien devis TTC
 ils sont convertis. Un prix saisi plus haut que le
 catalogue n'affiche plus l'ancien prix barré au client (seule une baisse l'affiche).
+**Paiements clients (depuis le 28/12/2026)** : un seul bouton « רישום תשלום » en haut du devis (fiche client, éditeur) ouvre
+une fenêtre : montant (le solde), mode (virement par défaut, puis le dernier utilisé), date, remarque et **preuve** (photo ou
+PDF), enregistrée comme document du devis (`boutique_doc_add`, jamais lue par Claude) et rattachée au paiement (`doc`) ;
+la ligne du paiement l'ouvre (📎). Supprimer un paiement supprime sa preuve (après confirmation). Le détail coûts / TVA /
+marge du devis est replié (la marge reste visible sur la ligne repliée).
 Vérification avant de pousser une modification du devis : `node scripts/crm/test-quote.mjs` (lien client avec lignes
-libres et photo, devis sans TVA, aucun coût dans le devis ni le WhatsApp) en plus de `scripts/check-layout.ps1 -Quick`.
+libres et photo, devis sans TVA, aucun coût dans le devis ni le WhatsApp) et, après `build.ps1`,
+`node scripts/crm/test-pro-pay.mjs` (paiement + preuve dans la fiche client et l'éditeur, tablette et téléphones, 3 langues ;
+navigateur réel, base simulée : aucune vraie donnée ; variable `PLAYWRIGHT` = dossier d'un paquet playwright s'il n'est pas
+installé ici), en plus de `scripts/check-layout.ps1 -Quick`.
 **Historique partagé (Supabase)** : projet `jarvis-assistant`, schéma `boutique` (tables `staff`, `suppliers`, `orders`, `clients`, `docs`, `agents`),
 lu et écrit uniquement par les fonctions `public.boutique_*` (RLS activée, aucune politique, aucun accès direct aux
 tables). `/pro/` > Réglages > Compte : connexion avec l'e-mail et le mot de passe du cockpit ; seuls les comptes listés
