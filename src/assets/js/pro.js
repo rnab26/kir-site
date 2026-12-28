@@ -588,6 +588,7 @@
   }
   function docsOfClient(id) { var os = {}; ordersOf(id).forEach(function (o) { os[o.id] = 1; }); return docs.filter(function (d) { return d.client_id === id || (d.order_id && os[d.order_id]); }); }
   function docsOfOrder(id) { return id ? docs.filter(function (d) { return d.order_id === id; }) : []; }
+  function proofIds(o) { var m = {}; ((o && o.payments) || []).forEach(function (p) { if (p.doc) m[p.doc] = 1; }); return m; }   // payment proofs are documents of the quote too
   function docRow(d) {
     var st = d.ai_state === 'pending' || d.ai_state === 'running' ? ' · ' + esc(t('aiPending')) : d.ai_state === 'error' ? ' · <em class="err">' + esc(t('aiFail')) + '</em>' : '';
     return '<li class="pro-drow" data-dr="' + esc(d.id) + '"><button type="button" class="pro-docrow" data-doc="' + esc(d.id) + '"><span class="pro-docico" aria-hidden="true">' + (d.mime === 'application/pdf' ? 'PDF' : 'IMG') + '</span><span>' + esc(d.name || d.id) + '<small>' + esc(fmtDT(d.created_at)) + st + '</small></span></button>' +
@@ -630,11 +631,11 @@
   function drawQBody(box, id) {
     if (!loadOrder(id)) { view.q = null; renderClients(); return; }
     inl = box;
-    box.innerHTML = '<div class="pro-qact">' +
+    box.innerHTML = '<div data-ip="pay"></div><div class="pro-qact">' +
       (OPEN.indexOf(draft.status) >= 0 && draft.items.length ? '<button class="btn btn-ok" type="button" data-iq-ok>✓ ' + esc(t('qAccept')) + '</button>' : '') +
       '<label class="pro-qst"><span>' + esc(t('status')) + '</span><select data-iq-st>' + ST.map(function (x) { return '<option value="' + x + '"' + (draft.status === x ? ' selected' : '') + '>' + esc(t('st_' + x)) + '</option>'; }).join('') + '</select></label>' +
       '<button class="btn" type="button" data-iq-view>' + esc(t('qView')) + '</button><button class="btn" type="button" data-iq-full>' + esc(t('qFull')) + '</button><button class="btn" type="button" data-iq-dup>' + esc(t('duplicate')) + '</button><button class="link danger" type="button" data-iq-del>' + esc(t('delete')) + '</button></div>' +
-      '<h5>' + esc(t('tab_items')) + '</h5><div data-ip="items"></div><h5>' + esc(t('tab_pay')) + '</h5><div data-ip="pay"></div>';
+      '<h5>' + esc(t('tab_items')) + '</h5><div data-ip="items"></div>';
     renderItems(); renderPay();
     $('[data-iq-ok]', box) && ($('[data-iq-ok]', box).onclick = function () { draft.status = 'confirmed'; saveQuick(t('st_confirmed')); drawQBody(box, id); inlSync(); });
     $('[data-iq-st]', box).onchange = function (e) { setStatus(id, e.target.value); renderTop(); drawQBody(box, id); inlSync(); };
@@ -774,23 +775,17 @@
     if (!draft.items.length) return '';
     var due = dueOf(draft), h = '';
     if (OPEN.indexOf(draft.status) >= 0) h += '<button class="btn btn-ok" type="button" data-qok>✓ ' + esc(t('qAccept')) + '</button>';
-    if (due > 0) h += '<button class="btn btn-ok" type="button" data-qpaid>₪ ' + esc(t('payAll').replace('{a}', money(due))) + '</button>';
+    if (due > 0 && !(cur === 'edit' && step === 'pay')) h += '<button class="btn btn-ok" type="button" data-qpaid>₪ ' + esc(t('payAddBtn')) + '</button>';   // the payments step has its own button
     return h ? '<div class="pro-quick">' + h + '</div>' : '';
   }
   function saveQuick(msg) { if (!draft.saved) { if (!saveDraft()) return; } else touch(); drawHead(); renderTop(); if (cur === 'edit' && (step === 'pay' || step === 'client')) render('edit'); toast(msg); }
   function bindQuick(box) {
     var ok = $('[data-qok]', box); if (ok) ok.onclick = function () { draft.status = 'confirmed'; saveQuick(t('st_confirmed')); };
-    var pd = $('[data-qpaid]', box); if (pd) pd.onclick = function () {
-      var due = dueOf(draft); if (!(due > 0)) return;
-      draft.payments = draft.payments || [];
-      draft.payments.push({ id: 'p-' + rnd(6).toLowerCase(), amount: due, date: today(), method: 'cash', note: '' });
-      if (OPEN.indexOf(draft.status) >= 0) draft.status = 'confirmed';
-      saveQuick(t('pay_full'));
-    };
+    var pd = $('[data-qpaid]', box); if (pd) pd.onclick = function () { openPayForm(null); };
   }
   function drawPaper() {
     var box = $('[data-paper]'); if (!box) return;
-    var ds = docsOfOrder(draft.id), ai = draft.ai;
+    var pf = proofIds(draft), ds = docsOfOrder(draft.id).filter(function (d) { return !pf[d.id]; }), ai = draft.ai;   // the paper quote, not the payment proofs
     if (!ds.length && !(ai && ai.review)) { box.innerHTML = ''; return; }
     var reading = ds.filter(function (d) { return d.ai_state === 'pending' || d.ai_state === 'running'; }), failed = ds.filter(function (d) { return d.ai_state === 'error'; });
     var unres = draft.items.filter(function (x) { return x.nf || x.chk; }).length;
@@ -915,12 +910,14 @@
     if (!showCost()) return '';
     var V = vatCalc(f, T), fr = function (l, v, c) { return '<div class="fr ' + c + '"><span>' + esc(l) + '</span><b>' + v + '</b></div>'; };
     if (!V.any && !T.sub) return '';
-    return (V.any ? fr(t('costTotal'), money(V.cost), 'cost') : '') +
+    return '<details class="pro-calcmore" data-calcmore' + (calcOpen ? ' open' : '') + '><summary><span>' + esc(t('calcMore')) + '</span>' + (V.any ? '<b class="' + (V.margin < 0 ? 'neg' : '') + '">' + money(V.margin) + '</b>' : '') + '</summary>' +
+      (V.any ? fr(t('costTotal'), money(V.cost), 'cost') : '') +
       '<div class="fr vat-h"><span>' + esc(t('vatTitle')) + '</span></div>' +
       fr(t('vatOut'), money(V.out) + (V.nv ? ' <small>(' + esc(t('vatNone')) + ')</small>' : ''), 'vat') + fr(t('vatIn'), money(V.inn), 'vat') + fr(t('vatKeep'), money(V.keep), 'vat vat-keep') +
       (V.any ? fr(t('mgReal'), money(V.margin) + ' · ' + V.pct + '%', 'cost' + (V.margin < 0 ? ' neg' : '')) : '') +
-      (V.miss || !V.any ? '<p class="fr note">' + esc(t('vatMiss').replace('{n}', V.any ? V.miss : f.items.filter(function (x) { return x.p != null && x.p !== ''; }).length)) + '</p>' : '');
+      (V.miss || !V.any ? '<p class="fr note">' + esc(t('vatMiss').replace('{n}', V.any ? V.miss : f.items.filter(function (x) { return x.p != null && x.p !== ''; }).length)) + '</p>' : '') + '</details>';
   }
+  var calcOpen = false;
   function phHtml(x) {
     var file = '<input type="file" accept="image/*" capture="environment" data-phcam hidden><input type="file" accept="image/*" data-phfile hidden>';
     if (!x.img) return '<button type="button" class="pro-ph pro-ph-add" data-ph aria-label="' + esc(t('photoAdd')) + '"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button>' + file;
@@ -982,6 +979,7 @@
     $('[data-calc1]', sum).innerHTML = fr(t('subtotal'), money(T.sub)) +   // always there: a row that appears after typing would move the field under the next tap
       (nv ? '' : fr(t('totalNoVat'), money(T.net)) + fr(t('vatLine').replace('{vat}', Q.vatRate()), money(T.vat))) + fr(t(nv ? 'totalNoVat' : 'total'), money(T.total), 'tot');
     $('[data-calc2]', sum).innerHTML = (T.quote ? '<p class="fr note">+ ' + T.quote + ' ' + esc(t('quoteItems')) + '</p>' : '') + costRows(f, T);
+    var dm = $('[data-calcmore]', sum); if (dm) dm.addEventListener('toggle', function () { calcOpen = dm.open; });
   }
   // refresh the cells of one row after a price / quantity / cost change (same rules as the markup of drawLines)
   function syncRow(li, x, f) {
@@ -1334,50 +1332,117 @@
     });
   }
 
-  /* ---------- step 4: payments ---------- */
-  var payEdit = null;
+  /* ---------- step 4: payments ----------
+     Raphaël, 28/12 : « je n'arrive pas à voir où mettre que c'est payé, par virement, avec la preuve en pièce jointe ; simplifier ».
+     Un seul geste : le bouton « רישום תשלום » (en haut du devis déplié, dans l'éditeur et en tête du devis) ouvre une fenêtre :
+     montant (le solde), mode en gros boutons, date, preuve (photo / PDF), remarque. La preuve est un document du devis
+     (boutique_doc_add, comme les devis papier) ; le paiement garde son id (p.doc) et la ligne du paiement l'ouvre (📎). */
+  var PMO = ['transfer', 'cash', 'bit', 'check', 'card', 'other'];   // order of the method buttons
   function renderPay() {
-    var pane = P('pay'), T = Q.totals(full(draft)), tot = T.total, pd = paidOf(draft), due = Math.max(0, round2(tot - pd));
-    if (!draft.items.length && !(draft.payments || []).length) { pane.innerHTML = '<div class="pro-empty"><p class="lead">' + esc(t('payNeedItems')) + '</p><button class="btn" type="button" data-go="items">' + esc(t('tab_items')) + '</button></div>'; bindCommon(pane); return; }
-    var ed = payEdit ? (draft.payments || []).filter(function (p) { return p.id === payEdit; })[0] : null;
-    pane.innerHTML = '<dl class="pro-cnums"><div><dt>' + esc(t('total')) + '</dt><dd>' + money(tot) + '</dd></div><div><dt>' + esc(t('payPaid')) + '</dt><dd>' + money(pd) + '</dd></div><div' + (due > 0 ? ' class="err"' : '') + '><dt>' + esc(t('payDue')) + '</dt><dd>' + money(due) + '</dd></div></dl>' +
-      ((draft.payments || []).length ? '<ul class="pro-pays">' + draft.payments.map(function (p) {
-        return '<li data-pid="' + esc(p.id) + '"><span><b>' + money(p.amount) + '</b> · ' + esc(t('pm_' + p.method)) + ' · ' + esc(fmtD(p.date + 'T12:00:00')) + (p.note ? '<small>' + esc(p.note) + '</small>' : '') + '</span>' +
+    var pane = P('pay'); if (!pane) return;
+    var T = Q.totals(full(draft)), tot = T.total, pd = paidOf(draft), due = Math.max(0, round2(tot - pd)), pays = draft.payments || [], st = payState(draft);
+    if (!draft.items.length && !pays.length) { pane.innerHTML = '<div class="pro-empty"><p class="lead">' + esc(t('payNeedItems')) + '</p><button class="btn" type="button" data-go="items">' + esc(t('tab_items')) + '</button></div>'; bindCommon(pane); return; }
+    pane.innerHTML = '<div class="pro-paybox' + (st === 'full' ? ' ok' : '') + '"><dl class="pro-cnums pro-paynums"><div><dt>' + esc(t('total')) + '</dt><dd>' + money(tot) + '</dd></div><div><dt>' + esc(t('payPaid')) + '</dt><dd>' + money(pd) + '</dd></div><div' + (due > 0 ? ' class="err"' : '') + '><dt>' + esc(t('payDue')) + '</dt><dd>' + money(due) + '</dd></div></dl>' +
+      (st === 'full' ? '<p class="pro-payok">✓ ' + esc(t('payFull')) + '</p>' : '<button class="btn btn-ok pro-paybtn" type="button" data-padd>₪ ' + esc(t('payAddBtn')) + '</button>') + '</div>' +
+      (pays.length ? '<ul class="pro-pays">' + pays.map(function (p) {
+        return '<li data-pid="' + esc(p.id) + '"><span><b>' + money(p.amount) + '</b> · ' + esc(t('pm_' + p.method)) + ' · ' + esc(fmtD(p.date + 'T12:00:00')) +
+          (p.doc ? ' <button class="link pro-paydoc" type="button" data-pdoc>📎 ' + esc(t('payProofView')) + '</button>' : '') + (p.note ? '<small>' + esc(p.note) + '</small>' : '') + '</span>' +
           '<span class="pro-hact"><button class="link" type="button" data-pedit>' + esc(t('edit')) + '</button><button class="link danger" type="button" data-pdel>' + esc(t('delete')) + '</button></span></li>';
-      }).join('') + '</ul>' : '<p class="note">' + esc(t('payNone')) + '</p>') +
-      '<form class="pro-payform" data-pform novalidate><h4>' + esc(ed ? t('payEditTitle') : t('payAddTitle')) + '</h4><div class="pro-grid2">' +
-      '<label class="fld"><span>' + esc(t('payAmount')) + ' (₪)</span><input type="number" name="amount" min="0" step="0.01" inputmode="decimal" value="' + esc(ed ? ed.amount : (due || '')) + '" required></label>' +
-      '<label class="fld"><span>' + esc(t('date')) + '</span><input type="date" name="date" value="' + esc(ed ? ed.date : today()) + '"></label>' +
-      '<label class="fld"><span>' + esc(t('payMethod')) + '</span><select name="method">' + PM.map(function (m) { return '<option value="' + m + '"' + ((ed ? ed.method : 'cash') === m ? ' selected' : '') + '>' + esc(t('pm_' + m)) + '</option>'; }).join('') + '</select></label>' +
-      '<label class="fld"><span>' + esc(t('payNote')) + '</span><input type="text" name="note" value="' + esc(ed ? ed.note : '') + '"></label></div>' +
-      '<div class="pro-send"><button class="btn btn-dark" type="submit">' + esc(ed ? t('cSave') : t('payAddBtn')) + '</button>' + (ed ? '<button class="btn" type="button" data-pcancel>' + esc(t('cancel')) + '</button>' : (due > 0 && pd > 0 ? '' : '')) +
-      (!ed && due > 0 ? '<button class="btn" type="button" data-pall>' + esc(t('payAll').replace('{a}', money(due))) + '</button>' : '') + '</div><p class="note" data-pmsg aria-live="polite"></p></form>';
+      }).join('') + '</ul>' : '') +
+      (st === 'full' ? '<p><button class="link" type="button" data-padd>+ ' + esc(t('payAddMore')) + '</button></p>' : '');
     bindCommon(pane);
-    var form = $('[data-pform]', pane), msg = $('[data-pmsg]', pane);
-    var commit = function (amount) {
-      var a = round2(amount != null ? amount : parseFloat(form.amount.value));
-      if (!(a > 0)) { msg.textContent = t('payBadAmount'); msg.className = 'note err'; form.amount.focus(); return; }
-      draft.payments = draft.payments || [];
-      var row = { id: ed ? ed.id : 'p-' + rnd(6).toLowerCase(), amount: a, date: form.date.value || today(), method: form.method.value, note: form.note.value.trim() };
-      if (ed) draft.payments = draft.payments.map(function (p) { return p.id === ed.id ? row : p; }); else draft.payments.push(row);
-      payEdit = null;
-      if (['draft', 'quote', 'sent', 'check'].indexOf(draft.status) >= 0) { draft.status = 'confirmed'; toast(t('payConfirmed')); } else toast(ed ? t('savedOk') : t('payAdded'));
-      if (!draft.saved) { if (!saveDraft()) return; } else touch();
-      renderPay(); drawHead(); renderTop();
-    };
-    form.addEventListener('submit', function (e) { e.preventDefault(); commit(); });
-    var pall = $('[data-pall]', pane); if (pall) pall.addEventListener('click', function () { commit(due); });
-    var pc = $('[data-pcancel]', pane); if (pc) pc.addEventListener('click', function () { payEdit = null; renderPay(); });
+    $$('[data-padd]', pane).forEach(function (b) { b.addEventListener('click', function () { openPayForm(null); }); });
     $$('[data-pid]', pane).forEach(function (li) {
-      var id = li.getAttribute('data-pid');
-      $('[data-pedit]', li).addEventListener('click', function () { payEdit = id; renderPay(); var a = $('[data-pform] input[name="amount"]', pane); if (a) a.focus(); });
+      var id = li.getAttribute('data-pid'), p = pays.filter(function (x) { return x.id === id; })[0];
+      $('[data-pedit]', li).addEventListener('click', function () { openPayForm(id); });
+      var dv = $('[data-pdoc]', li); if (dv) dv.addEventListener('click', function () { openDoc(p.doc); });
       $('[data-pdel]', li).addEventListener('click', function () {
-        var p = draft.payments.filter(function (x) { return x.id === id; })[0]; if (!p) return;
-        if (!confirm(t('payDelAsk').replace('{a}', money(p.amount)))) return;
-        draft.payments = draft.payments.filter(function (x) { return x.id !== id; }); touch(); toast(t('deleted')); renderPay(); drawHead(); renderTop();
+        if (!p || !confirm(t('payDelAsk').replace('{a}', money(p.amount)) + (p.doc ? '\n' + t('payDelProof') : ''))) return;
+        draft.payments = draft.payments.filter(function (x) { return x.id !== id; }); touch(); pushNow(); toast(t('deleted'));
+        if (p.doc) dropDoc(p.doc);   // a proof left alone would look like a paper quote of this quote
+        afterPay();
       });
     });
     inlSync();
+  }
+  function dropDoc(id) {
+    if (!cloud.staff || !docById(id)) return;
+    DB.rpc('boutique_doc_delete', { p_id: id }).then(function () { docs = docs.filter(function (x) { return x.id !== id; }); if (docCache[id]) { URL.revokeObjectURL(docCache[id].url); delete docCache[id]; } },
+      function (e) { toast(t('syncFail') + ' (' + e.message + ')', true); });
+  }
+  function pushNow() { var o = orderById(draft.id); if (o && draft.saved) { clearTimeout(upsert.timer); pushOrder(o); } }
+  function afterPay() {   // everything that shows the payments or the status follows
+    if (inl && inl.isConnected && cur === 'clients') { var box = inl; drawQBody(box, draft.id); inlSync(); renderTop(); return; }
+    if (cur === 'edit') { render('edit'); renderTop(); return; }
+    renderPay(); drawHead(); renderTop();
+  }
+  // the proof: shrunk like the paper quotes (prepFile), stored as a document of this quote, never read by Claude
+  function sendProof(file, row) {
+    var did = 'DOC-' + rnd(10);
+    return prepFile(file).then(function (f) {
+      var name = fill(t('payProofName'), { id: draft.id, a: row.amount.toFixed(2) }) + (f.mime === 'application/pdf' ? '.pdf' : '.jpg'), note = t('pm_' + row.method) + ' · ' + row.date;
+      return DB.rpc('boutique_doc_add', { p: { id: did, order_id: draft.id, client_id: draft.client_id || '', name: name, mime: f.mime, b64: f.b64, note: note, analyze: false } }).then(function (r) {
+        docs.unshift({ id: did, order_id: draft.id, client_id: draft.client_id || null, name: name, mime: f.mime, size: r && r.size, note: note, ai_state: 'none', ai_note: '', created_at: nowIso(), updated_at: nowIso() });
+        return did;
+      });
+    });
+  }
+  function openPayForm(id) {
+    var pays = draft.payments || [], ed = id ? pays.filter(function (p) { return p.id === id; })[0] : null;
+    if (id && !ed) return;
+    if (!draft.items.length) { toast(t('payNeedItems'), true); return; }
+    var due = Math.max(0, round2(Q.totals(full(draft)).total - paidOf(draft)));
+    var pm = ed ? ed.method : (PM.indexOf(cfg.lastPm) >= 0 ? cfg.lastPm : 'transfer'), file = null, keepDoc = ed ? (ed.doc || '') : '', thumb = '';
+    var m = modal('<header class="pro-modal-head"><h3>' + esc(ed ? t('payEditTitle') : t('payAddTitle')) + ' · <bdi>' + esc(draft.id) + '</bdi></h3><button type="button" class="qremove" data-mclose aria-label="' + esc(t('close')) + '">✕</button></header>' +
+      '<form class="pro-payform" data-pform novalidate>' +
+      '<label class="fld"><span>' + esc(t('payAmount')) + ' (₪)</span><input type="number" name="amount" min="0" step="0.01" inputmode="decimal" dir="ltr" value="' + esc(ed ? ed.amount : (due || '')) + '" required></label>' +
+      '<fieldset class="pro-pm"><legend>' + esc(t('payMethod')) + '</legend>' + PMO.map(function (k) { return '<label><input type="radio" name="method" value="' + k + '"' + (k === pm ? ' checked' : '') + '><span>' + esc(t('pm_' + k)) + '</span></label>'; }).join('') + '</fieldset>' +
+      '<div class="pro-proof"><span class="pro-proof-l">' + esc(t('payProof')) + '</span><div class="pro-proof-b" data-proof></div></div>' +
+      '<div class="pro-grid2"><label class="fld"><span>' + esc(t('date')) + '</span><input type="date" name="date" value="' + esc(ed ? ed.date : today()) + '"></label>' +
+      '<label class="fld"><span>' + esc(t('payNote')) + '</span><input type="text" name="note" value="' + esc(ed ? ed.note : '') + '"></label></div>' +
+      '<p class="note" data-pmsg aria-live="polite"></p>' +
+      '<div class="pro-send"><button class="btn btn-ok" type="submit" data-psave>' + esc(ed ? t('cSave') : t('payAddBtn')) + '</button><button class="btn" type="button" data-mclose>' + esc(t('cancel')) + '</button></div></form>',
+      function () { if (thumb) URL.revokeObjectURL(thumb); });
+    var form = $('[data-pform]', m.el), msg = $('[data-pmsg]', m.el), save = $('[data-psave]', m.el);
+    var drawProof = function () {
+      var box = $('[data-proof]', m.el);
+      if (!cloud.staff) { box.innerHTML = '<p class="note">' + esc(t('docNeedAcct')) + '</p>'; return; }
+      if (file) box.innerHTML = (thumb ? '<img src="' + thumb + '" alt="" width="44" height="44">' : '<span class="pro-proof-pdf">PDF</span>') + '<span class="pro-proof-n">' + esc(file.name) + '</span><button type="button" class="link danger" data-prm>' + esc(t('payProofRemove')) + '</button>';
+      else if (keepDoc) box.innerHTML = '<button type="button" class="link" data-pview>📎 ' + esc(t('payProofView')) + '</button><button type="button" class="link danger" data-prm>' + esc(t('payProofRemove')) + '</button>';
+      else box.innerHTML = '<label class="btn pro-file pro-proof-add">📎 ' + esc(t('payProofAdd')) + '<input type="file" accept="image/*,application/pdf" hidden data-pfile></label>';
+      var inp = $('[data-pfile]', box); if (inp) inp.addEventListener('change', function () {
+        var f = inp.files && inp.files[0]; if (!f) return;
+        if (!/^image\//.test(f.type) && f.type !== 'application/pdf' && !/\.pdf$/i.test(f.name)) { msg.textContent = t('capBadImg'); msg.className = 'note err'; return; }
+        file = f; if (thumb) URL.revokeObjectURL(thumb); thumb = /^image\//.test(f.type) ? URL.createObjectURL(f) : ''; msg.textContent = ''; drawProof();
+      });
+      var rm = $('[data-prm]', box); if (rm) rm.addEventListener('click', function () {
+        if (file) { file = null; if (thumb) URL.revokeObjectURL(thumb); thumb = ''; }
+        else { if (!confirm(t('payProofDelAsk'))) return; keepDoc = ''; }   // deleted when the payment is saved
+        drawProof();
+      });
+      var vw = $('[data-pview]', box); if (vw) vw.addEventListener('click', function () { openDoc(keepDoc); });
+    };
+    drawProof();
+    if (!(window.matchMedia && matchMedia('(pointer: coarse)').matches)) form.amount.select();   // on a phone the keyboard would hide the method buttons
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var a = round2(parseFloat(form.amount.value));
+      if (!(a > 0)) { msg.textContent = t('payBadAmount'); msg.className = 'note err'; form.amount.focus(); return; }
+      var mk = form.querySelector('input[name="method"]:checked'), method = mk ? mk.value : 'other';
+      var row = { id: ed ? ed.id : 'p-' + rnd(6).toLowerCase(), amount: a, date: form.date.value || today(), method: method, note: form.note.value.trim() };
+      if (!draft.saved && !saveDraft()) return;
+      save.disabled = true;
+      if (file) { msg.textContent = t('payProofSending'); msg.className = 'note'; }
+      (file ? sendProof(file, row) : Promise.resolve(keepDoc)).then(function (did) {
+        if (did) row.doc = did;
+        if (ed && ed.doc && ed.doc !== row.doc) dropDoc(ed.doc);   // proof removed or replaced
+        // the quote may have been reloaded meanwhile (another device): put the row on the current copy
+        if (ed) draft.payments = (draft.payments || []).map(function (p) { return p.id === ed.id ? row : p; }); else { draft.payments = draft.payments || []; draft.payments.push(row); }
+        var conf = OPEN.indexOf(draft.status) >= 0; if (conf) draft.status = 'confirmed';
+        cfg.lastPm = method; saveCfg();
+        touch(); pushNow(); m.close(); toast(conf ? t('payConfirmed') : ed ? t('savedOk') : t('payAdded')); afterPay();
+      }, function (er) { save.disabled = false; msg.textContent = t('payProofFail') + ' (' + er.message + ')'; msg.className = 'note err'; });
+    });
   }
 
   /* ---------- quotes list ---------- */
@@ -1475,7 +1540,7 @@
       '<p class="note">' + esc(fmtDT(d.created_at)) + (d.note ? ' · ' + esc(d.note) : '') + (d.ai_note ? '<br>' + esc(d.ai_note) : '') + '</p>' +
       '<div class="pro-send" data-dact hidden><a class="btn" data-dopen target="_blank" rel="noopener">' + esc(t('docOpen')) + '</a><a class="btn" data-ddl>' + esc(t('docDownload')) + '</a>' +
       (o ? '<button class="btn" type="button" data-dquote>' + esc(t('open')) + ' <bdi>' + esc(o.id) + '</bdi></button>' : '') +
-      (d.ai_state !== 'pending' && d.ai_state !== 'running' ? '<button class="btn" type="button" data-dreread>' + esc(t('aiReread')) + '</button>' : '') +
+      (d.ai_state !== 'pending' && d.ai_state !== 'running' && !(o && proofIds(o)[d.id]) ? '<button class="btn" type="button" data-dreread>' + esc(t('aiReread')) + '</button>' : '') +   // a payment proof is never read as a quote
       '<button class="link danger" type="button" data-ddel>' + esc(t('delete')) + '</button></div>');
     var box = $('[data-dv]', m.el);
     getDoc(id).then(function (x) {
@@ -1491,8 +1556,13 @@
     var d = docById(id); if (!d) return;
     if (!cloud.staff) { toast(t('docNeedAcct'), true); return; }
     if (!confirm(t('docDelAsk').replace('{name}', d.name || d.id))) return;
-    DB.rpc('boutique_doc_delete', { p_id: id }).then(function () { docs = docs.filter(function (x) { return x.id !== id; }); if (docCache[id]) { URL.revokeObjectURL(docCache[id].url); delete docCache[id]; } if (after) after(); toast(t('deleted')); refresh(); renderTop(); },
+    DB.rpc('boutique_doc_delete', { p_id: id }).then(function () { docs = docs.filter(function (x) { return x.id !== id; }); if (docCache[id]) { URL.revokeObjectURL(docCache[id].url); delete docCache[id]; } unlinkProof(d.order_id, id); if (after) after(); toast(t('deleted')); refresh(); renderTop(); },
       function (e) { toast(t('syncFail') + ' (' + e.message + ')', true); });
+  }
+  function unlinkProof(oid, id) {   // a payment proof deleted from the documents: its payment loses the paperclip
+    var o = orderById(oid); if (!o || !proofIds(o)[id]) return;
+    var drop = function (x) { (x.payments || []).forEach(function (p) { if (p.doc === id) delete p.doc; }); };
+    if (draft.id === oid) { drop(draft); touch(); pushNow(); } else { drop(o); o.updated = nowIso(); o.synced = false; saveOrders(); pushOrder(o); }
   }
   function renameDoc(id, name, after) {
     var d = docById(id); name = String(name || '').trim().slice(0, 200);
