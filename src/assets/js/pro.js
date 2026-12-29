@@ -123,7 +123,7 @@
 
   var cfg = load(LS.cfg, null) || {};
   cfg = { sups: cfg.sups || [{ code: (S.def || 'S1'), name: '', wa: '', contact: '', notes: '' }], def: cfg.def || S.def || 'S1', days: cfg.days != null ? +cfg.days : (S.days != null ? +S.days : 30),
-    staff: cfg.staff || '', note: cfg.note || '', poLang: cfg.poLang || 'he', hideCost: !!cfg.hideCost, followDays: cfg.followDays != null ? +cfg.followDays : 3, sleepDays: cfg.sleepDays != null ? +cfg.sleepDays : 14, followMsg: cfg.followMsg || '' };
+    staff: cfg.staff || '', note: cfg.note || '', poLang: cfg.poLang || 'he', poPrice: !!cfg.poPrice, hideCost: !!cfg.hideCost, followDays: cfg.followDays != null ? +cfg.followDays : 3, sleepDays: cfg.sleepDays != null ? +cfg.sleepDays : 14, followMsg: cfg.followMsg || '' };
   function saveCfg() { save(LS.cfg, cfg); }
   var orders = load(LS.orders, []);
   function saveOrders() { save(LS.orders, orders.slice(0, 1500)); }
@@ -977,6 +977,11 @@
   function focusLastName() { var ins = $$('[data-n-i]', P('items')); if (ins.length) { var l = ins[ins.length - 1]; l.focus(); l.scrollIntoView({ block: 'nearest' }); } }
   // staff only: purchase cost of the line (from the Sheet, or typed here) and the margin it leaves
   function showCost() { return cloud.staff && !cfg.hideCost; }
+  // Raphaël, 29/12 : « j'ai arrêté d'envoyer les commandes avec le prix (les fournisseurs font parfois des réductions) ; mais si je veux, je peux l'afficher ».
+  // Le prix d'achat ne part sur un bon que si la case « afficher mes prix » est cochée (mémorisée, décochée par défaut).
+  function poCost() { return showCost() && !!cfg.poPrice; }
+  function poPriceOpt() { return showCost() ? '<label class="opt pro-poprice"><input type="checkbox" data-poprice' + (cfg.poPrice ? ' checked' : '') + '> ' + esc(t('poPriceOpt')) + '</label>' : '<p class="pro-tipline">' + esc(t('fnCostOff')) + '</p>'; }
+  function bindPoPrice(box, after) { var c = $('[data-poprice]', box); if (c) c.addEventListener('change', function (e) { cfg.poPrice = e.target.checked; saveCfg(); after(); }); }
   // the unit price of a line is stored in the terms of its quote (x.p): VAT included on older quotes, before VAT when netQ(quote).
   // The two columns of the table show it both ways; typing one computes the other and stores the single value x.p.
   function r4(n) { return Math.round((+n || 0) * 10000) / 10000; }
@@ -1300,7 +1305,7 @@
   function poOf(o, code) { return (o.po && o.po[code]) || { st: 'todo', direct: false }; }
   function poOpenWa(o, code, items) {   // ouvre le bon dans WhatsApp et le passe à « envoyé » s'il était « à envoyer »
     var info = supInfo(code) || { code: code, name: '', wa: '' }, po = o.po[code] || (o.po[code] = { st: 'todo', direct: false });
-    var wc = showCost(), miss = wc ? items.filter(function (x) { return x.cost == null || x.cost === ''; }).length : 0;
+    var wc = poCost(), miss = wc ? items.filter(function (x) { return x.cost == null || x.cost === ''; }).length : 0;
     if (miss && !confirm(t('poMissAsk').replace('{n}', miss))) return false;
     if (!info.wa) toast(t('noSupPhone'), true);
     if (po.st === 'todo') po.st = 'sent';
@@ -1359,44 +1364,128 @@
     if (DB && !cloud.checked) { pane.innerHTML = '<p class="lead pro-loading">' + esc(t('loading')) + '</p>'; return; }
     var rows = fournRows();
     if (!rows.length) { pane.innerHTML = '<div class="pro-empty"><p class="lead">' + esc(t('fnEmpty')) + '</p>' + (DB && !cloud.staff ? '<p><button class="link" type="button" data-go="cfg">' + esc(t('loginGo')) + '</button></p>' : '') + '</div>'; bindCommon(pane); return; }
-    var off = showCost() ? '' : '<p class="pro-tipline">' + esc(t('fnCostOff')) + '</p>';
     var codes = []; sups().forEach(function (x) { var c = String(x.code).toUpperCase(); if (codes.indexOf(c) < 0) codes.push(c); });
     rows.forEach(function (r) { if (codes.indexOf(r.code) < 0) codes.push(r.code); });
-    var sec = function (k, list, open) {
-      if (!list.length) return '';
-      var li = list.map(function (r) {
-        var o = r.o, buy = '';
-        if (showCost()) { var sum = 0, miss = 0; r.items.forEach(function (x) { if (x.cost == null || x.cost === '') miss++; else sum += +x.cost * x.q; }); buy = (sum ? ' · ' + ic('out', 'c-out') + esc(t('fnBuy').replace('{x}', money(round2(sum)))) : '') + (miss ? ' · <em class="err">' + esc(t('fnBuyMiss').replace('{n}', miss)) + '</em>' : ''); }
-        return '<li class="pro-todo-i" data-fo="' + esc(o.id) + '|' + esc(r.code) + '"><div class="pro-todo-t"><button type="button" class="link pro-todo-open" data-open="' + esc(o.id) + '">' + esc(oName(o) || t('noName')) + '</button>' +
-          '<small><bdi>' + esc(o.id) + '</bdi> · ' + esc(t('fnItems').replace('{n}', r.items.length)) + buy + '</small></div><div class="pro-todo-a">' +
-          '<select data-pset aria-label="' + esc(t('status')) + '">' + PST.map(function (x) { return '<option value="' + x + '"' + (r.po.st === x ? ' selected' : '') + '>' + esc(t('pst_' + x)) + '</option>'; }).join('') + '</select>' +
-          '<button class="btn btn-wa" type="button" data-psend title="' + esc(t('sendSup')) + '">' + ic('chat') + esc(t('sendSupShort')) + '</button><button class="btn" type="button" data-open="' + esc(o.id) + '">' + ic('edit') + esc(t('open')) + '</button></div></li>';
-      }).join('');
-      return '<details class="pro-fsec fs-' + k + '"' + (open ? ' open' : '') + '><summary>' + ic({ send: 'send', wait: 'hourglass', recv: 'package' }[k]) + esc(t('fnSec_' + k)) + ' <small>' + list.length + '</small></summary><ul class="pro-todo-list">' + li + '</ul></details>';
+    var selHtml = function (st) { return '<select data-pset aria-label="' + esc(t('status')) + '">' + PST.map(function (x) { return '<option value="' + x + '"' + (st === x ? ' selected' : '') + '>' + esc(t('pst_' + x)) + '</option>'; }).join('') + '</select>'; };
+    var rowHtml = function (r) {
+      var o = r.o, buy = '';
+      if (showCost()) { var sum = 0, miss = 0; r.items.forEach(function (x) { if (x.cost == null || x.cost === '') miss++; else sum += +x.cost * x.q; }); buy = (sum ? ' · ' + ic('out', 'c-out') + esc(t('fnBuy').replace('{x}', money(round2(sum)))) : '') + (miss ? ' · <em class="err">' + esc(t('fnBuyMiss').replace('{n}', miss)) + '</em>' : ''); }
+      return '<li class="pro-todo-i" data-fo="' + esc(o.id) + '|' + esc(r.code) + '"><div class="pro-todo-t"><button type="button" class="link pro-todo-open" data-open="' + esc(o.id) + '">' + esc(oName(o) || t('noName')) + '</button>' +
+        '<small><bdi>' + esc(o.id) + '</bdi> · ' + esc(t('fnItems').replace('{n}', r.items.length)) + buy + (r.po.direct ? ' · ' + ic('truck') + esc(t('fnDirectShort')) : '') + '</small></div><div class="pro-todo-a">' + selHtml(r.po.st) +
+        '<button class="btn btn-wa" type="button" data-psend title="' + esc(t('sendSup')) + '">' + ic('chat') + esc(t('sendSupShort')) + '</button><button class="btn" type="button" data-open="' + esc(o.id) + '">' + ic('edit') + esc(t('open')) + '</button></div></li>';
     };
-    pane.innerHTML = off + codes.map(function (c) {
+    // « envoyés » : les commandes parties dans un même bon groupé restent ensemble, avec « tout reçu » / « revoir » / « remettre à envoyer »
+    var waitHtml = function (list, code) {
+      var seen = {}, h = '';
+      list.forEach(function (r) {
+        var bid = r.po.batch;
+        if (!bid) { h += rowHtml(r); return; }
+        if (seen[bid]) return; seen[bid] = 1;
+        var mine = list.filter(function (x) { return x.po.batch === bid; }), q = 0; mine.forEach(function (x) { x.items.forEach(function (y) { q += +y.q || 0; }); });
+        h += '<li class="pro-fbatch-i" data-batch-id="' + esc(bid) + '" data-bcode="' + esc(code) + '"><div class="pro-todo-t"><b>' + ic('send') + esc(t('fnBatchHead').replace('{d}', fmtDT(r.po.sentAt) || fmtD(r.o.updated))) + '</b><small>' + esc(t('fnBatchSum').replace('{n}', mine.length).replace('{q}', q)) + '</small></div>' +
+          '<div class="pro-todo-a"><button class="btn btn-ok" type="button" data-brecv>' + ic('package') + esc(t('fnBatchRecv')) + '</button><button class="btn" type="button" data-bsee>' + ic('eye') + esc(t('fnBatchSee')) + '</button><button class="link danger" type="button" data-bundo>' + ic('rotate') + esc(t('fnBatchUndo')) + '</button></div></li>' +
+          '<li class="pro-fbatch-list"><ul class="pro-todo-list">' + mine.map(rowHtml).join('') + '</ul></li>';
+      });
+      return h;
+    };
+    var sec = function (k, list, open, code) {
+      if (!list.length) return '';
+      return '<details class="pro-fsec fs-' + k + '"' + (open ? ' open' : '') + '><summary>' + ic({ send: 'send', wait: 'hourglass', recv: 'package' }[k]) + esc(t('fnSec_' + k)) + ' <small>' + list.length + '</small></summary><ul class="pro-todo-list">' + (k === 'wait' ? waitHtml(list, code) : list.map(rowHtml).join('')) + '</ul></details>';
+    };
+    pane.innerHTML = poPriceOpt() + codes.map(function (c) {
       var mine = rows.filter(function (r) { return r.code === c; }); if (!mine.length) return '';
-      var info = supInfo(c), by = function (f) { return mine.filter(f); };
+      var info = supInfo(c), by = function (f) { return mine.filter(f); }, nb = batchRows(c).length;
       return '<article class="pro-fcard"><h3>' + ic('truck') + esc((info && info.name) || t('supUnknown').replace('{code}', c)) + ' <small>' + esc(c) + '</small></h3>' +
-        sec('send', by(function (r) { return r.po.st === 'todo'; }), true) +
-        sec('wait', by(function (r) { return r.po.st !== 'todo' && r.po.st !== 'received'; }), true) +
-        sec('recv', by(function (r) { return r.po.st === 'received'; }), false) + '</article>';
+        (nb ? '<div class="pro-fbatch"><button class="btn btn-ok" type="button" data-batch="' + esc(c) + '">' + ic('send') + esc(t('fnBatchBtn').replace('{n}', nb)) + '</button><small>' + esc(t('fnBatchHint')) + '</small></div>' : '') +
+        sec('send', by(function (r) { return r.po.st === 'todo'; }), true, c) +
+        sec('wait', by(function (r) { return r.po.st !== 'todo' && r.po.st !== 'received'; }), true, c) +
+        sec('recv', by(function (r) { return r.po.st === 'received'; }), false, c) + '</article>';
     }).join('');
     bindCommon(pane);
+    bindPoPrice(pane, renderFourn);
     $$('[data-fo]', pane).forEach(function (li) {
       var p = li.getAttribute('data-fo').split('|');
       $('[data-pset]', li).addEventListener('change', function (e) { poSet(p[0], p[1], e.target.value); poAfter(); });
       $('[data-psend]', li).addEventListener('click', function () { poSend(p[0], p[1]); poAfter(); });
     });
+    $$('[data-batch]', pane).forEach(function (b) { b.addEventListener('click', function () { openBatch(b.getAttribute('data-batch')); }); });
+    $$('[data-batch-id]', pane).forEach(function (li) {
+      var bid = li.getAttribute('data-batch-id'), code = li.getAttribute('data-bcode');
+      $('[data-brecv]', li).addEventListener('click', function () { batchSet(code, bid, 'received'); });
+      $('[data-bsee]', li).addEventListener('click', function () { openBatch(code, bid); });
+      $('[data-bundo]', li).addEventListener('click', function () { batchSet(code, bid, 'todo'); });
+    });
+  }
+  /* ---------- bon groupé : toutes les commandes « à envoyer » d'un fournisseur en un seul bon ----------
+     Raphaël, 29/12 : les clients passent à des heures différentes, chacun avec sa petite commande ; plutôt qu'un bon par client,
+     un bouton par fournisseur envoie un seul bon, mêmes produits additionnés, avec la photo de chaque modèle (« qu'on sache qu'ils
+     prennent les bons modèles »). Chaque commande incluse passe à « envoyée » et garde le numéro du bon (po.batch, po.sentAt).
+     Une livraison directe chez un client n'y entre pas : elle a sa propre adresse, elle part seule. */
+  function batchRows(code) { return fournRows().filter(function (r) { return r.code === code && r.po.st === 'todo' && !r.po.direct; }); }
+  function poMerge(rows) {
+    var g = {}, keys = [];
+    rows.forEach(function (r) {
+      r.items.forEach(function (x) {
+        var k = (Q.refKey(x.r) || x.img || Q.nameOf(x, 'he')) + '|' + String(x.s || '').trim().toLowerCase(), m = g[k], c = x.cost != null && x.cost !== '' && !isNaN(+x.cost) ? +x.cost : null;
+        if (!m) { m = g[k] = Object.assign({}, x, { q: 0, sum: 0, miss: false }); keys.push(k); }
+        m.q += +x.q || 0; if (c == null) m.miss = true; else m.sum += c * (+x.q || 0);
+      });
+    });
+    return keys.map(function (k) { var m = g[k]; m.cost = m.miss || !m.q ? null : round2(m.sum / m.q); delete m.sum; delete m.miss; return m; });
+  }
+  function batchSet(code, bid, st) {   // « tout reçu » (received) ou « remettre à envoyer » (todo) pour toutes les commandes d'un bon groupé
+    var n = 0;
+    orders.forEach(function (o) {
+      var po = o.po && o.po[code]; if (!po || po.batch !== bid) return;
+      if (st === 'received' ? po.st === 'received' : po.st !== 'sent') return;   // « remettre à envoyer » ne touche qu'aux commandes encore « envoyée »
+      po.st = st; if (st === 'todo') { delete po.batch; delete po.sentAt; } n++; poSave(o);
+    });
+    toast(t('fnBatchSet').replace('{n}', n).replace('{st}', t('pst_' + st))); poAfter();
+  }
+  function openBatch(code, bid) {   // bid : revoir un bon déjà envoyé (rien ne change d'état)
+    var info = supInfo(code) || { code: code, name: '', wa: '' };
+    var rows = bid ? fournRows().filter(function (r) { return r.code === code && r.po.batch === bid; }) : batchRows(code);
+    if (!rows.length) { toast(t('fnBatchNone'), true); return; }
+    var id = bid || Q.newId(), items = poMerge(rows), n = rows.length, sent = !!bid, ref = { id: id, c: {} };
+    var q = items.reduce(function (a, x) { return a + (+x.q || 0); }, 0);
+    var direct = bid ? 0 : fournRows().filter(function (r) { return r.code === code && r.po.st === 'todo' && r.po.direct; }).length;
+    var model = function () { return Q.poModel(ref, info, items, cfg.poLang, false, poCost(), { n: n }); };
+    var text = function () { return Q.poText(ref, info, items, cfg.poLang, false, poCost(), { n: n }); };
+    var m = modal('<header class="pro-modal-head"><h3>' + ic('truck') + esc(t('fnBatchTitle').replace('{sup}', (info && info.name) || code)) + '</h3><button type="button" class="qremove" data-mclose aria-label="' + esc(t('close')) + '">✕</button></header>' +
+      '<p class="pro-tipline">' + esc(t('fnBatchSum').replace('{n}', n).replace('{q}', q)) + '</p>' + poPriceOpt() + '<p class="note err" data-bmiss hidden></p>' +
+      (direct ? '<p class="note">' + ic('truck') + esc(t('fnBatchDirect').replace('{n}', direct)) + '</p>' : '') +
+      '<p class="note ok" data-bstate' + (sent ? '' : ' hidden') + '>' + ic('check-circle') + '<span>' + esc(sent ? t('fnBatchAlready') : '') + '</span></p>' +
+      '<div class="pro-doc" data-doc-wrap>' + Q.actionsHtml(true) + '<div class="pro-send"><button class="btn btn-wa" type="button" data-bwa>' + ic('chat') + esc(t('fnBatchWaText')) + '</button><button class="btn" type="button" data-bcopy>' + ic('clipboard') + esc(t('copyText')) + '</button></div><div data-doc></div></div>');
+    var box = m.el, act;
+    var mark = function () {   // le bon est parti : ses commandes passent à « envoyée » (une seule fois)
+      if (sent) return; sent = true;
+      var at = nowIso();
+      rows.forEach(function (r) { var po = r.o.po[code] || (r.o.po[code] = { st: 'todo', direct: false }); if (po.st === 'todo') { po.st = 'sent'; po.batch = id; po.sentAt = at; poSave(r.o); } });
+      var s = $('[data-bstate]', box); s.hidden = false; $('span', s).textContent = t('fnBatchSent').replace('{n}', n);
+      toast(t('fnBatchSent').replace('{n}', n)); poAfter();
+    };
+    var draw = function () {
+      $('[data-doc]', box).innerHTML = Q.html(model());
+      var miss = poCost() ? items.filter(function (x) { return x.cost == null; }).length : 0, w = $('[data-bmiss]', box);
+      w.hidden = !miss; w.textContent = miss ? t('poMissWarn').replace('{n}', miss) : '';
+    };
+    draw();
+    act = Q.actions($('[data-doc-actions]', box), model, 'commande-groupee-' + id + '-' + code, text, mark);
+    bindPoPrice(box, function () { draw(); act.reset(); if (cur === 'fourn') renderFourn(); });
+    $('[data-bwa]', box).addEventListener('click', function () {
+      if (!info.wa) toast(t('noSupPhone'), true);
+      window.open(Q.wa(info.wa, text()), '_blank', 'noopener'); mark();
+    });
+    $('[data-bcopy]', box).addEventListener('click', function () { (navigator.clipboard ? navigator.clipboard.writeText(text()) : Promise.reject()).then(function () { toast(t('copied')); }, function () { toast(t('copyFail'), true); }); });
   }
   function renderSup() {
     var pane = $('[data-pane="sup"]'), f = full(draft), groups = split(f), free = f.items.filter(function (x) { return x.custom; }).length;
     if (!groups.length) { pane.innerHTML = '<div class="pro-empty"><p class="lead">' + esc(free ? t('supOnlyFree') : t('emptyItems')) + '</p></div>'; return; }
-    pane.innerHTML = '<p class="pro-tipline">' + tip('supIntro', { n: groups.length }) + '</p>' + (free ? '<p class="note">' + esc(t('supFree').replace('{n}', free)) + '</p>' : '') + groups.map(function (g) {
+    pane.innerHTML = '<p class="pro-tipline">' + tip('supIntro', { n: groups.length }) + '</p>' + poPriceOpt() + (free ? '<p class="note">' + esc(t('supFree').replace('{n}', free)) + '</p>' : '') + groups.map(function (g) {
       var info = supInfo(g.code), po = draft.po[g.code] || { st: 'todo', direct: false };
       return '<article class="pro-po" data-code="' + esc(g.code) + '"><header><h3>' + ic('truck') + (info && info.name ? esc(info.name) : esc(t('supUnknown').replace('{code}', g.code))) + ' <small>' + esc(g.code) + ' · ' + g.items.length + ' ' + esc(t('lines')) + '</small></h3>' +
         '<label class="pro-inline"><span>' + esc(t('status')) + '</span><select data-pst>' + PST.map(function (s) { return '<option value="' + s + '"' + (po.st === s ? ' selected' : '') + '>' + esc(t('pst_' + s)) + '</option>'; }).join('') + '</select></label></header>' +
-        (showCost() ? (g.items.some(function (x) { return x.cost == null || x.cost === ''; }) ? '<p class="note err">' + esc(t('poMissWarn').replace('{n}', g.items.filter(function (x) { return x.cost == null || x.cost === ''; }).length)) + '</p>' : '') : '<p class="pro-tipline">' + esc(t('fnCostOff')) + '</p>') +
+        (poCost() && g.items.some(function (x) { return x.cost == null || x.cost === ''; }) ? '<p class="note err">' + esc(t('poMissWarn').replace('{n}', g.items.filter(function (x) { return x.cost == null || x.cost === ''; }).length)) + '</p>' : '') +
         (info && info.name ? '' : '<p class="note err">' + esc(t('supSetup')) + ' <button class="link" type="button" data-go="cfg">' + esc(t('tab_cfg')) + '</button></p>') +
         '<label class="opt"><input type="checkbox" data-direct' + (po.direct ? ' checked' : '') + '> ' + esc(t('directDelivery')) + '</label>' +
         '<div class="pro-send"><button class="btn btn-wa" type="button" data-wa-sup>' + ic('chat') + esc(t('sendSup')) + '</button><button class="btn" type="button" data-copy-sup>' + ic('clipboard') + esc(t('copyText')) + '</button></div>' +
@@ -1406,8 +1495,8 @@
       var code = card.getAttribute('data-code'), g = groups.filter(function (x) { return x.code === code; })[0];
       var info = supInfo(code) || { code: code, name: '', wa: '' };
       var po = function () { return draft.po[code] || (draft.po[code] = { st: 'todo', direct: false }); };
-      var model = function () { return Q.poModel(full(draft), info, g.items, cfg.poLang, po().direct, showCost()); };
-      var text = function () { return Q.poText(full(draft), info, g.items, cfg.poLang, po().direct, showCost()); };
+      var model = function () { return Q.poModel(full(draft), info, g.items, cfg.poLang, po().direct, poCost()); };
+      var text = function () { return Q.poText(full(draft), info, g.items, cfg.poLang, po().direct, poCost()); };
       var draw = function () { $('[data-doc]', card).innerHTML = Q.html(model()); };
       draw();
       var act = Q.actions($('[data-doc-actions]', card), model, 'commande-' + draft.id + '-' + code, text);
@@ -1419,6 +1508,7 @@
       $('[data-copy-sup]', card).addEventListener('click', function () { (navigator.clipboard ? navigator.clipboard.writeText(text()) : Promise.reject()).then(function () { toast(t('copied')); }, function () { toast(t('copyFail'), true); }); });
       var go = $('[data-go]', card); if (go) go.addEventListener('click', function () { show('cfg'); });
     });
+    bindPoPrice(pane, renderSup);
   }
 
   /* ---------- step 4: payments ----------
