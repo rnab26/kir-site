@@ -225,9 +225,18 @@ WhatsApp, appeler, preuve, encaissé = flèche entrante verte, coût d'achat = f
 marge…). Un seul jeu, dans `pro.js` (`ICO`, dessins d'après Lucide, licence ISC), posé une fois dans la page ; `ic('nom')` le place.
 Le résumé du tableau de bord est en trois groupes titrés (devis, argent, marge et TVA), une icône et une couleur par chiffre ;
 sur téléphone, une ligne par chiffre. Un devis n'écrit son reste à payer qu'une fois (dans sa pastille « acompte … · reste … »).
+**Bons de commande fournisseur (depuis le 29/12/2026)** : nos prix d'achat ne partent sur un bon que si la case « afficher mes
+prix d'achat » est cochée (onglet Fournisseurs, étape Fournisseurs de l'éditeur, fenêtre du bon groupé ; mémorisée sur l'appareil,
+`cfg.poPrice`, décochée par défaut : les fournisseurs font parfois des remises que Raphaël ne connaît pas). **Bon groupé** : dans
+l'onglet Fournisseurs, un bouton par fournisseur réunit toutes les commandes « à envoyer » en un seul bon, mêmes produits additionnés
+(référence fournisseur + taille), photo de chaque modèle, sans référence client ; envoyé en image (feuille de partage du téléphone)
+ou en texte WhatsApp, il passe ses commandes à « envoyée » avec son numéro (`po.batch`, `po.sentAt`). Sous « Envoyés », un bon
+groupé reste en un bloc : « Tout reçu », « Revoir le bon », « Remettre à envoyer ». Une livraison directe chez un client n'y entre
+pas (autre adresse) : elle part seule.
 Vérification avant de pousser une modification du devis : `node scripts/crm/test-quote.mjs` (lien client avec lignes
 libres et photo, devis sans TVA, aucun coût dans le devis ni le WhatsApp) et, après `build.ps1`,
 `node scripts/crm/test-pro-pay.mjs` (paiement + preuve dans la fiche client et l'éditeur, icônes et résumé, tablette et téléphones, 3 langues ;
+`node scripts/crm/test-pro-po.mjs` pour les bons fournisseur : sans prix par défaut, bon groupé, photos, envoyés / reçus ;
 navigateur réel, base simulée : aucune vraie donnée ; variable `PLAYWRIGHT` = dossier d'un paquet playwright s'il n'est pas
 installé ici), en plus de `scripts/check-layout.ps1 -Quick`.
 **Historique partagé (Supabase)** : projet `jarvis-assistant`, schéma `boutique` (tables `staff`, `suppliers`, `orders`, `clients`, `docs`, `agents`),

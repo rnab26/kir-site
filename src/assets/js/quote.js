@@ -104,16 +104,17 @@
   // withCost (staff signed in only): the PURCHASE price before VAT of each line (x.cost), never our sale price or margin. A line without a known cost says "to confirm" and is left out of the total.
   function costOf(x) { return x.cost != null && x.cost !== '' && !isNaN(+x.cost) ? +x.cost : null; }
   function poSum(items) { var sum = 0, miss = 0; items.forEach(function (x) { var c = costOf(x); if (c == null) miss++; else sum += c * x.q; }); return { sum: r2(sum), miss: miss }; }
-  function poModel(o, sup, items, lang, direct, withCost) {
+  // batch ({ n }): one combined order for several customer orders of the day (same products added up), no customer reference
+  function poModel(o, sup, items, lang, direct, withCost, batch) {
     lang = lang || 'he';
-    var t = tr(lang), meta = [[t.qDate, fmtDate(new Date().toISOString(), lang)], [t.poClientRef, o.id]];
+    var t = tr(lang), meta = [[t.qDate, fmtDate(new Date().toISOString(), lang)], batch ? [t.poOrders, String(batch.n)] : [t.poClientRef, o.id]];
     var party = [sup.name || sup.code, sup.contact, sup.wa].filter(Boolean);
     var notes = [];
     if (direct && o.c) notes.push(t.poDirect + ' : ' + partyLines(o.c, t).join(' · '));
     var qty = [t.qQty, String(items.reduce(function (a, x) { return a + (+x.q || 0); }, 0)), !withCost], S = poSum(items), tot = [qty];
     if (withCost) { tot.push([t.poTotalHt, money(S.sum, lang), true]); notes.unshift(t.poExVat); if (S.miss) notes.push(t.poMissNote); }
     return {
-      kind: 'po', lang: lang, dir: lang === 'he' ? 'rtl' : 'ltr', head: head(lang), title: t.poTitle, number: o.id + '-' + sup.code, meta: meta,
+      kind: 'po', lang: lang, dir: lang === 'he' ? 'rtl' : 'ltr', head: head(lang), title: batch ? t.poBatchTitle : t.poTitle, number: o.id + '-' + sup.code, meta: meta,
       partyLabel: t.poFor, party: party, priced: !!withCost,
       cols: { name: t.qProduct, q: t.qQty, unit: t.poUnit, total: t.qLineTotal },
       rows: items.map(function (x) {
@@ -282,7 +283,8 @@
   }
   /* A button group (image / download / print) bound to one document. The image is prepared ahead,
      so the share sheet opens straight from the tap (phones refuse it after a long wait). */
-  function actions(box, getModel, fileBase, text) {
+  // onDone(kind), optional: called once the document has left ('shared', 'downloaded' or 'print')
+  function actions(box, getModel, fileBase, text, onDone) {
     var t = tr(K.lang), blob = null, busy = null, docEl = box.closest('[data-doc-wrap]') || box.parentNode;
     var st = box.querySelector('[data-img-st]');
     var say = function (m, cls) { if (st) { st.textContent = m || ''; st.className = 'note' + (cls ? ' ' + cls : ''); } };
@@ -300,8 +302,9 @@
         var name = fileBase + '.jpg';
         (act === 'share' ? share(blob, name, typeof text === 'function' ? text() : text) : Promise.resolve(download(blob, name))).then(function (r) {
           if (r === 'shared') say(t.qShared, 'ok'); else if (r === 'downloaded') say(t.qDownloaded, 'ok');
+          if ((r === 'shared' || r === 'downloaded') && onDone) onDone(r);
         });
-      } else if (act === 'print') { printOne(docEl.querySelector('.qdoc')); }
+      } else if (act === 'print') { printOne(docEl.querySelector('.qdoc')); if (onDone) onDone('print'); }
     });
     if ('requestIdleCallback' in window) requestIdleCallback(function () { prep(); }, { timeout: 2500 }); else setTimeout(prep, 800);
     return { reset: function () { reset(); prep(); } };
@@ -383,9 +386,10 @@
     if (link && link.length < 2500) L.push('', t.qLink, link);
     return L.join('\n');
   }
-  function poText(o, sup, items, lang, direct, withCost) {
-    var t = tr(lang || 'he'), L = [t.poHello, '', t.poTitle + ' ' + o.id + '-' + sup.code, ''];
+  function poText(o, sup, items, lang, direct, withCost, batch) {
+    var t = tr(lang || 'he'), L = batch ? [t.poBatchHello, '', t.poBatchTitle + ' ' + o.id + '-' + sup.code + ' (' + t.poOrders + ': ' + batch.n + ')', ''] : [t.poHello, '', t.poTitle + ' ' + o.id + '-' + sup.code, ''];
     items.forEach(function (x) { L.push('• ' + ltr(x.r || '') + ' — ' + nameOf(x, lang) + (x.s ? ' — ' + ltr(x.s) : '') + ' — ' + t.qQty + ': ' + x.q + ' (' + t.poCode + ' ' + ltr(ourCode(x, sup.code)) + ')' + (withCost ? ' — ' + (costOf(x) != null ? money(costOf(x), lang) + ' × ' + x.q + ' = ' + money(costOf(x) * x.q, lang) : t.poConfirm) : '')); });
+    if (batch) L.push('', t.poTotalQty + ': ' + items.reduce(function (a, x) { return a + (+x.q || 0); }, 0));
     if (withCost) { var S = poSum(items); L.push('', t.poTotalHt + ': ' + money(S.sum, lang), t.poExVat); if (S.miss) L.push(t.poMissNote); }
     if (direct && o.c) L.push('', t.poDirect + ':', partyLines(o.c, t).join(' · '));
     L.push('', t.poFoot);

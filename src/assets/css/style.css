@@ -1618,3 +1618,14 @@ body.pro-modal-open { overflow: hidden; }
   .pro-kgrid .pro-kpi b { font-size: 1.12rem; }
 }
 @media print { #pi-sprite { display: none; } }
+/* /pro/ : bon groupé (toutes les commandes « à envoyer » d'un fournisseur en un seul bon) et case « afficher mes prix » */
+.pro-poprice { margin: 0 0 12px; font-weight: 600; }
+.pro-modal .pro-poprice { margin: 0; }
+.pro-fbatch { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; padding: 10px 12px; border-radius: var(--r); background: color-mix(in srgb, #15803d 8%, var(--surface)); border: 1px solid color-mix(in srgb, #15803d 30%, transparent); }
+.pro-fbatch .btn { min-height: 44px; white-space: normal; text-align: start; }
+.pro-fbatch small { color: var(--muted); }
+.pro-fbatch-i { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; padding: 10px 14px; border-radius: var(--r); background: color-mix(in srgb, var(--brass, #a07a50) 10%, var(--surface)); border-inline-start: 4px solid var(--brass, #a07a50); min-width: 0; }
+.pro-fbatch-i .pro-todo-t b { display: flex; align-items: center; }
+.pro-fsec .pro-fbatch-i .pro-todo-a { flex-wrap: wrap; }
+.pro-fbatch-list { padding-inline-start: 14px; border-inline-start: 2px dashed color-mix(in srgb, var(--brass, #a07a50) 40%, transparent); margin-inline-start: 8px; }
+.pro-modal .pro-doc .qd-actions { margin-bottom: 0; }
