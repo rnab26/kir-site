@@ -233,13 +233,21 @@ l'onglet Fournisseurs, un bouton par fournisseur réunit toutes les commandes «
 ou en texte WhatsApp, il passe ses commandes à « envoyée » avec son numéro (`po.batch`, `po.sentAt`). Sous « Envoyés », un bon
 groupé reste en un bloc : « Tout reçu », « Revoir le bon », « Remettre à envoyer ». Une livraison directe chez un client n'y entre
 pas (autre adresse) : elle part seule.
+**Comptes fournisseurs (depuis le 29/12/2026)** : onglet Fournisseurs, vue « Comptes ». Un tableau quadrillé, une ligne par fournisseur
+(à recevoir = commandes envoyées pas encore reçues, facturé TTC, payé, reste à payer, ligne de total) ; un fournisseur ouvre sa fiche :
+factures (fichier photo / PDF, n°, date, HT → TVA → TTC calculés, commandes clients concernées) et paiements (montant, mode, date, preuve,
+facture visée ou « automatique »), chacun modifiable et supprimable (question avant ; le fichier part avec). Un paiement visant une facture
+la solde d'abord ; le reste et les paiements automatiques couvrent les factures de la plus ancienne à la plus récente ; payé en trop =
+avance. La facture apparaît aussi dans la fiche client, sur la ligne fournisseur du devis. Données : table `boutique.ledger`
+(migration `boutique_ledger`, `scripts/crm/schema.sql`), fichiers dans `boutique.docs` sans devis (jamais lus par Claude).
 Vérification avant de pousser une modification du devis : `node scripts/crm/test-quote.mjs` (lien client avec lignes
 libres et photo, devis sans TVA, aucun coût dans le devis ni le WhatsApp) et, après `build.ps1`,
 `node scripts/crm/test-pro-pay.mjs` (paiement + preuve dans la fiche client et l'éditeur, icônes et résumé, tablette et téléphones, 3 langues ;
 `node scripts/crm/test-pro-po.mjs` pour les bons fournisseur : sans prix par défaut, bon groupé, photos, envoyés / reçus ;
+`node scripts/crm/test-pro-acct.mjs` pour les comptes fournisseurs (facture, paiement en deux fois, avance, suppression, fiche client) ;
 navigateur réel, base simulée : aucune vraie donnée ; variable `PLAYWRIGHT` = dossier d'un paquet playwright s'il n'est pas
 installé ici), en plus de `scripts/check-layout.ps1 -Quick`.
-**Historique partagé (Supabase)** : projet `jarvis-assistant`, schéma `boutique` (tables `staff`, `suppliers`, `orders`, `clients`, `docs`, `agents`),
+**Historique partagé (Supabase)** : projet `jarvis-assistant`, schéma `boutique` (tables `staff`, `suppliers`, `orders`, `clients`, `docs`, `agents`, `ledger`),
 lu et écrit uniquement par les fonctions `public.boutique_*` (RLS activée, aucune politique, aucun accès direct aux
 tables). `/pro/` > Réglages > Compte : connexion avec l'e-mail et le mot de passe du cockpit ; seuls les comptes listés
 dans `boutique.staff` y ont accès (ajouter un vendeur = une ligne dans `boutique.staff`). Les demandes de devis du site
