@@ -441,7 +441,7 @@
   function poPending(o) { var g = split(full(o)); return g.length && g.some(function (x) { var p = (o.po || {})[x.code]; return !p || p.st === 'todo'; }); }
   function todoLists() {
     var L = { read: [], review: [], check: [], send: [], follow: [], order: [], pay: [], tasks: [] };
-    docs.forEach(function (d) { if (d.ai_state === 'pending' || d.ai_state === 'running' || d.ai_state === 'error') L.read.push(d); });
+    docs.forEach(function (d) { if (d.kind !== 'bill' && (d.ai_state === 'pending' || d.ai_state === 'running' || d.ai_state === 'error')) L.read.push(d); });
     var reading = {}; L.read.forEach(function (d) { if (d.order_id) reading[d.order_id] = 1; });
     orders.forEach(function (o) {
       if (o.status === 'cancelled' || reading[o.id]) return;
@@ -1528,6 +1528,12 @@
     return { bills: bills, pays: pays, rest: rest, paid: paid, billed: round2(billed), out: round2(out), due: round2(billed - out), wait: wait.length, pcs: pcs, est: round2(est),
       noBill: rows.filter(function (r) { return r.po.st !== 'todo' && !billedOrders[r.o.id]; }), billedOrders: billedOrders };
   }
+  function billAi(b) { return b.ai === 'pending' || b.ai === 'check' || b.ai === 'error' ? b.ai : ''; }
+  function billPill(a, b) {
+    var ai = billAi(b), s = billSt(a, b);
+    if (ai) return '<span class="pro-pay pay-ai-' + ai + '" title="' + esc(t('bai_' + ai)) + '">' + ic(ai === 'pending' ? 'hourglass' : 'alert') + '<span class="g-stt">' + esc(t('bai_' + ai)) + '</span></span>';
+    return '<span class="pro-pay pay-' + s + '" title="' + esc(t('bst_' + s)) + '">' + ic(PAYI[s]) + '<span class="g-stt">' + esc(t('bst_' + s)) + '</span></span>';
+  }
   function billSt(a, b) { return a.rest[b.id] <= 0.005 ? 'full' : a.paid[b.id] > 0 ? 'part' : 'none'; }
   function billsOfOrder(oid, code) { return ledger.filter(function (x) { return x.kind === 'bill' && x.sup === code && (x.orders || []).indexOf(oid) >= 0; }); }
   function supName(c) { var i = supInfo(c); return (i && i.name) || t('supUnknown').replace('{code}', c); }
@@ -1553,7 +1559,8 @@
     var T = { wait: 0, billed: 0, out: 0, due: 0 }, dueTd = function (v) { return '<td class="g-n ' + (v > 0.005 ? 'g-due' : 'g-ok') + '">' + money(v) + '</td>'; };
     var body = codes.map(function (c) {
       var a = acct(c); T.wait += a.wait; T.billed += a.billed; T.out += a.out; T.due += a.due;
-      return '<tr data-acsup="' + esc(c) + '" tabindex="0" role="button"><th scope="row">' + ic('truck') + '<span>' + esc(supName(c)) + '</span></th>' +
+      var nAi = a.bills.filter(function (b) { return billAi(b); }).length;
+      return '<tr data-acsup="' + esc(c) + '" tabindex="0" role="button"><th scope="row">' + ic('truck') + '<span>' + esc(supName(c)) + '</span>' + (nAi ? '<small class="g-ai">' + esc(t('acToCheck').replace('{n}', nAi)) + '</small>' : '') + '</th>' +
         '<td class="g-n">' + (a.wait ? '<b>' + a.wait + '</b><small>' + esc(t('acPcs').replace('{q}', a.pcs)) + '</small>' : '<span class="g-0">—</span>') + '</td>' +
         '<td class="g-n">' + money(a.billed) + '</td><td class="g-n g-w">' + money(a.out) + '</td>' + dueTd(a.due) + '</tr>';
     }).join('');
@@ -1575,10 +1582,10 @@
     h += '<h4 class="pro-sumh">' + ic('receipt') + esc(t('acBills')) + ' <small>' + bills.length + '</small></h4>';
     h += bills.length ? '<div class="pro-gridwrap"><table class="pro-grid pro-billgrid"><thead><tr><th scope="col">' + esc(t('bCol_date')) + '</th><th scope="col">' + esc(t('bCol_no')) + '</th><th scope="col" class="g-n g-w">' + esc(t('bCol_ht')) + '</th><th scope="col" class="g-n g-w">' + esc(t('bCol_vat')) + '</th><th scope="col" class="g-n">' + esc(t('bCol_ttc')) + '</th><th scope="col" class="g-n g-w">' + esc(t('bCol_paid')) + '</th><th scope="col" class="g-n">' + esc(t('bCol_rest')) + '</th><th scope="col">' + esc(t('bCol_st')) + '</th></tr></thead><tbody>' +
       bills.map(function (b) {
-        var s = billSt(a, b);
+        var wait = billAi(b) === 'pending' && !(+b.ttc > 0), m = function (v) { return wait ? '…' : money(v); };
         return '<tr data-bill="' + esc(b.id) + '" tabindex="0" role="button"><td>' + esc(ldDay(b.date)) + '</td><td><bdi>' + esc(b.no || '—') + '</bdi>' + (b.doc ? ic('clip', 'g-clip') : '') + '</td>' +
-          '<td class="g-n g-w">' + money(b.ht) + '</td><td class="g-n g-w">' + money(b.vat) + '</td><td class="g-n">' + money(b.ttc) + '</td><td class="g-n g-w">' + money(a.paid[b.id]) + '</td>' +
-          '<td class="g-n ' + (a.rest[b.id] > 0.005 ? 'g-due' : 'g-ok') + '">' + money(a.rest[b.id]) + '</td><td><span class="pro-pay pay-' + s + '" title="' + esc(t('bst_' + s)) + '">' + ic(PAYI[s]) + '<span class="g-stt">' + esc(t('bst_' + s)) + '</span></span></td></tr>';
+          '<td class="g-n g-w">' + m(b.ht) + '</td><td class="g-n g-w">' + m(b.vat) + '</td><td class="g-n">' + m(b.ttc) + '</td><td class="g-n g-w">' + m(a.paid[b.id]) + '</td>' +
+          '<td class="g-n ' + (a.rest[b.id] > 0.005 ? 'g-due' : 'g-ok') + '">' + (wait ? '…' : money(a.rest[b.id])) + '</td><td>' + billPill(a, b) + '</td></tr>';
       }).join('') +
       '</tbody><tfoot><tr><th scope="row" colspan="2">' + esc(t('acTotal')) + '</th><td class="g-n g-w">' + money(sum(bills, 'ht')) + '</td><td class="g-n g-w">' + money(sum(bills, 'vat')) + '</td><td class="g-n">' + money(a.billed) + '</td><td class="g-n g-w">' + money(round2(a.billed - Object.keys(a.rest).reduce(function (s, k) { return s + a.rest[k]; }, 0))) + '</td><td class="g-n">' + money(round2(Object.keys(a.rest).reduce(function (s, k) { return s + a.rest[k]; }, 0))) + '</td><td></td></tr></tfoot></table></div>'
       : '<p class="pro-tipline">' + esc(t('acBillsEmpty')) + '</p>';
@@ -1601,23 +1608,24 @@
       row.updated = r && r.updated_at; ledger = ledger.filter(function (x) { return x.id !== row.id; }); ledger.push(row); return row;
     });
   }
-  function ldDoc(file, name, note) {   // le fichier de la facture / la preuve du paiement : un document sans devis, jamais lu par Claude
+  // le fichier de la facture / la preuve du paiement : un document sans devis ; read = la facture part au lecteur du PC (Claude)
+  function ldDoc(file, name, note, read) {
     var did = 'DOC-' + rnd(10);
     return prepFile(file).then(function (f) {
       var nm = name + (f.mime === 'application/pdf' ? '.pdf' : '.jpg');
-      return DB.rpc('boutique_doc_add', { p: { id: did, order_id: '', client_id: '', name: nm, mime: f.mime, b64: f.b64, note: note, analyze: false } }).then(function (r) {
-        docs.unshift({ id: did, order_id: null, client_id: null, name: nm, mime: f.mime, size: r && r.size, note: note, ai_state: 'none', ai_note: '', created_at: nowIso(), updated_at: nowIso() });
+      return DB.rpc('boutique_doc_add', { p: { id: did, order_id: '', client_id: '', name: nm, mime: f.mime, b64: f.b64, note: note, analyze: !!read, kind: read ? 'bill' : 'quote' } }).then(function (r) {
+        docs.unshift({ id: did, order_id: null, client_id: null, name: nm, mime: f.mime, size: r && r.size, note: note, ai_state: read ? 'pending' : 'none', ai_note: '', kind: read ? 'bill' : 'quote', created_at: nowIso(), updated_at: nowIso() });
         return did;
       });
     });
   }
   // enregistre une facture / un paiement avec son fichier ; le fichier remplacé ou retiré est supprimé, un fichier envoyé pour rien aussi
-  function ldStore(row, ed, st, docName, msg, btn, done) {
+  function ldStore(row, ed, st, docName, msg, btn, done, read) {
     btn.disabled = true;
     if (st.file) { msg.textContent = t('payProofSending'); msg.className = 'note'; }
-    (st.file ? ldDoc(st.file, docName, row.date) : Promise.resolve(st.keep)).then(function (did) {
+    (st.file ? ldDoc(st.file, docName, row.date, read) : Promise.resolve(st.keep)).then(function (did) {
       row.doc = did || '';
-      return ldSave(row).then(function () { if (ed && ed.doc && ed.doc !== row.doc) dropDoc(ed.doc); done(); }, function (er) { if (st.file && did) dropDoc(did); throw er; });
+      return ldSave(row).then(function () { if (ed && ed.doc && ed.doc !== row.doc) dropDoc(ed.doc); done(); if (read) fastPoll(); }, function (er) { if (st.file && did) dropDoc(did); throw er; });
     }).catch(function (er) { btn.disabled = false; msg.textContent = t('acSaveFail').replace('{e}', er.message); msg.className = 'note err'; });
   }
   function ldDelete(row, ask, okMsg, m) {
@@ -1636,6 +1644,11 @@
     var m = modal('<header class="pro-modal-head"><h3>' + ic('receipt') + esc((ed ? t('billEdit') : t('billNew')).replace('{sup}', supName(code))) + '</h3><button type="button" class="qremove" data-mclose aria-label="' + esc(t('close')) + '">✕</button></header>' +
       '<form class="pro-payform" data-bform novalidate>' +
       '<div class="pro-proof"><span class="pro-proof-l">' + esc(t('billFile')) + '</span><div class="pro-proof-b" data-proof></div></div>' +
+      '<label class="opt pro-bai" data-bairow hidden><input type="checkbox" data-bai checked> ' + ic('sparkles') + esc(t('billAiOpt')) + '</label>' +
+      '<p class="note" data-bainote hidden></p>' +
+      (ed && ed.ai === 'check' ? '<p class="note pro-aicheck">' + ic('alert') + esc(t('billAiCheck')) + (ed.ai_note ? ' <small>' + esc(ed.ai_note) + '</small>' : '') + '</p>' : '') +
+      (ed && ed.ai === 'error' ? '<p class="note err">' + ic('alert') + esc(t('billAiErr').replace('{e}', ed.ai_note || '')) + '</p>' : '') +
+      (ed && ed.ai === 'pending' ? '<p class="note">' + ic('hourglass') + esc(t('bai_pending')) + '</p>' : '') +
       '<div class="pro-grid2"><label class="fld"><span>' + esc(t('billNo')) + '</span><input type="text" name="no" dir="ltr" autocomplete="off" value="' + esc(ed ? ed.no || '' : '') + '"></label>' +
       '<label class="fld"><span>' + esc(t('date')) + '</span><input type="date" name="date" value="' + esc(ed ? ed.date : today()) + '"></label></div>' +
       '<div class="pro-grid3"><label class="fld"><span>' + esc(t('billHt')) + '</span><input type="number" name="ht" min="0" step="0.01" inputmode="decimal" dir="ltr" value="' + esc(num(ed && ed.ht)) + '"></label>' +
@@ -1650,8 +1663,17 @@
       '<div class="pro-send"><button class="btn btn-ok" type="submit" data-bsave>' + ic('save') + esc(t('cSave')) + '</button>' +
       (ed ? '<button class="btn" type="button" data-bpay>' + ic('banknote') + esc(t('billPayBtn')) + '</button><button class="btn danger" type="button" data-bdel>' + ic('trash') + esc(t('delete')) + '</button>' : '') +
       '<button class="btn" type="button" data-mclose>' + ic('x') + esc(t('cancel')) + '</button></div></form>', function () { if (st.thumb) URL.revokeObjectURL(st.thumb); });
-    var f = $('[data-bform]', m.el), msg = $('[data-bmsg]', m.el), val = function (el) { var v = parseFloat(el.value); return isNaN(v) ? null : v; };
-    proofField($('[data-proof]', m.el), st, msg, { add: t('billFileAdd'), view: t('billFileView'), delAsk: t('billFileDelAsk') });
+    var f = $('[data-bform]', m.el), msg = $('[data-bmsg]', m.el), val = function (el) { var v = parseFloat(el.value); return isNaN(v) ? null : v; }, dateTouched = !!ed;
+    var aiRow = $('[data-bairow]', m.el), aiBox = $('[data-bai]', m.el), aiNote = $('[data-bainote]', m.el);
+    var aiDraw = function () {   // only for a new file: the reader of the PC must be on (else it reads when it comes back)
+      var typed = parseFloat(f.ttc.value) > 0;   // montant tapé : rien à lire
+      aiRow.hidden = !st.file || typed;
+      var off = !!st.file && !typed && aiBox.checked && !agentOnline();
+      aiNote.hidden = !off; aiNote.textContent = off ? t('billAiOff') : '';
+    };
+    proofField($('[data-proof]', m.el), st, msg, { add: t('billFileAdd'), view: t('billFileView'), delAsk: t('billFileDelAsk'), onChange: aiDraw });
+    aiBox.addEventListener('change', aiDraw); f.ht.addEventListener('input', aiDraw); f.ttc.addEventListener('input', aiDraw); f.vat.addEventListener('input', aiDraw);
+    f.date.addEventListener('input', function () { dateTouched = true; });
     // HT → TVA et TTC ; TTC → HT et TVA ; TVA → TTC
     f.ht.addEventListener('input', function () { var h = val(f.ht); if (h == null) return; var v = round2(h * rate / 100); f.vat.value = v; f.ttc.value = round2(h + v); });
     f.ttc.addEventListener('input', function () { var c = val(f.ttc); if (c == null) return; var h = round2(c / (1 + rate / 100)); f.ht.value = h; f.vat.value = round2(c - h); });
@@ -1660,11 +1682,20 @@
     f.addEventListener('submit', function (e) {
       e.preventDefault();
       var ttc = val(f.ttc), ht = val(f.ht), vat = val(f.vat);
-      if (!(ttc > 0)) { msg.textContent = t('billBadTtc'); msg.className = 'note err'; f.ttc.focus(); return; }
-      ttc = round2(ttc); if (ht == null) ht = round2(ttc / (1 + rate / 100)); if (vat == null) vat = round2(ttc - ht);
+      // Claude lit : une nouvelle facture jointe avec la case cochée, ou une lecture encore en cours tant qu'aucun montant n'est tapé
+      var read = !!(st.file && aiBox.checked && !(ttc > 0)), wait = read || (!st.file && ed && ed.ai === 'pending' && !(ttc > 0));
+      if (!(ttc > 0) && !wait) { msg.textContent = t(st.file ? 'billBadTtcAi' : 'billBadTtc'); msg.className = 'note err'; f.ttc.focus(); return; }
+      if (ttc > 0) { ttc = round2(ttc); if (ht == null) ht = round2(ttc / (1 + rate / 100)); if (vat == null) vat = round2(ttc - ht); } else { ttc = 0; ht = ht || 0; vat = vat || 0; }
       var row = { id: ed ? ed.id : 'BIL-' + rnd(10), kind: 'bill', sup: code, no: f.no.value.trim(), date: f.date.value || today(), ht: round2(ht), vat: round2(vat), ttc: ttc,
         orders: $$('input[name="ord"]:checked', f).map(function (x) { return x.value; }), note: f.note.value.trim(), created: ed ? ed.created || nowIso() : nowIso() };
-      ldStore(row, ed, st, t('billFileName').replace('{sup}', supName(code)).replace('{no}', row.no || row.date), msg, $('[data-bsave]', m.el), function () { m.close(); toast(t('billSaved')); acctAfter(); });
+      if (wait) {   // ce que Claude pourra remplir : seulement ce que Raphaël a laissé vide
+        row.ai = 'pending'; row.aiFill = [];
+        if (!row.no) row.aiFill.push('no');
+        if (!dateTouched) row.aiFill.push('date');
+        if (!(ttc > 0)) row.aiFill.push('ht', 'vat', 'ttc');
+      } else row.ai = '';
+      ldStore(row, ed, st, t('billFileName').replace('{sup}', supName(code)).replace('{no}', row.no || row.date), msg, $('[data-bsave]', m.el),
+        function () { m.close(); toast(read ? t('billAiSent') : t('billSaved')); acctAfter(); }, read);
     });
     if (ed) {
       $('[data-bdel]', m.el).addEventListener('click', function () { ldDelete(ed, t('billDelAsk'), t('billDeleted'), m); });
@@ -1807,6 +1838,7 @@
         draw();
       });
       var vw = $('[data-pview]', box); if (vw) vw.addEventListener('click', function () { openDoc(st.keep); });
+      if (L.onChange) L.onChange();
     };
     draw();
   }

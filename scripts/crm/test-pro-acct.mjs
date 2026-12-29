@@ -11,6 +11,8 @@
 //     paid in two goes (cash then bank transfer, each with its proof): unpaid -> partly paid -> paid;
 //   - edit a payment (too much = an advance), delete with a question first, the file / proof goes with it;
 //   - the invoice shows in the customer file, on the quote's supplier line.
+// And "idealement que ca analyse les factures" : a photo of an invoice with "Claude reads it" waits for the PC reader (simulated
+// here: the database is changed as boutique_agent_bill does), the amounts read come back "to check", saving clears it.
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join, extname } from 'node:path';
@@ -40,13 +42,13 @@ const FAKE_DB = `(function () {
   function keep() { localStorage.setItem('fakedb', JSON.stringify(db)); } keep();
   function now() { return new Date().toISOString(); }
   var R = {
-    boutique_bootstrap: function () { return { staff: true, me: { email: 'test' }, suppliers: [{ code: 'S1', name: 'Supplier one', wa: '972500000000' }], agent: null }; },
+    boutique_bootstrap: function () { return { staff: true, me: { email: 'test' }, suppliers: [{ code: 'S1', name: 'Supplier one', wa: '972500000000' }], agent: { last_seen: now(), n: 1 } }; },
     boutique_orders: function () { return db.orders; }, boutique_clients: function () { return db.clients; }, boutique_costs: function () { return []; },
     boutique_docs: function () { return db.docs.map(function (d) { var x = Object.assign({}, d); delete x.b64; return x; }); },
     boutique_order_save: function (a) { var u = now(); db.orders = db.orders.filter(function (o) { return o.id !== a.p.id; }); db.orders.unshift({ id: a.p.id, status: a.p.status, source: a.p.source || 'pro', total: a.p.total || 0, updated_at: u, data: a.p }); keep(); return { updated_at: u }; },
     boutique_client_save: function (a) { var u = now(); db.clients = db.clients.filter(function (c) { return c.id !== a.p.id; }); db.clients.unshift({ id: a.p.id, updated_at: u, data: a.p }); keep(); return { updated_at: u }; },
     boutique_doc_add: function (a) { var p = a.p; if (!/^DOC-[0-9A-Z]{10}$/.test(p.id) || ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'].indexOf(p.mime) < 0 || !p.b64) throw new Error('bad doc');
-      db.docs.unshift({ id: p.id, order_id: p.order_id || null, client_id: p.client_id || null, name: p.name, mime: p.mime, size: p.b64.length, note: p.note || '', ai_state: p.analyze ? 'pending' : 'none', ai_note: '', created_at: now(), updated_at: now(), b64: p.b64 }); keep(); return { id: p.id, size: p.b64.length }; },
+      db.docs.unshift({ id: p.id, order_id: p.order_id || null, client_id: p.client_id || null, name: p.name, mime: p.mime, size: p.b64.length, note: p.note || '', ai_state: p.analyze ? 'pending' : 'none', ai_note: '', kind: p.kind === 'bill' ? 'bill' : 'quote', created_at: now(), updated_at: now(), b64: p.b64 }); keep(); return { id: p.id, size: p.b64.length }; },
     boutique_doc_get: function (a) { var d = db.docs.filter(function (x) { return x.id === a.p_id; })[0]; return d ? { id: d.id, name: d.name, mime: d.mime, b64: d.b64 } : null; },
     boutique_doc_delete: function (a) { db.docs = db.docs.filter(function (d) { return d.id !== a.p_id; }); keep(); return true; },
     boutique_ledger: function () { return db.ledger; },
@@ -91,7 +93,7 @@ async function run(lang, w, h, full) {
   await p.click('[data-tab="fourn"]');
   await p.waitForSelector('[data-fv="acct"]');
   ok(await p.locator('[data-fv]').count() === 2, tag + 'two views: orders and accounts');
-  await p.click('[data-fv="acct"]'); await p.waitForSelector('[data-acsup="S1"]');
+  await p.click('[data-fv="acct"]'); await p.waitForSelector('[data-acsup="S1"] td b', { timeout: 8000 }).catch(() => { });   // the orders arrive after the first drawing
   ok(/\b2\b/.test(await txt('[data-acsup="S1"] td:nth-of-type(1)')), tag + 'grid: 2 orders to receive');
   ok(await over() === 0 && await gridScroll() === 0 && await icons() === 0, tag + 'accounts grid fits the screen, no icon missing');
   await shot('1-grid');
@@ -170,6 +172,37 @@ async function run(lang, w, h, full) {
     ok(await p.locator('[data-bill]').count() === 0 && /680/.test(await txt('.pro-acnums .ok dd')), tag + 'the payment left becomes an advance');
     await p.click('[data-acback]'); await p.waitForSelector('[data-acsup="S1"]');
     ok(await p.locator('.pro-acgrid tfoot').count() === 1, tag + 'back to the grid with its total row');
+  }
+  // a photo of an invoice read by Claude
+  if (await p.locator('[data-addbill]').count() === 0) { await p.click('[data-acsup="S1"]'); await p.waitForSelector('[data-addbill]'); }
+  await p.click('[data-addbill]'); await p.waitForSelector('.pro-modal [data-bform]');
+  ok(await p.locator('.pro-modal [data-bairow]').isHidden(), tag + '"Claude reads it" only once a file is attached');
+  await p.setInputFiles('.pro-modal [data-pfile]', proof); await p.waitForSelector('.pro-modal [data-prm]');
+  ok(await p.isChecked('.pro-modal [data-bai]') && await p.locator('.pro-modal [data-bainote]').isHidden(), tag + '"Claude reads the invoice" ticked by default, the reader is on');
+  await p.uncheck('.pro-modal [data-bai]'); await p.click('.pro-modal [data-bsave]');
+  ok((await txt('.pro-modal [data-bmsg]')).trim().length > 0, tag + 'no amount and no reading: refused with a message');
+  await p.check('.pro-modal [data-bai]');
+  ok(await over() === 0, tag + 'the invoice window with "Claude reads it" fits the screen');
+  await p.click('.pro-modal [data-bsave]'); await closeModal(); await p.waitForTimeout(300);
+  const d2 = await db(); let ab = d2.ledger.map((x) => x.data).find((x) => x.kind === 'bill' && x.ai);
+  ok(ab && ab.ai === 'pending' && ab.ttc === 0 && ['no', 'date', 'ht', 'vat', 'ttc'].every((k) => (ab.aiFill || []).includes(k)), tag + 'invoice waiting for Claude, every empty field to fill');
+  const adoc = ab && d2.docs.find((x) => x.id === ab.doc);
+  ok(adoc && adoc.kind === 'bill' && adoc.ai_state === 'pending' && !adoc.order_id, tag + 'its file goes to the PC reader as an invoice, not as a paper quote');
+  ok(ab && await p.locator(`[data-bill="${ab.id}"] .pay-ai-pending`).count() === 1, tag + 'the grid says Claude is reading');
+  await shot('4-reading');
+  if (ab) {
+    // what the PC reader writes (boutique_agent_bill)
+    await p.evaluate((id) => { const x = JSON.parse(localStorage.getItem('fakedb')), r = x.ledger.find((y) => y.id === id); Object.assign(r.data, { no: '40512', date: '2026-12-27', ht: 1020, vat: 183.6, ttc: 1203.6, ai: 'check', ai_note: 'test' }); delete r.data.aiFill; x.docs.find((y) => y.id === r.data.doc).ai_state = 'done'; localStorage.setItem('fakedb', JSON.stringify(x)); }, ab.id);
+    await p.reload(); await p.waitForSelector('[data-tab="fourn"]'); await p.click('[data-tab="fourn"]'); await p.click('[data-fv="acct"]'); await p.waitForSelector('[data-acsup="S1"]');
+    ok(await p.locator('[data-acsup="S1"] .g-ai').count() === 1, tag + 'the grid says an invoice is to check');
+    await p.click('[data-acsup="S1"]'); await p.waitForSelector(`[data-bill="${ab.id}"]`);
+    ok(await p.locator(`[data-bill="${ab.id}"] .pay-ai-check`).count() === 1 && /1[,.\s]?203/.test(await txt(`[data-bill="${ab.id}"]`)), tag + 'the amounts read are shown, to check');
+    await p.click(`[data-bill="${ab.id}"]`); await p.waitForSelector('.pro-modal .pro-aicheck');
+    ok(await p.inputValue('.pro-modal input[name="ttc"]') === '1203.6' && await p.inputValue('.pro-modal input[name="no"]') === '40512', tag + 'the form holds what Claude read');
+    await p.click('.pro-modal [data-bsave]'); await closeModal(); await p.waitForTimeout(300);
+    const nb = (await L()).find((x) => x.id === ab.id);
+    ok(nb && nb.ai === '' && nb.ttc === 1203.6 && !nb.aiFill, tag + 'saved: checked by Raphael');
+    ok(await p.locator(`[data-bill="${ab.id}"] .pay-ai-check`).count() === 0 && await over() === 0 && await gridScroll() === 0, tag + 'no more "to check", the sheet fits the screen');
   }
   ok(errs.length === 0, tag + 'no page error ' + JSON.stringify(errs));
   await ctx.close();

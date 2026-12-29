@@ -239,7 +239,12 @@ factures (fichier photo / PDF, n°, date, HT → TVA → TTC calculés, commande
 facture visée ou « automatique »), chacun modifiable et supprimable (question avant ; le fichier part avec). Un paiement visant une facture
 la solde d'abord ; le reste et les paiements automatiques couvrent les factures de la plus ancienne à la plus récente ; payé en trop =
 avance. La facture apparaît aussi dans la fiche client, sur la ligne fournisseur du devis. Données : table `boutique.ledger`
-(migration `boutique_ledger`, `scripts/crm/schema.sql`), fichiers dans `boutique.docs` sans devis (jamais lus par Claude).
+(migration `boutique_ledger`, `scripts/crm/schema.sql`), fichiers dans `boutique.docs` sans devis.
+**Factures lues par Claude** (migration `boutique_ledger_ai`) : une facture jointe sans montant, case « Claude lit la facture » cochée,
+part au lecteur du PC (`agent.mjs`, document de type `bill`) ; il remplit seulement ce qui était vide (`aiFill` : n°, date non touchée,
+HT / TVA / TTC) et la facture affiche « À vérifier » jusqu'à ce que Raphaël l'enregistre. Le lecteur a besoin que Claude Code soit
+connecté sur le PC : jeton d'un an créé par `scripts/crm/jeton-claude.ps1` (`claude setup-token`, gardé dans
+`~/.secrets/claude-oauth-token`, jamais dans le dépôt). Vérifier une lecture sans base : `node scripts/crm/agent.mjs read-bill <fichier>`.
 Vérification avant de pousser une modification du devis : `node scripts/crm/test-quote.mjs` (lien client avec lignes
 libres et photo, devis sans TVA, aucun coût dans le devis ni le WhatsApp) et, après `build.ps1`,
 `node scripts/crm/test-pro-pay.mjs` (paiement + preuve dans la fiche client et l'éditeur, icônes et résumé, tablette et téléphones, 3 langues ;
