@@ -366,7 +366,7 @@
     touch(); toast(t('added') + ' — ' + p.r);
     return true;
   }
-  var money = function (n) { return Q.money(n, K.lang); };
+  var money = function (n) { return Q.money(n, K.lang).replace(/ (?=₪)/g, '\u00a0'); };   // the ₪ sign never goes alone to the next line
 
   /* ---------- shell ---------- */
   var TOP = ['todo', 'clients', 'fourn', 'hist', 'cfg', 'edit'];   // 'edit' = l'éditeur de devis en plein écran, sans onglet : « Retour » ramène d'où l'on vient
