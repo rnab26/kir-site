@@ -311,3 +311,57 @@ create policy "boutique photos staff update" on storage.objects for update to au
   using (bucket_id = 'boutique-photos' and public.boutique_is_staff()) with check (bucket_id = 'boutique-photos' and public.boutique_is_staff());
 create policy "boutique photos staff delete" on storage.objects for delete to authenticated
   using (bucket_id = 'boutique-photos' and public.boutique_is_staff());
+
+-- ---------- supplier accounts (migration boutique_ledger, 2026-12-29) ----------
+-- boutique.ledger: supplier invoices (kind 'bill': no, date, ht, vat, ttc, doc, orders[], note) and payments to suppliers
+-- (kind 'pay': date, amount, method, doc, bill, note), one row each, details in data. Staff only (/pro/, onglet Fournisseurs > Comptes).
+-- The invoice file and the payment proof are boutique.docs rows (order_id / client_id empty, ai_state 'none').
+create table if not exists boutique.ledger (
+  id text primary key,
+  kind text not null check (kind in ('bill', 'pay')),
+  sup text not null,
+  data jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  updated_by uuid
+);
+create index if not exists ledger_sup_idx on boutique.ledger (sup);
+alter table boutique.ledger enable row level security;
+revoke all on boutique.ledger from anon, authenticated;
+
+create or replace function public.boutique_ledger() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not public.boutique_is_staff() then raise exception 'not_staff' using errcode = '42501'; end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('id', l.id, 'kind', l.kind, 'sup', l.sup, 'data', l.data, 'updated_at', l.updated_at) order by l.created_at)
+    from boutique.ledger l), '[]'::jsonb);
+end $$;
+
+create or replace function public.boutique_ledger_save(p jsonb) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare v_id text := p->>'id'; v_kind text := p->>'kind'; v_sup text := upper(coalesce(p->>'sup', '')); v_at timestamptz := now();
+begin
+  if not public.boutique_is_staff() then raise exception 'not_staff' using errcode = '42501'; end if;
+  if v_id is null or v_id !~ '^(BIL|SPY)-[0-9A-Z]{10}$' then raise exception 'bad_id' using errcode = '22023'; end if;
+  if v_kind is null or v_kind not in ('bill', 'pay') or ((v_kind = 'bill') <> (v_id like 'BIL-%')) then raise exception 'bad_kind' using errcode = '22023'; end if;
+  if v_sup !~ '^[0-9A-Z_-]{1,20}$' then raise exception 'bad_sup' using errcode = '22023'; end if;
+  if pg_column_size(p) > 50000 then raise exception 'too_big' using errcode = '22023'; end if;
+  insert into boutique.ledger as l (id, kind, sup, data, updated_at, updated_by) values (v_id, v_kind, v_sup, p, v_at, auth.uid())
+  on conflict (id) do update set sup = excluded.sup, data = excluded.data, updated_at = v_at, updated_by = auth.uid();
+  return jsonb_build_object('id', v_id, 'updated_at', v_at);
+end $$;
+
+create or replace function public.boutique_ledger_delete(p_id text) returns boolean
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.boutique_is_staff() then raise exception 'not_staff' using errcode = '42501'; end if;
+  delete from boutique.ledger where id = p_id;
+  return true;
+end $$;
+
+revoke all on function public.boutique_ledger() from public, anon;
+revoke all on function public.boutique_ledger_save(jsonb) from public, anon;
+revoke all on function public.boutique_ledger_delete(text) from public, anon;
+grant execute on function public.boutique_ledger() to authenticated;
+grant execute on function public.boutique_ledger_save(jsonb) to authenticated;
+grant execute on function public.boutique_ledger_delete(text) to authenticated;
