@@ -1235,7 +1235,7 @@ body.pro-modal-open { overflow: hidden; }
 }
 @media (max-width: 560px) {
   .pro-top-act { width: 100%; }
-  .pro-top-act .btn { flex: 1 1 0; padding: 0 12px; }
+  .pro-top-act .btn { flex: 1 1 auto; padding: 0 10px; gap: .35em; font-size: .93rem; white-space: nowrap; }
   .pro-chead .pro-send .btn { flex: 1 1 30%; padding: 0 10px; }
   .pro-cbar { grid-template-columns: 1fr; }
   .pro-tasks li { grid-template-columns: auto minmax(0, 1fr) auto; }
@@ -1556,3 +1556,65 @@ body.pro-modal-open { overflow: hidden; }
 .pro-foot .vat-keep { background: #fff4e0; font-weight: 800; }
 .pro-foot .vat-keep > span:first-child { color: var(--ink); font-weight: 700; }
 .pro-sum-vat b { color: #8a5a12; }
+
+/* ---------- /pro/ : icons (pro.js ic(), Raphaël 29/12 : « des petits logos […] plus visible et agréable ») ---------- */
+.pi { width: 1.15em; height: 1.15em; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vertical-align: -.22em; margin-inline-end: .4em; }
+.btn:has(> .pi) { gap: .45em; }
+.btn > .pi, .pro-tabs .pi, .pro-steps .pi, .pro-pm .pi, .pro-sumh .pi, .pro-kpi-i .pi { margin-inline-end: 0; }
+/* the site's buttons flip and slide their arrow: a pictogram stays still and upright, only the direction arrows follow the reading side */
+.btn svg.pi, [dir="rtl"] .btn svg.pi, .btn:hover svg.pi, [dir="rtl"] .btn:hover svg.pi { transform: none; }
+[dir="rtl"] .pi-dir, [dir="rtl"] .btn svg.pi-dir, [dir="rtl"] .btn:hover svg.pi-dir { transform: scaleX(-1); }
+.pro h3 > .pi, .pro h4 > .pi, .pro h5 > .pi, .pro-fsec > summary > .pi { color: var(--brass-ink); }
+.pro h3, .pro h4, .pro h5 { overflow-wrap: anywhere; }
+.pro-st .pi, .pro-pay .pi { width: 1.05em; height: 1.05em; margin-inline-end: .25em; vertical-align: -.18em; }
+.pro-menu button { display: flex; align-items: center; gap: .55em; }
+.pro-menu .pi { margin: 0; color: var(--muted); }
+.pro-menu button.danger .pi { color: inherit; }
+.link .pi { margin-inline-end: .3em; }
+.pro-icobtn .pi, .qremove .pi { margin: 0; width: 18px; height: 18px; vertical-align: middle; }
+.pro-pm span { gap: .45em; }
+.pi.c-in, .pi.c-mg { color: #1f7a45; }
+.pi.c-out { color: #b42318; }
+.pi.c-back { color: #24508f; }
+.pi.c-keep { color: #a16207; }
+.pi-pm { color: var(--brass-ink); }
+/* payment figures: total / paid / balance with their pictogram */
+.pro-paynums dt { display: flex; align-items: center; gap: .3em; }
+.pro-paynums dt .pi { margin: 0; width: 1.05em; height: 1.05em; }
+.pro-paynums .ok dt .pi, .pro-paynums .ok dd { color: #1f7a45; }
+.pro-paynums .err dt .pi { color: #b42318; }
+.pro-payok { display: flex; align-items: center; justify-content: center; gap: .4em; }
+.pro-payok .pi { margin: 0; width: 1.3em; height: 1.3em; }
+/* quote line of a customer file: date, total, status, payment */
+.pro-qtot { color: var(--ink); white-space: nowrap; }
+/* dashboard summary: three titled groups, one icon and one colour per figure */
+.pro-dash { display: grid; gap: 18px; padding: 16px; margin-bottom: 18px; border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--shadow); container: dash / inline-size; min-width: 0; }
+.pro-sumg { display: grid; gap: 8px; min-width: 0; }
+.pro-sumh { display: flex; align-items: center; gap: 8px; margin: 0; font: 700 .82rem var(--sans); letter-spacing: .02em; text-transform: uppercase; color: var(--ink-2); }
+.pro-sumh .pi { width: 18px; height: 18px; color: var(--brass-ink); }
+.pro-kgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.pro-kgrid .pro-kpi { --k: var(--ink); grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "i v" "i l" "i s"; column-gap: 12px; row-gap: 1px; align-items: center; padding: 12px 14px; border: 1px solid var(--line); background: var(--bg); box-shadow: none; font: inherit; text-align: start; color: var(--ink); }
+.pro-kgrid button.pro-kpi { cursor: pointer; transition: border-color .2s, box-shadow .2s; }
+.pro-kgrid button.pro-kpi:hover { border-color: var(--k); box-shadow: var(--shadow); }
+.pro-kgrid .pro-kpi-i { grid-area: i; align-self: start; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; color: var(--k); background: var(--bg-2); background: color-mix(in srgb, var(--k) 13%, #fff); }
+.pro-kgrid .pro-kpi-i .pi { width: 21px; height: 21px; }
+.pro-kgrid .pro-kpi b { grid-area: v; color: var(--k); font-size: 1.3rem; white-space: nowrap; overflow-wrap: normal; }
+.pro-kgrid .pro-kpi-l { grid-area: l; font-size: .86rem; color: var(--ink-2); font-weight: 600; }
+.pro-kgrid .pro-kpi small { grid-area: s; }
+.pro-sum-open { --k: #6b4f1d !important; }
+.pro-sum-wait { --k: #24508f !important; }
+.pro-sum-sleep { --k: #b45309 !important; }
+.pro-sum-due { --k: #b42318 !important; }
+.pro-sum-part { --k: #8a5a12 !important; }
+.pro-sum-month, .pro-sum-mg { --k: #1f7a45 !important; }
+.pro-sum-mg.neg { --k: #b42318 !important; }
+.pro-sum-buy { --k: #9a3412 !important; }
+.pro-sum-vat { --k: #a16207 !important; }
+@container dash (max-width: 640px) {
+  /* phone: one line per figure (icon · label · amount), easier to read than a grid of small cards */
+  .pro-kgrid { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .pro-kgrid .pro-kpi { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "i l v" "i s v"; padding: 10px 12px; }
+  .pro-kgrid .pro-kpi-i { align-self: center; width: 36px; height: 36px; }
+  .pro-kgrid .pro-kpi b { font-size: 1.12rem; }
+}
+@media print { #pi-sprite { display: none; } }

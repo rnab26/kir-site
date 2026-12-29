@@ -12,6 +12,9 @@
 //     a proof (photo / PDF) that becomes a document of the quote (never read as a paper quote), a note;
 //   - the payment and its proof are saved in the shop database right away; the quote says paid;
 //   - edit keeps the proof, delete asks first and removes the proof too; cost / VAT / margin details are folded.
+// Case of 29/12/2026, kept here too: "illustrer avec des petits logos […] modification, supprimer, dupliquer, entrée, sortie, à mettre de
+// côté, TVA […] les résumés, c'est trop embrouillant": every action has its pictogram (none missing), the dashboard summary is three
+// titled groups with one icon per figure, and a quote line says its balance once.
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join, extname } from 'node:path';
@@ -72,16 +75,25 @@ async function run(lang, w, h, full) {
   await p.goto(ORIGIN + (lang === 'he' ? '' : '/' + lang) + '/pro/');
   await p.waitForSelector('[role="tab"]');
   const db = () => p.evaluate(() => JSON.parse(localStorage.getItem('fakedb')));
+  const icons = () => p.evaluate(() => { const u = [...document.querySelectorAll('svg.pi use')]; return { n: u.length, broken: u.filter((x) => !document.getElementById(x.getAttribute('href').slice(1))).length }; });
   const over = () => p.evaluate(() => { const vw = document.documentElement.clientWidth; return [...document.querySelectorAll('.pro *')].filter((e) => { const r = e.getBoundingClientRect(); if (!(r.width > 0 && r.height > 0) || (r.left > -1 && r.right < vw + 1)) return false; for (let n = e.parentElement; n && n !== document.body; n = n.parentElement) { const o = getComputedStyle(n).overflowX; if (o !== 'visible') return false; } return true; }).length; });
+  await p.waitForSelector('.pro-dash');
+  await p.waitForFunction(() => document.querySelectorAll('.pro-dash .pro-sumg').length === 3, null, { timeout: 8000 }).catch(() => { });   // margin and VAT once the staff data is in
+  let ic = await icons();
+  ok(ic.n > 10 && ic.broken === 0, tag + 'icons drawn, none missing ' + JSON.stringify(ic));
+  ok(await p.locator('.pro-dash .pro-sumg').count() === 3 && await p.locator('.pro-dash .pro-kpi-i svg.pi').count() === 9, tag + 'dashboard summary: 3 groups, one icon per figure');
+  ok(await over() === 0, tag + 'the dashboard fits the screen');
   await p.click('[role="tab"]:nth-of-type(2)'); await p.waitForTimeout(300);
   await p.locator('button', { hasText: /18[./]12[./]2026/ }).first().click(); await p.waitForTimeout(300);
   const tg = p.locator('[data-qtoggle]').first(); if ((await tg.getAttribute('aria-expanded')) !== 'true') await tg.click();
   await p.waitForSelector('[data-ip="pay"] [data-padd]');
   ok(await over() === 0, tag + 'the open quote fits the screen');
   ok(await p.locator('[data-calcmore]').evaluate((e) => !e.open), tag + 'cost / VAT / margin details folded');
+  ok(await p.locator('[data-iq-view] svg.pi, [data-iq-full] svg.pi, [data-iq-dup] svg.pi, [data-iq-del] svg.pi, [data-ip="pay"] [data-padd] svg.pi').count() === 5, tag + 'view / edit / duplicate / delete / pay buttons have their icon');
   await p.click('[data-ip="pay"] [data-padd]');
   ok(await p.inputValue('.pro-modal input[name="amount"]') === '598.26', tag + 'the window offers the balance');
   ok(await p.isChecked('.pro-modal input[value="transfer"]'), tag + 'bank transfer chosen by default');
+  ok(await p.locator('.pro-modal .pro-pm svg.pi').count() === 6, tag + 'each payment method has its icon');
   await p.setInputFiles('.pro-modal [data-pfile]', proof);
   await p.waitForSelector('.pro-modal [data-prm]');
   ok(await over() === 0, tag + 'the payment window fits the screen');
@@ -99,6 +111,8 @@ async function run(lang, w, h, full) {
   d = await db(); pay = d.orders[0].data.payments;
   ok(pay.length === 1 && pay[0].amount === 300 && pay[0].method === 'cash' && pay[0].doc === d.docs[0].id, tag + 'edit keeps the proof');
   ok(await p.locator('[data-ip="pay"] .pro-paybtn').count() === 1, tag + 'a balance left brings the button back');
+  ok((await p.innerText('.pro-qhead')).split(/298[.,]26/).length === 2, tag + 'the quote line says its balance once');
+  ic = await icons(); ok(ic.broken === 0, tag + 'no icon missing in the customer file');
   await p.click('[data-ip="pay"] [data-padd]'); await p.fill('.pro-modal input[name="amount"]', '0'); await p.click('.pro-modal [data-psave]');
   ok((await p.innerText('.pro-modal [data-pmsg]')).trim().length > 0, tag + 'an empty amount is refused with a message');
   await p.click('.pro-modal [data-mclose]');
