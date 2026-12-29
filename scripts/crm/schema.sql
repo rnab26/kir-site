@@ -365,3 +365,94 @@ revoke all on function public.boutique_ledger_delete(text) from public, anon;
 grant execute on function public.boutique_ledger() to authenticated;
 grant execute on function public.boutique_ledger_save(jsonb) to authenticated;
 grant execute on function public.boutique_ledger_delete(text) to authenticated;
+-- ---------- supplier invoices read by Claude (migration boutique_ledger_ai, 2026-12-29) ----------
+-- boutique.docs.kind: 'quote' (paper quote, as before) or 'bill' (supplier invoice of boutique.ledger, data->>'doc' = docs.id).
+-- The reader asks for the kinds it knows (p_kinds); an older reader (no p_kinds) only ever gets paper quotes.
+-- boutique_agent_bill writes what was read on the invoice into its ledger row, only into the fields listed in data.aiFill
+-- (those Raphael left empty), and marks the row ai = 'check' (to be checked by Raphael) or 'error' after two failed tries.
+alter table boutique.docs add column if not exists kind text not null default 'quote';
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'docs_kind_check') then
+    alter table boutique.docs add constraint docs_kind_check check (kind in ('quote', 'bill'));
+  end if;
+end $$;
+
+create or replace function public.boutique_doc_add(p jsonb) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare v_id text := p->>'id'; v_body bytea; v_mime text := lower(coalesce(p->>'mime', ''));
+begin
+  if not public.boutique_is_staff() then raise exception 'not_staff' using errcode = '42501'; end if;
+  if v_id is null or v_id !~ '^DOC-[0-9A-Z]{10}$' then raise exception 'bad_id' using errcode = '22023'; end if;
+  if v_mime not in ('image/jpeg', 'image/png', 'image/webp', 'application/pdf') then raise exception 'bad_type' using errcode = '22023'; end if;
+  v_body := decode(p->>'b64', 'base64');
+  if v_body is null or length(v_body) = 0 or length(v_body) > 10485760 then raise exception 'too_big' using errcode = '22023'; end if;
+  insert into boutique.docs (id, order_id, client_id, name, mime, size, body, note, ai_state, kind, created_by)
+  values (v_id, nullif(p->>'order_id', ''), nullif(p->>'client_id', ''), left(coalesce(p->>'name', ''), 200), v_mime, length(v_body), v_body,
+    left(coalesce(p->>'note', ''), 2000), case when coalesce((p->>'analyze')::boolean, false) then 'pending' else 'none' end,
+    case when p->>'kind' = 'bill' then 'bill' else 'quote' end, auth.uid());
+  return jsonb_build_object('id', v_id, 'size', length(v_body));
+end $$;
+
+create or replace function public.boutique_docs(p_since timestamptz default null) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not public.boutique_is_staff() then raise exception 'not_staff' using errcode = '42501'; end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('id', d.id, 'order_id', d.order_id, 'client_id', d.client_id, 'name', d.name, 'mime', d.mime, 'size', d.size,
+      'note', d.note, 'ai_state', d.ai_state, 'ai_note', d.ai_note, 'ai_at', d.ai_at, 'kind', d.kind, 'created_at', d.created_at, 'updated_at', d.updated_at) order by d.created_at desc)
+    from boutique.docs d where p_since is null or d.updated_at > p_since), '[]'::jsonb);
+end $$;
+
+drop function if exists public.boutique_agent_next(text);
+create or replace function public.boutique_agent_next(p_token text, p_kinds text[] default array['quote']) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare d boutique.docs%rowtype; v_l boutique.ledger%rowtype;
+begin
+  perform boutique.agent_check(p_token);
+  select * into d from boutique.docs
+  where (ai_state = 'pending' or (ai_state = 'running' and ai_at < now() - interval '15 minutes')) and kind = any(coalesce(p_kinds, array['quote']))
+  order by created_at limit 1 for update skip locked;
+  if d.id is null then return jsonb_build_object('doc', null); end if;
+  update boutique.docs set ai_state = 'running', ai_at = now(), ai_tries = ai_tries + 1, updated_at = now() where id = d.id;
+  if d.kind = 'bill' then select * into v_l from boutique.ledger where kind = 'bill' and data->>'doc' = d.id limit 1; end if;
+  return jsonb_build_object(
+    'doc', jsonb_build_object('id', d.id, 'name', d.name, 'mime', d.mime, 'note', d.note, 'order_id', d.order_id, 'client_id', d.client_id, 'kind', d.kind,
+      'tries', d.ai_tries + 1, 'b64', replace(encode(d.body, 'base64'), E'\n', '')),
+    'order', (select o.data from boutique.orders o where o.id = d.order_id),
+    'client', (select c.data from boutique.clients c where c.id = d.client_id),
+    'bill', v_l.id,
+    'sup', (select s.name from boutique.suppliers s where s.code = v_l.sup));
+end $$;
+grant execute on function public.boutique_agent_next(text, text[]) to anon, authenticated;
+
+create or replace function public.boutique_agent_bill(p_token text, p_doc text, p_bill jsonb, p_error text default null) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare d boutique.docs%rowtype; v_l boutique.ledger%rowtype; v_at timestamptz := now(); v_ai jsonb; v_add jsonb; v_state text;
+begin
+  perform boutique.agent_check(p_token);
+  select * into d from boutique.docs where id = p_doc and kind = 'bill' for update;
+  if d.id is null then raise exception 'no_doc' using errcode = '22023'; end if;
+  select * into v_l from boutique.ledger where kind = 'bill' and data->>'doc' = d.id limit 1 for update;
+  if p_error is not null or p_bill is null then
+    v_state := case when d.ai_tries >= 2 then 'error' else 'pending' end;
+    update boutique.docs set ai_state = v_state, ai_note = left(coalesce(p_error, 'no result'), 500), ai_at = v_at, updated_at = v_at where id = d.id;
+    if v_l.id is not null and v_state = 'error' then
+      update boutique.ledger set data = data || jsonb_build_object('ai', 'error', 'ai_note', left(coalesce(p_error, ''), 300)), updated_at = v_at where id = v_l.id;
+    end if;
+    return jsonb_build_object('doc', d.id, 'state', v_state, 'bill', v_l.id);
+  end if;
+  v_ai := jsonb_strip_nulls(jsonb_build_object(
+    'no', nullif(left(trim(coalesce(p_bill->>'no', '')), 60), ''),
+    'date', case when coalesce(p_bill->>'date', '') ~ '^\d{4}-\d{2}-\d{2}$' then p_bill->>'date' end,
+    'ht', case when jsonb_typeof(p_bill->'ht') = 'number' and (p_bill->>'ht')::numeric >= 0 then round((p_bill->>'ht')::numeric, 2) end,
+    'vat', case when jsonb_typeof(p_bill->'vat') = 'number' and (p_bill->>'vat')::numeric >= 0 then round((p_bill->>'vat')::numeric, 2) end,
+    'ttc', case when jsonb_typeof(p_bill->'ttc') = 'number' and (p_bill->>'ttc')::numeric >= 0 then round((p_bill->>'ttc')::numeric, 2) end));
+  if v_l.id is not null then
+    select coalesce(jsonb_object_agg(e.key, e.value), '{}'::jsonb) into v_add from jsonb_each(v_ai) e
+      where e.key in (select jsonb_array_elements_text(case when jsonb_typeof(v_l.data->'aiFill') = 'array' then v_l.data->'aiFill' else '[]'::jsonb end));
+    update boutique.ledger set data = (data - 'aiFill') || v_add || jsonb_build_object('ai', 'check', 'ai_note', left(coalesce(p_bill->>'summary', ''), 300),
+      'ai_sup', left(coalesce(p_bill->>'supplier', ''), 120)), updated_at = v_at where id = v_l.id;
+  end if;
+  update boutique.docs set ai_state = 'done', ai_note = left(coalesce(p_bill->>'summary', ''), 500), ai_at = v_at, updated_at = v_at where id = d.id;
+  return jsonb_build_object('doc', d.id, 'state', 'done', 'bill', v_l.id);
+end $$;
+grant execute on function public.boutique_agent_bill(text, text, jsonb, text) to anon, authenticated;

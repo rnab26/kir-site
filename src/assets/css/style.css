@@ -1673,3 +1673,16 @@ body.pro-modal-open { overflow: hidden; }
   .pro-grid .pro-pay .pi { margin: 0; }
   .pro-acnums { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+/* /pro/ : facture lue par Claude (en cours / à vérifier / illisible) */
+.pro-pay.pay-ai-pending { background: color-mix(in srgb, #2563eb 12%, var(--surface)); color: #1d4ed8; }
+.pro-pay.pay-ai-check { background: color-mix(in srgb, #d97706 16%, var(--surface)); color: #92400e; }
+.pro-pay.pay-ai-error { background: color-mix(in srgb, #b42318 12%, var(--surface)); color: #b42318; }
+.pro-grid .g-ai { color: #92400e; font-weight: 600; }
+.pro-bai { font-weight: 600; }
+.pro-aicheck { color: #92400e; }
+.pro-aicheck small { display: block; color: var(--muted); }
+@media (max-width: 400px) {
+  .pro-grid th, .pro-grid td { padding: 6px 4px; font-size: .78rem; }
+  .pro-grid .g-clip { margin-inline-start: .2em; }
+  .pro-grid .pro-pay { padding-inline: 4px; }
+}
