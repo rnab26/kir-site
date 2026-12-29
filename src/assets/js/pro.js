@@ -16,6 +16,87 @@
   var Q = null, DATA = {}, LIST = [];
   // Aide repliée : une icône ⓘ qui montre le texte au toucher (Raphaël, 22/12 : « moins de phrases d'aide »).
   function tip(k, v) { var s = String(t(k)); Object.keys(v || {}).forEach(function (x) { s = s.replace('{' + x + '}', v[x]); }); return '<span class="pro-tip"><button type="button" class="pro-tip-b" data-tip aria-expanded="false" aria-label="' + esc(t('tipLbl')) + '">ⓘ</button><span class="pro-tip-t" hidden>' + esc(s) + '</span></span>'; }
+  /* ---------- icons ----------
+     Raphaël, 29/12 : « des petits logos […] modification, supprimer, dupliquer, entrée, sortie, à mettre de côté, TVA […] plus visible
+     et agréable ». One set of line pictograms (drawn after Lucide, ISC licence), put once in the page as <symbol>s; ic('name') places
+     one anywhere, in the colour of the text around it. The maps below give each status, payment state, payment method and tab its icon. */
+  var ICO = {
+    'pencil': '<path d="M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/><path d="m15 5 4 4"/>',
+    'trash': '<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M10 11v6"/><path d="M14 11v6"/>',
+    'copy': '<rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2"/>',
+    'archive': '<rect x="2" y="3" width="20" height="5" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/>',
+    'unarchive': '<rect x="2" y="3" width="20" height="5" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h2"/><path d="M20 8v11a2 2 0 0 1-2 2h-2"/><path d="m9 15 3-3 3 3"/><path d="M12 12v9"/>',
+    'eye': '<path d="M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0"/><circle cx="12" cy="12" r="3"/>',
+    'eye-off': '<path d="M10.73 5.08a10.74 10.74 0 0 1 11.2 6.57 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-1.44 2.49"/><path d="M14.08 14.16a3 3 0 0 1-4.24-4.24"/><path d="M17.48 17.5a10.75 10.75 0 0 1-15.42-5.15 1 1 0 0 1 0-.7 10.75 10.75 0 0 1 4.45-5.14"/><path d="m2 2 20 20"/>',
+    'open': '<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
+    'edit': '<path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.38 2.63a1 1 0 0 1 3 3l-9.02 9.01a2 2 0 0 1-.85.5l-2.87.84a.5.5 0 0 1-.62-.62l.84-2.87a2 2 0 0 1 .5-.85z"/>',
+    'phone': '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/>',
+    'mail': '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>',
+    'chat': '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22z"/><path d="M8.5 10.5c.5 2 2.5 4 4.5 4.5l1.2-1.2 2.3 1-.5 1.7c-4 .5-8.5-4-8-8l1.7-.5 1 2.3z"/>',
+    'send': '<path d="M14.54 21.69a.5.5 0 0 0 .94-.03l6.5-19a.5.5 0 0 0-.64-.64l-19 6.5a.5.5 0 0 0-.02.94l7.93 3.18a2 2 0 0 1 1.11 1.11z"/><path d="m21.85 2.15-10.94 10.94"/>',
+    'plus': '<path d="M5 12h14"/><path d="M12 5v14"/>',
+    'file-plus': '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M9 15h6"/><path d="M12 18v-6"/>',
+    'file-text': '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/>',
+    'camera': '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3"/>',
+    'image': '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.09-3.09a2 2 0 0 0-2.82 0L6 21"/>',
+    'user': '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+    'user-plus': '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6"/><path d="M22 11h-6"/>',
+    'users': '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+    'dashboard': '<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>',
+    'truck': '<path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.62l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/>',
+    'sliders': '<path d="M21 4h-7"/><path d="M10 4H3"/><path d="M21 12h-9"/><path d="M8 12H3"/><path d="M21 20h-5"/><path d="M12 20H3"/><path d="M14 2v4"/><path d="M8 10v4"/><path d="M16 18v4"/>',
+    'check': '<path d="M20 6 9 17l-5-5"/>',
+    'check-circle': '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+    'x': '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+    'x-circle': '<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/>',
+    'bell': '<path d="M10.27 21a2 2 0 0 0 3.46 0"/><path d="M3.26 15.33A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.67C19.41 13.96 18 12.5 18 8A6 6 0 0 0 6 8c0 4.5-1.41 5.96-2.74 7.33"/>',
+    'banknote': '<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01M18 12h.01"/>',
+    'wallet': '<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>',
+    'in': '<circle cx="12" cy="12" r="10"/><path d="M12 7v9"/><path d="m8 12 4 4 4-4"/>',
+    'out': '<circle cx="12" cy="12" r="10"/><path d="M12 17V8"/><path d="m8 12 4-4 4 4"/>',
+    'back': '<path d="M19 12H5"/><path d="m12 19-7-7 7-7"/>',
+    'next': '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
+    'rotate': '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
+    'piggy': '<path d="M19 5c-1.5 0-2.8 1.4-3 2-3.5-1.5-11-.3-11 5 0 1.8 0 3 2 4.5V20h4v-2h3v2h4v-4c1-.5 1.7-1 2-2h2v-4h-2c0-1-.5-1.5-1-2V5z"/><path d="M2 9v1c0 1.1.9 2 2 2h1"/><path d="M16 11h.01"/>',
+    'percent': '<path d="M19 5 5 19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/>',
+    'trend': '<path d="M22 7 13.5 15.5 8.5 10.5 2 17"/><path d="M16 7h6v6"/>',
+    'hourglass': '<path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.17a2 2 0 0 0-.59-1.42L12 12l-4.41 4.41A2 2 0 0 0 7 17.83V22"/><path d="M7 2v4.17a2 2 0 0 0 .59 1.42L12 12l4.41-4.41A2 2 0 0 0 17 6.17V2"/>',
+    'moon': '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/>',
+    'alert': '<circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/>',
+    'coins': '<circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/>',
+    'clip': '<path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/>',
+    'clipboard': '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>',
+    'download': '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
+    'upload': '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>',
+    'refresh': '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
+    'log-in': '<path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="m10 17 5-5-5-5"/><path d="M15 12H3"/>',
+    'log-out': '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>',
+    'eraser': '<path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/>',
+    'list-checks': '<path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/>',
+    'list-plus': '<path d="M11 12H3"/><path d="M16 6H3"/><path d="M16 18H3"/><path d="M18 9v6"/><path d="M21 12h-6"/>',
+    'note': '<path d="M16 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8z"/><path d="M15 3v4a2 2 0 0 0 2 2h4"/>',
+    'folder': '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z"/>',
+    'package': '<path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"/><path d="M12 22V12"/><path d="m3.3 7 7.7 4.73a2 2 0 0 0 2 0L20.7 7"/>',
+    'receipt': '<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 17.5v-11"/>',
+    'tag': '<path d="M12.59 2.59A2 2 0 0 0 11.17 2H4a2 2 0 0 0-2 2v7.17a2 2 0 0 0 .59 1.42l8.7 8.7a2.43 2.43 0 0 0 3.42 0l6.58-6.58a2.43 2.43 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r="1"/>',
+    'save': '<path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"/><path d="M7 3v4a1 1 0 0 0 1 1h7"/>',
+    'search': '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+    'globe': '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>',
+    'bank': '<path d="M3 22h18"/><path d="M6 18v-7"/><path d="M10 18v-7"/><path d="M14 18v-7"/><path d="M18 18v-7"/><path d="m12 2 8 5H4z"/>',
+    'card': '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/>',
+    'smartphone': '<rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/>',
+    'cheque': '<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h5"/><path d="M6 14h12"/>',
+    'dot': '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="1"/>',
+    'link': '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+    'sparkles': '<path d="M9.94 15.5A2 2 0 0 0 8.5 14.06l-6.14-1.58a.5.5 0 0 1 0-.96L8.5 9.94A2 2 0 0 0 9.94 8.5l1.58-6.14a.5.5 0 0 1 .96 0l1.58 6.14a2 2 0 0 0 1.44 1.44l6.14 1.58a.5.5 0 0 1 0 .96l-6.14 1.58a2 2 0 0 0-1.44 1.44l-1.58 6.14a.5.5 0 0 1-.96 0z"/>'
+  };
+  if (!document.getElementById('pi-sprite')) document.body.insertAdjacentHTML('afterbegin', '<svg id="pi-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden">' +
+    Object.keys(ICO).map(function (k) { return '<symbol id="pi-' + k + '" viewBox="0 0 24 24">' + ICO[k] + '</symbol>'; }).join('') + '</svg>');
+  function ic(n, cls) { return '<svg class="pi' + (cls ? ' ' + cls : '') + '" aria-hidden="true" focusable="false"><use href="#pi-' + n + '"></use></svg>'; }
+  var STI = { draft: 'pencil', quote: 'file-text', sent: 'send', check: 'globe', confirmed: 'check-circle', ordered: 'truck', delivered: 'package', cancelled: 'x-circle' };
+  var PAYI = { none: 'alert', part: 'coins', full: 'check-circle' };
+  var PMI = { transfer: 'bank', cash: 'banknote', bit: 'smartphone', check: 'cheque', card: 'card', other: 'dot' };
+  var TABI = { todo: 'dashboard', clients: 'users', fourn: 'truck', hist: 'file-text', cfg: 'sliders', items: 'package', client: 'user', sup: 'truck', pay: 'banknote' };
   var LS = { draft: 'kir-pro-draft-v1', orders: 'kir-pro-orders-v1', cfg: 'kir-pro-cfg-v1', tab: 'kir-pro-tab', clients: 'kir-pro-clients-v1' };
   function load(k, d) { try { var v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } }
   function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { toast(t('saveFail'), true); return false; } }
@@ -218,8 +299,8 @@
   function dueOf(o) { return Math.max(0, round2(totalOf(o) - paidOf(o))); }
   function payState(o) { var tot = totalOf(o), p = paidOf(o); if (!tot && !p) return ''; if (p <= 0) return 'none'; return p + 0.5 >= tot ? 'full' : 'part'; }
   function billable(o) { return o.status === 'confirmed' || o.status === 'ordered' || o.status === 'delivered'; }
-  function payBadge(o) { var s = payState(o); if (!s) return ''; if (s === 'none' && !billable(o)) return ''; return '<span class="pro-pay pay-' + s + '">' + esc(t('pay_' + s)) + (s === 'part' ? ' · ' + esc(t('dueShort')) + ' ' + money(dueOf(o)) : '') + '</span>'; }
-  function stBadge(s) { return '<span class="pro-st st-' + esc(s) + '">' + esc(t('st_' + s)) + '</span>'; }
+  function payBadge(o) { var s = payState(o); if (!s) return ''; if (s === 'none' && !billable(o)) return ''; return '<span class="pro-pay pay-' + s + '">' + ic(PAYI[s]) + esc(t('pay_' + s)) + (s === 'part' ? ' ' + money(paidOf(o)) + ' · ' + esc(t('dueShort')) + ' ' + money(dueOf(o)) : '') + '</span>'; }
+  function stBadge(s) { return '<span class="pro-st st-' + esc(s) + '">' + ic(STI[s] || 'tag') + esc(t('st_' + s)) + '</span>'; }
 
   /* ---------- catalogue ---------- */
   function norm(s) { return String(s || '').toLowerCase().replace(/[\s.\-\/_״׳"']+/g, ''); }
@@ -300,9 +381,9 @@
   function shell() {
     root.innerHTML =
       '<div class="pro">' +
-      '<div class="pro-backbar" data-backbar hidden><button class="btn" type="button" data-back>' + esc(t('backTo')) + '</button></div>' +
-      '<div class="pro-top"><p class="pro-no" data-top></p><div class="pro-top-act"><button class="btn" type="button" data-cap>' + esc(t('capBtn')) + '</button><button class="btn btn-dark" type="button" data-new>' + esc(t('newQuote')) + '</button></div></div>' +
-      '<nav class="pro-tabs" role="tablist">' + NAV.map(function (k) { return '<button type="button" role="tab" data-tab="' + k + '" aria-selected="false">' + esc(t('tab_' + k)) + '<span class="pro-badge" data-tbadge="' + k + '" hidden></span></button>'; }).join('') + '</nav>' +
+      '<div class="pro-backbar" data-backbar hidden><button class="btn" type="button" data-back>' + ic('back', 'pi-dir') + esc(t('backTo')) + '</button></div>' +
+      '<div class="pro-top"><p class="pro-no" data-top></p><div class="pro-top-act"><button class="btn" type="button" data-cap>' + ic('camera') + esc(t('capBtn')) + '</button><button class="btn btn-dark" type="button" data-new>' + ic('file-plus') + esc(t('newQuote')) + '</button></div></div>' +
+      '<nav class="pro-tabs" role="tablist">' + NAV.map(function (k) { return '<button type="button" role="tab" data-tab="' + k + '" aria-selected="false">' + ic(TABI[k]) + esc(t('tab_' + k)) + '<span class="pro-badge" data-tbadge="' + k + '" hidden></span></button>'; }).join('') + '</nav>' +
       TOP.map(function (k) { return '<section class="pro-pane" data-pane="' + k + '" role="tabpanel" hidden></section>'; }).join('') +
       '</div>';
     $$('[data-tab]').forEach(function (b) { b.addEventListener('click', function () { var k = b.getAttribute('data-tab'); if (k === 'clients') view.client = null; show(k); }); });
@@ -390,31 +471,38 @@
   // Marge d'un devis accepté (réservée au personnel connecté : les coûts ne sont chargés que pour lui, jamais dans un devis partagé) : costTotals sur les lignes dont le coût est connu.
   function marginOf(o) { var f = full(o), C = costTotals(f, Q.totals(f)); return { mg: C.any ? C.margin : 0, net: C.any ? C.margin + C.cost : 0, miss: C.miss, any: C.any }; }
   function summary() {
-    var r = {}, m = today().slice(0, 7), cash = { cash: 0, card: 0, other: 0 }, g = { mm: 0, mt: 0, nm: 0, nt: 0, netm: 0, nett: 0, miss: 0, v: { out: 0, inn: 0, n: 0, miss: 0 } };
+    var r = {}, m = today().slice(0, 7), cash = {}, g = { mm: 0, mt: 0, nm: 0, nt: 0, netm: 0, nett: 0, cm: 0, miss: 0, v: { out: 0, inn: 0, n: 0, miss: 0 } };
     BK.forEach(function (k) { r[k] = { n: 0, sum: 0 }; });
     orders.forEach(function (o) {
       var b = bucketsOf(o);
       Object.keys(b).forEach(function (k) { r[k].n++; r[k].sum += k === 'due' ? dueOf(o) : k === 'part' ? paidOf(o) : totalOf(o); });
-      if (b.won && showCost()) { var x = marginOf(o); if (x.any) { g.mt += x.mg; g.nett += x.net; g.nt++; if (String(o.acceptedAt || o.date || '').slice(0, 7) === m) { g.mm += x.mg; g.netm += x.net; g.nm++; } } g.miss += x.miss;
+      if (b.won && showCost()) { var x = marginOf(o); if (x.any) { g.mt += x.mg; g.nett += x.net; g.nt++; if (String(o.acceptedAt || o.date || '').slice(0, 7) === m) { g.mm += x.mg; g.netm += x.net; g.cm += x.net - x.mg; g.nm++; } } g.miss += x.miss;
         if (String(o.acceptedAt || o.date || '').slice(0, 7) === m) { var f = full(o), V = vatCalc(f, Q.totals(f)); g.v.out += V.out; g.v.inn += V.inn; g.v.n++; g.v.miss += V.miss; } }
-      (o.payments || []).forEach(function (p) { if (String(p.date || '').slice(0, 7) === m) cash[p.method === 'cash' || p.method === 'card' ? p.method : 'other'] += +p.amount || 0; });
+      (o.payments || []).forEach(function (p) { if (String(p.date || '').slice(0, 7) === m) { var k = PM.indexOf(p.method) >= 0 ? p.method : 'other'; cash[k] = (cash[k] || 0) + (+p.amount || 0); } });
     });
     r.month = cash; r.mg = g; return r;
   }
+  /* Résumé du tableau de bord (Raphaël, 29/12 : « les résumés […] c'est trop embrouillant ») : trois groupes titrés, une icône et une
+     couleur par chiffre — devis (en cours, en attente, endormis), argent (à encaisser, acomptes, entré ce mois), marge et TVA (achats =
+     ce qui sort, marge, TVA à mettre de côté). Sur un téléphone chaque carte devient une ligne : icône, libellé, montant. */
   function summaryHtml() {
-    var r = summary(), c = r.month, mon = c.cash + c.card + c.other;
-    var card = function (k, val, sub) { return '<button type="button" class="pro-kpi pro-sum-' + k + '" data-bucket="' + k + '"><b>' + val + '</b><span>' + esc(t('b_' + k)) + '</span>' + (sub ? '<small>' + sub + '</small>' : '') + '</button>'; };
+    var r = summary(), c = r.month, mon = 0, g = r.mg;
+    Object.keys(c).forEach(function (k) { mon += c[k]; });
+    var card = function (k, icon, val, lab, sub, cls) {
+      var go = BK.indexOf(k) >= 0 || k === 'month', tag = go ? 'button' : 'div';
+      return '<' + tag + (go ? ' type="button" data-bucket="' + k + '"' : '') + ' class="pro-kpi pro-sum-' + k + (cls ? ' ' + cls : '') + '"><span class="pro-kpi-i">' + ic(icon) + '</span><b>' + val + '</b><span class="pro-kpi-l">' + esc(lab) + '</span>' + (sub ? '<small>' + sub + '</small>' : '') + '</' + tag + '>';
+    };
     var n = function (k) { return esc(t('nQuotes').replace('{n}', r[k].n)); };
-    var g = r.mg, mgc = function (k, v, cnt, net, miss) { return '<div class="pro-kpi pro-sum-mg' + (v < 0 ? ' neg' : '') + '"><b>' + money(v) + '</b><span>' + esc(t(k)) + '</span><small>' + esc(t('nQuotes').replace('{n}', cnt)) + (net > 0 ? ' · ' + Math.round(v / net * 100) + '%' : '') + (miss ? ' · ' + esc(t('mgMiss').replace('{n}', miss)) : '') + '</small></div>'; };
-    var vatc = function (v) { return '<div class="pro-kpi pro-sum-vat"><b>' + money(round2(v.out - v.inn)) + '</b><span>' + esc(t('vatMonth')) + '</span><small>' + esc(t('vatOut')) + ' ' + money(round2(v.out)) + ' · ' + esc(t('vatIn')) + ' ' + money(round2(v.inn)) + (v.miss ? ' · ' + esc(t('vatMiss').replace('{n}', v.miss)) : '') + '</small></div>'; };
-    return '<div class="pro-sum">' +
-      card('open', money(r.open.sum), n('open')) +
-      card('wait', money(r.wait.sum), n('wait')) +
-      card('sleep', money(r.sleep.sum), n('sleep')) +
-      card('due', money(r.due.sum), n('due')) +
-      card('part', money(r.part.sum), n('part')) +
-      card('month', money(mon), esc(t('pm_cash')) + ' ' + money(c.cash) + ' · ' + esc(t('pm_card')) + ' ' + money(c.card) + (c.other ? ' · ' + esc(t('pm_other')) + ' ' + money(c.other) : '')) +
-      (showCost() ? mgc('mgMonth', g.mm, g.nm, g.netm, 0) + mgc('mgTotal', g.mt, g.nt, g.nett, g.miss) + vatc(g.v) : '') +
+    var grp = function (icon, title, cards) { return '<section class="pro-sumg"><h3 class="pro-sumh">' + ic(icon) + esc(t(title)) + '</h3><div class="pro-kgrid">' + cards + '</div></section>'; };
+    var methods = PMO.filter(function (k) { return c[k]; }).map(function (k) { return esc(t('pm_' + k)) + ' ' + money(round2(c[k])); }).join(' · ');
+    var pct = g.netm > 0 ? Math.round(g.mm / g.netm * 100) + '% · ' : '';
+    return '<div class="pro-dash">' +
+      grp('file-text', 'g_quotes', card('open', 'file-text', money(r.open.sum), t('b_open'), n('open')) + card('wait', 'hourglass', money(r.wait.sum), t('b_wait'), n('wait')) + card('sleep', 'moon', money(r.sleep.sum), t('b_sleep'), n('sleep'))) +
+      grp('wallet', 'g_money', card('due', 'alert', money(r.due.sum), t('b_due'), n('due')) + card('part', 'coins', money(r.part.sum), t('b_part'), n('part')) + card('month', 'in', money(round2(mon)), t('b_month'), methods)) +
+      (showCost() ? grp('trend', 'g_profit',
+        card('buy', 'out', money(round2(g.cm)), t('b_buy'), esc(t('nQuotes').replace('{n}', g.nm))) +
+        card('mg', 'trend', money(round2(g.mm)), t('mgMonth'), pct + esc(t('mgTotalS').replace('{x}', money(round2(g.mt)))) + (g.miss ? ' · ' + esc(t('mgMiss').replace('{n}', g.miss)) : ''), g.mm < 0 ? 'neg' : '') +
+        card('vat', 'piggy', money(round2(g.v.out - g.v.inn)), t('vatMonth'), esc(fill(t('vatSub'), { out: money(round2(g.v.out)), 'in': money(round2(g.v.inn)) })) + (g.v.miss ? ' · ' + esc(t('vatMiss').replace('{n}', g.v.miss)) : ''))) : '') +
       '</div>';
   }
   function orderLine(o, extra, actions) {
@@ -425,31 +513,32 @@
     var pane = paneEl('todo'), L = todoLists();
     var h = summaryHtml();
     if (DB && !cloud.staff) h += '<p class="note pro-private">' + esc(t('todoLocal')) + ' <button class="link" type="button" data-go="cfg">' + esc(t('tab_cfg')) + '</button></p>';
-    var sec = function (id, title, items) { return items ? '<section class="pro-todo" id="todo-' + id + '"><h3>' + esc(title) + '</h3><ul>' + items + '</ul></section>' : ''; };
+    var SECI = { read: 'sparkles', review: 'eye', check: 'globe', send: 'send', follow: 'bell', order: 'truck', pay: 'banknote', tasks: 'list-checks' };
+    var sec = function (id, title, items) { return items ? '<section class="pro-todo" id="todo-' + id + '"><h3>' + ic(SECI[id]) + esc(title) + '</h3><ul>' + items + '</ul></section>' : ''; };
     var stale = cloud.staff && !agentOnline();
     h += sec('read', t('tRead'), L.read.map(function (d) {
       var o = orderById(d.order_id), who = (o && oName(o)) || d.name || t('noName');
       var st = d.ai_state === 'error' ? '<em class="err">' + esc(t('aiFail')) + (d.ai_note ? ' : ' + esc(d.ai_note) : '') + '</em>' : esc(d.ai_state === 'running' ? t('aiRunning') : t('aiPending')) + ' · ' + esc(fmtDT(d.created_at));
       return '<li class="pro-todo-i"><div class="pro-todo-t"><b>' + esc(who) + '</b><small>' + st + (d.ai_state !== 'error' && stale ? ' · <em class="err">' + esc(t('agentStale')) + '</em>' : '') + '</small></div>' +
-        '<div class="pro-todo-a"><button class="btn" type="button" data-doc="' + esc(d.id) + '">' + esc(t('docSee')) + '</button>' +
-        (d.ai_state === 'error' ? '<button class="btn" type="button" data-reread="' + esc(d.id) + '">' + esc(t('aiRetry')) + '</button>' : '') +
-        (o ? '<button class="btn" type="button" data-open="' + esc(o.id) + '">' + esc(t('aiManual')) + '</button>' : '') + '</div></li>';
+        '<div class="pro-todo-a"><button class="btn" type="button" data-doc="' + esc(d.id) + '">' + ic('eye') + esc(t('docSee')) + '</button>' +
+        (d.ai_state === 'error' ? '<button class="btn" type="button" data-reread="' + esc(d.id) + '">' + ic('refresh') + esc(t('aiRetry')) + '</button>' : '') +
+        (o ? '<button class="btn" type="button" data-open="' + esc(o.id) + '">' + ic('pencil') + esc(t('aiManual')) + '</button>' : '') + '</div></li>';
     }).join(''));
-    h += sec('review', t('tReview'), L.review.map(function (o) { var u = o.items.filter(function (x) { return x.nf || x.chk; }).length; return orderLine(o, '<span class="pro-src">' + esc(t('srcPaper')) + '</span>' + (u ? ' <em class="err">' + esc(t('unresolvedShort').replace('{n}', u)) + '</em>' : ''), '<button class="btn btn-dark" type="button" data-open="' + esc(o.id) + '">' + esc(t('aiCheckBtn')) + '</button>'); }).join(''));
-    h += sec('check', t('tCheck'), L.check.map(function (o) { return orderLine(o, '<span class="pro-src' + (seen[o.id] ? '' : ' new') + '">' + esc(seen[o.id] ? t('srcSite') : t('isNew')) + '</span>', '<button class="btn" type="button" data-open="' + esc(o.id) + '">' + esc(t('open')) + '</button>'); }).join(''));
-    h += sec('send', t('tSend'), L.send.map(function (o) { return orderLine(o, esc(fmtD(o.updated || o.date)), '<button class="btn" type="button" data-open="' + esc(o.id) + '" data-st="client">' + esc(t('sendOpen')) + '</button>'); }).join(''));
+    h += sec('review', t('tReview'), L.review.map(function (o) { var u = o.items.filter(function (x) { return x.nf || x.chk; }).length; return orderLine(o, '<span class="pro-src">' + esc(t('srcPaper')) + '</span>' + (u ? ' <em class="err">' + esc(t('unresolvedShort').replace('{n}', u)) + '</em>' : ''), '<button class="btn btn-dark" type="button" data-open="' + esc(o.id) + '">' + ic('eye') + esc(t('aiCheckBtn')) + '</button>'); }).join(''));
+    h += sec('check', t('tCheck'), L.check.map(function (o) { return orderLine(o, '<span class="pro-src' + (seen[o.id] ? '' : ' new') + '">' + esc(seen[o.id] ? t('srcSite') : t('isNew')) + '</span>', '<button class="btn" type="button" data-open="' + esc(o.id) + '">' + ic('edit') + esc(t('open')) + '</button>'); }).join(''));
+    h += sec('send', t('tSend'), L.send.map(function (o) { return orderLine(o, esc(fmtD(o.updated || o.date)), '<button class="btn" type="button" data-open="' + esc(o.id) + '" data-st="client">' + ic('send') + esc(t('sendOpen')) + '</button>'); }).join(''));
     h += sec('follow', t('tFollow'), L.follow.map(function (o) {
       return orderLine(o, esc(t('sentAgo').replace('{n}', ageDays(o.sentAt || o.updated))) + (o.follows ? ' · ' + esc(t('followed').replace('{n}', o.follows)) : ''),
-        '<button class="btn btn-wa" type="button" data-follow="' + esc(o.id) + '">' + esc(t('followBtn')) + '</button><button class="btn" type="button" data-setst="confirmed" data-id="' + esc(o.id) + '">' + esc(t('st_confirmed')) + '</button><button class="btn" type="button" data-setst="cancelled" data-id="' + esc(o.id) + '">' + esc(t('lostBtn')) + '</button>');
+        '<button class="btn btn-wa" type="button" data-follow="' + esc(o.id) + '">' + ic('chat') + esc(t('followBtn')) + '</button><button class="btn" type="button" data-setst="confirmed" data-id="' + esc(o.id) + '">' + ic('check-circle') + esc(t('st_confirmed')) + '</button><button class="btn" type="button" data-setst="cancelled" data-id="' + esc(o.id) + '">' + ic('x-circle') + esc(t('lostBtn')) + '</button>');
     }).join(''));
-    h += sec('order', t('tOrder'), L.order.map(function (o) { return orderLine(o, '', '<button class="btn" type="button" data-go="fourn">' + esc(t('tab_fourn')) + '</button>'); }).join(''));
-    h += sec('pay', t('tPay'), L.pay.map(function (o) { return orderLine(o, '<b class="err">' + esc(t('dueShort')) + ' ' + money(dueOf(o)) + '</b>', '<button class="btn" type="button" data-open="' + esc(o.id) + '" data-st="pay">' + esc(t('payAddBtn')) + '</button>'); }).join(''));
+    h += sec('order', t('tOrder'), L.order.map(function (o) { return orderLine(o, '', '<button class="btn" type="button" data-go="fourn">' + ic('truck') + esc(t('tab_fourn')) + '</button>'); }).join(''));
+    h += sec('pay', t('tPay'), L.pay.map(function (o) { return orderLine(o, '<b class="err">' + esc(t('dueShort')) + ' ' + money(dueOf(o)) + '</b>', '<button class="btn" type="button" data-open="' + esc(o.id) + '" data-st="pay">' + ic('banknote') + esc(t('payAddBtn')) + '</button>'); }).join(''));
     h += sec('tasks', t('tTasks'), L.tasks.map(function (x) {
       return '<li class="pro-todo-i' + (x.late ? ' late' : '') + '"><label class="pro-task-chk"><input type="checkbox" data-tdone="' + esc(x.c.id) + '|' + esc(x.tk.id) + '"><span>' + esc(x.tk.text) + '</span></label>' +
         '<div class="pro-todo-a"><small>' + (x.tk.due ? esc(fmtD(x.tk.due + 'T12:00:00')) : '') + '</small><button type="button" class="link" data-client="' + esc(x.c.id) + '">' + esc(x.c.name || t('noName')) + '</button></div></li>';
     }).join(''));
     if (!L.read.length && !L.review.length && !L.check.length && !L.send.length && !L.follow.length && !L.order.length && !L.pay.length && !L.tasks.length)
-      h += '<div class="pro-empty"><p class="lead">' + esc(orders.length || clients.length ? t('todoNone') : t('todoStart')) + '</p><div class="pro-send"><button class="btn" type="button" data-cap2>' + esc(t('capBtn')) + '</button><button class="btn btn-dark" type="button" data-new2>' + esc(t('newQuote')) + '</button></div></div>';
+      h += '<div class="pro-empty"><p class="lead">' + esc(orders.length || clients.length ? t('todoNone') : t('todoStart')) + '</p><div class="pro-send"><button class="btn" type="button" data-cap2>' + ic('camera') + esc(t('capBtn')) + '</button><button class="btn btn-dark" type="button" data-new2>' + ic('file-plus') + esc(t('newQuote')) + '</button></div></div>';
     pane.innerHTML = h;
     bindCommon(pane);
     $$('[data-bucket]', pane).forEach(function (b) { b.addEventListener('click', function () { view.bucket = b.getAttribute('data-bucket') === 'month' ? 'paid' : b.getAttribute('data-bucket'); show('hist'); }); });
@@ -513,7 +602,7 @@
     if (view.client === 'new' || view.edit) return renderClientFile(pane);
     view.cs = view.cs || []; view.sort = view.sort || { k: 'last', d: -1 };
     pane.innerHTML = '<div class="pro-hbar pro-cbar"><input type="search" data-cq autocomplete="off" value="' + esc(view.cq) + '" placeholder="' + esc(t('cSearch')) + '" aria-label="' + esc(t('cSearch')) + '">' +
-      '<button class="btn btn-dark" type="button" data-cnew>+ ' + esc(t('cNew')) + '</button></div>' +
+      '<button class="btn btn-dark" type="button" data-cnew>' + ic('user-plus') + esc(t('cNew')) + '</button></div>' +
       '<div class="pro-chips" role="group">' + CST.map(function (k) { return '<button type="button" class="pro-chip" data-cst="' + k + '" aria-pressed="' + (view.cs.indexOf(k) >= 0) + '"><span class="pro-dot d-' + k + '"></span>' + esc(t('cs_' + k)) + '</button>'; }).join('') + '</div>' +
       '<div class="pro-ctab" data-clist></div>';
     $('[data-cq]', pane).addEventListener('input', function (e) { view.cq = e.target.value; drawClients(); });
@@ -533,7 +622,7 @@
   function drawClients() {
     var pane = paneEl('clients'), box = $('[data-clist]', pane);
     if (!clients.length) {
-      box.innerHTML = '<div class="pro-empty"><p class="lead">' + esc(t('cEmpty')) + '</p><div class="pro-send"><button class="btn" type="button" data-cap3>' + esc(t('capBtn')) + '</button></div></div>';
+      box.innerHTML = '<div class="pro-empty"><p class="lead">' + esc(t('cEmpty')) + '</p><div class="pro-send"><button class="btn" type="button" data-cap3>' + ic('camera') + esc(t('capBtn')) + '</button></div></div>';
       $('[data-cap3]', box).addEventListener('click', function () { openCapture({}); }); return;
     }
     var k = norm(view.cq), d = view.cq.replace(/\D/g, ''), so = view.sort, sc = showCost();
@@ -568,7 +657,7 @@
     var f = function (k, type, extra) { return '<label class="fld"><span>' + esc(t('c_' + k)) + '</span><input name="' + k + '" type="' + type + '" value="' + esc(c[k] || '') + '"' + (extra || '') + '></label>'; };
     return '<form class="pro-client" data-clform novalidate><div class="pro-grid2">' + f('name', 'text', ' autocomplete="off" required') + f('phone', 'tel', ' inputmode="tel" dir="ltr" autocomplete="off"') +
       f('email', 'email', ' dir="ltr" autocomplete="off"') + f('city', 'text') + '</div>' + f('address', 'text') +
-      '<div class="pro-send"><button class="btn btn-dark" type="submit">' + esc(t('cSave')) + '</button><button class="btn" type="button" data-clcancel>' + esc(t('cancel')) + '</button></div><p class="note" data-clmsg aria-live="polite"></p></form>';
+      '<div class="pro-send"><button class="btn btn-dark" type="submit">' + ic('save') + esc(t('cSave')) + '</button><button class="btn" type="button" data-clcancel>' + ic('x') + esc(t('cancel')) + '</button></div><p class="note" data-clmsg aria-live="polite"></p></form>';
   }
   function bindClientForm(pane, c, isNew) {
     var form = $('[data-clform]', pane), msg = $('[data-clmsg]', pane);
@@ -592,14 +681,14 @@
   function docRow(d) {
     var st = d.ai_state === 'pending' || d.ai_state === 'running' ? ' · ' + esc(t('aiPending')) : d.ai_state === 'error' ? ' · <em class="err">' + esc(t('aiFail')) + '</em>' : '';
     return '<li class="pro-drow" data-dr="' + esc(d.id) + '"><button type="button" class="pro-docrow" data-doc="' + esc(d.id) + '"><span class="pro-docico" aria-hidden="true">' + (d.mime === 'application/pdf' ? 'PDF' : 'IMG') + '</span><span>' + esc(d.name || d.id) + '<small>' + esc(fmtDT(d.created_at)) + st + '</small></span></button>' +
-      '<span class="pro-hact"><button class="link" type="button" data-drn>' + esc(t('docRename')) + '</button><button class="link danger" type="button" data-drd>' + esc(t('delete')) + '</button></span></li>';
+      '<span class="pro-hact"><button class="link" type="button" data-drn>' + ic('pencil') + esc(t('docRename')) + '</button><button class="link danger" type="button" data-drd>' + ic('trash') + esc(t('delete')) + '</button></span></li>';
   }
   function bindDocs(box) {
     $$('[data-dr]', box).forEach(function (li) {
       var id = li.getAttribute('data-dr'), d = docById(id); if (!d) return;
       $('[data-drd]', li).addEventListener('click', function () { deleteDoc(id, renderClients); });
       $('[data-drn]', li).addEventListener('click', function () {
-        li.innerHTML = '<form class="pro-docren" novalidate><input type="text" name="n" value="' + esc(d.name || '') + '" maxlength="200" aria-label="' + esc(t('docRename')) + '"><button class="btn btn-dark" type="submit">' + esc(t('cSave')) + '</button><button class="btn" type="button" data-drc>' + esc(t('cancel')) + '</button></form>';
+        li.innerHTML = '<form class="pro-docren" novalidate><input type="text" name="n" value="' + esc(d.name || '') + '" maxlength="200" aria-label="' + esc(t('docRename')) + '"><button class="btn btn-dark" type="submit">' + ic('save') + esc(t('cSave')) + '</button><button class="btn" type="button" data-drc>' + ic('x') + esc(t('cancel')) + '</button></form>';
         var f = $('form', li); f.n.focus(); f.n.select();
         f.addEventListener('submit', function (e) { e.preventDefault(); renameDoc(id, f.n.value, renderClients); });
         $('[data-drc]', li).addEventListener('click', renderClients);
@@ -610,7 +699,7 @@
      Le devis ouvert devient le brouillon courant : l'éditeur de lignes (renderItems / drawLines), les paiements (renderPay) et l'enregistrement
      (touch → upsert → pushOrder) sont ceux de l'onglet éditeur, simplement dessinés dans ce bloc (voir P()). */
   function qSummary(o) {
-    return esc(fmtD(o.date)) + ' · ' + money(totalOf(o)) + ' · ' + stBadge(o.status) + ' ' + payBadge(o) + (o.source === 'paper' ? ' <span class="pro-src">' + esc(t('srcPaper')) + '</span>' : '') + (paidOf(o) > 0 && dueOf(o) > 0 ? ' <b class="err">' + esc(t('payDue')) + ' ' + money(dueOf(o)) + '</b>' : '');
+    return '<span>' + esc(fmtD(o.date)) + '</span><b class="pro-qtot">' + money(totalOf(o)) + '</b>' + stBadge(o.status) + ' ' + payBadge(o) + (o.source === 'paper' ? ' <span class="pro-src">' + esc(t('srcPaper')) + '</span>' : '');
   }
   function qItem(o) {
     var open = view.q === o.id;
@@ -632,10 +721,10 @@
     if (!loadOrder(id)) { view.q = null; renderClients(); return; }
     inl = box;
     box.innerHTML = '<div data-ip="pay"></div><div class="pro-qact">' +
-      (OPEN.indexOf(draft.status) >= 0 && draft.items.length ? '<button class="btn btn-ok" type="button" data-iq-ok>✓ ' + esc(t('qAccept')) + '</button>' : '') +
-      '<label class="pro-qst"><span>' + esc(t('status')) + '</span><select data-iq-st>' + ST.map(function (x) { return '<option value="' + x + '"' + (draft.status === x ? ' selected' : '') + '>' + esc(t('st_' + x)) + '</option>'; }).join('') + '</select></label>' +
-      '<button class="btn" type="button" data-iq-view>' + esc(t('qView')) + '</button><button class="btn" type="button" data-iq-full>' + esc(t('qFull')) + '</button><button class="btn" type="button" data-iq-dup>' + esc(t('duplicate')) + '</button><button class="link danger" type="button" data-iq-del>' + esc(t('delete')) + '</button></div>' +
-      '<h5>' + esc(t('tab_items')) + '</h5><div data-ip="items"></div>';
+      (OPEN.indexOf(draft.status) >= 0 && draft.items.length ? '<button class="btn btn-ok" type="button" data-iq-ok>' + ic('check-circle') + esc(t('qAccept')) + '</button>' : '') +
+      '<label class="pro-qst"><span>' + ic('tag') + esc(t('status')) + '</span><select data-iq-st>' + ST.map(function (x) { return '<option value="' + x + '"' + (draft.status === x ? ' selected' : '') + '>' + esc(t('st_' + x)) + '</option>'; }).join('') + '</select></label>' +
+      '<button class="btn" type="button" data-iq-view>' + ic('eye') + esc(t('qView')) + '</button><button class="btn" type="button" data-iq-full>' + ic('edit') + esc(t('qFull')) + '</button><button class="btn" type="button" data-iq-dup>' + ic('copy') + esc(t('duplicate')) + '</button><button class="link danger" type="button" data-iq-del>' + ic('trash') + esc(t('delete')) + '</button></div>' +
+      '<h5>' + ic('package') + esc(t('tab_items')) + '</h5><div data-ip="items"></div>';
     renderItems(); renderPay();
     $('[data-iq-ok]', box) && ($('[data-iq-ok]', box).onclick = function () { draft.status = 'confirmed'; saveQuick(t('st_confirmed')); drawQBody(box, id); inlSync(); });
     $('[data-iq-st]', box).onchange = function (e) { setStatus(id, e.target.value); renderTop(); drawQBody(box, id); inlSync(); };
@@ -659,8 +748,8 @@
   }
   function relanceHtml(c, os) {
     var r = relanceOf(c, os); if (!r) return '';
-    return '<section class="pro-relance"><h4>' + esc(t('relTitle')) + '</h4><textarea class="pro-notes" data-rl rows="4" aria-label="' + esc(t('relTitle')) + '">' + esc(r.text) + '</textarea>' +
-      '<div class="pro-send"><button class="btn btn-wa" type="button" data-rlwa' + (c.phone ? '' : ' disabled') + '>WhatsApp</button><button class="btn" type="button" data-rlcopy>' + esc(t('copyText')) + '</button></div></section>';
+    return '<section class="pro-relance"><h4>' + ic('bell') + esc(t('relTitle')) + '</h4><textarea class="pro-notes" data-rl rows="4" aria-label="' + esc(t('relTitle')) + '">' + esc(r.text) + '</textarea>' +
+      '<div class="pro-send"><button class="btn btn-wa" type="button" data-rlwa' + (c.phone ? '' : ' disabled') + '>' + ic('chat') + 'WhatsApp</button><button class="btn" type="button" data-rlcopy>' + ic('clipboard') + esc(t('copyText')) + '</button></div></section>';
   }
   function bindRelance(pane, c, os) {
     var r = relanceOf(c, os), ta = $('[data-rl]', pane); if (!r || !ta) return;
@@ -673,7 +762,7 @@
   function renderClientFile(pane) {
     var isNew = view.client === 'new', c = isNew ? newClient() : clientById(view.client);
     if (!c) { view.client = null; return renderClients(); }
-    var inline = !isNew && !view.edit, back = inline ? '' : '<button type="button" class="link pro-back" data-cback>← ' + esc(t('tab_clients')) + '</button>';
+    var inline = !isNew && !view.edit, back = inline ? '' : '<button type="button" class="link pro-back" data-cback>' + ic('back', 'pi-dir') + esc(t('tab_clients')) + '</button>';
     if (isNew || view.edit) { pane.innerHTML = back + '<h3>' + esc(isNew ? t('cNew') : t('cEdit')) + '</h3>' + clientForm(c); $('[data-cback]', pane).onclick = function () { view.client = null; view.edit = false; renderClients(); }; bindClientForm(pane, c, isNew); return; }
     inl = null;
     var os = ordersOf(c.id).sort(function (a, b) { return ts(b.updated || b.date) - ts(a.updated || a.date); });
@@ -681,19 +770,19 @@
     var cdocs = docsOfClient(c.id);
     pane.innerHTML = back +
       '<article class="pro-cfile"><header class="pro-chead"><div><h3>' + esc(c.name || t('noName')) + '</h3><p>' + [c.phone ? '<bdi>' + esc(c.phone) + '</bdi>' : '', c.email ? '<bdi>' + esc(c.email) + '</bdi>' : '', esc([c.city, c.address].filter(Boolean).join(', '))].filter(Boolean).join(' · ') + '</p></div>' +
-      '<div class="pro-send">' + (wa ? '<a class="btn btn-wa" href="' + esc(wa) + '" target="_blank" rel="noopener">WhatsApp</a>' : '') + (tel ? '<a class="btn" href="' + esc(tel) + '">' + esc(t('call')) + '</a>' : '') +
-      (c.email ? '<a class="btn" href="mailto:' + esc(c.email) + '">' + esc(t('c_email')) + '</a>' : '') + '<button class="btn" type="button" data-cedit>' + esc(t('cEdit')) + '</button><button class="btn" type="button" data-carch>' + esc(t(c.archived ? 'cUnarchive' : 'cArchive')) + '</button></div></header>' +
+      '<div class="pro-send">' + (wa ? '<a class="btn btn-wa" href="' + esc(wa) + '" target="_blank" rel="noopener">' + ic('chat') + 'WhatsApp</a>' : '') + (tel ? '<a class="btn" href="' + esc(tel) + '">' + ic('phone') + esc(t('call')) + '</a>' : '') +
+      (c.email ? '<a class="btn" href="mailto:' + esc(c.email) + '">' + ic('mail') + esc(t('c_email')) + '</a>' : '') + '<button class="btn" type="button" data-cedit>' + ic('pencil') + esc(t('cEdit')) + '</button><button class="btn" type="button" data-carch>' + ic(c.archived ? 'unarchive' : 'archive') + esc(t(c.archived ? 'cUnarchive' : 'cArchive')) + '</button></div></header>' +
       relanceHtml(c, os) +
-      '<section><div class="pro-sechead"><h4>' + esc(t('tab_hist')) + '</h4><button class="btn btn-dark" type="button" data-cq-new>' + esc(t('cNewQuote')) + '</button></div>' +
+      '<section><div class="pro-sechead"><h4>' + ic('file-text') + esc(t('tab_hist')) + '</h4><button class="btn btn-dark" type="button" data-cq-new>' + ic('file-plus') + esc(t('cNewQuote')) + '</button></div>' +
       (os.length ? '<ul class="pro-qlist">' + os.map(qItem).join('') + '</ul>' : '<p class="note">' + esc(t('cNoQuote')) + '</p>') + '</section>' +
-      '<section><h4>' + esc(t('tTasks')) + '</h4><ul class="pro-tasks">' + c.tasks.map(function (tk) {
+      '<section><h4>' + ic('list-checks') + esc(t('tTasks')) + '</h4><ul class="pro-tasks">' + c.tasks.map(function (tk) {
         return '<li data-tk="' + esc(tk.id) + '"' + (tk.done ? ' class="done"' : '') + '><input type="checkbox" data-tkdone aria-label="' + esc(t('taskDone')) + '"' + (tk.done ? ' checked' : '') + '><input type="text" data-tktext value="' + esc(tk.text) + '" aria-label="' + esc(t('taskText')) + '">' +
-          '<input type="date" data-tkdue value="' + esc(tk.due || '') + '" aria-label="' + esc(t('taskDue')) + '"><button type="button" class="qremove" data-tkdel aria-label="' + esc(t('delete')) + '">✕</button></li>';
-      }).join('') + '</ul><form class="pro-taskadd" data-tkadd><input type="text" name="text" placeholder="' + esc(t('taskPh')) + '" aria-label="' + esc(t('taskText')) + '"><input type="date" name="due" aria-label="' + esc(t('taskDue')) + '"><button class="btn" type="submit">' + esc(t('add')) + '</button></form></section>' +
-      '<section><h4>' + esc(t('c_notes')) + '</h4><textarea class="pro-notes" data-cnotes rows="3" placeholder="' + esc(t('cNotesPh')) + '">' + esc(c.notes) + '</textarea></section>' +
-      '<section><div class="pro-sechead"><h4>' + esc(t('docsTitle')) + '</h4><button class="btn" type="button" data-cdoc>' + esc(t('docAdd')) + '</button></div>' +
+          '<input type="date" data-tkdue value="' + esc(tk.due || '') + '" aria-label="' + esc(t('taskDue')) + '"><button type="button" class="qremove pro-icobtn" data-tkdel aria-label="' + esc(t('delete')) + '" title="' + esc(t('delete')) + '">' + ic('trash') + '</button></li>';
+      }).join('') + '</ul><form class="pro-taskadd" data-tkadd><input type="text" name="text" placeholder="' + esc(t('taskPh')) + '" aria-label="' + esc(t('taskText')) + '"><input type="date" name="due" aria-label="' + esc(t('taskDue')) + '"><button class="btn" type="submit">' + ic('plus') + esc(t('add')) + '</button></form></section>' +
+      '<section><h4>' + ic('note') + esc(t('c_notes')) + '</h4><textarea class="pro-notes" data-cnotes rows="3" placeholder="' + esc(t('cNotesPh')) + '">' + esc(c.notes) + '</textarea></section>' +
+      '<section><div class="pro-sechead"><h4>' + ic('folder') + esc(t('docsTitle')) + '</h4><button class="btn" type="button" data-cdoc>' + ic('plus') + esc(t('docAdd')) + '</button></div>' +
       (cdocs.length ? '<ul class="pro-docs">' + cdocs.map(docRow).join('') + '</ul>' : '<p class="note">' + esc(cloud.staff ? t('docNone') : t('docNeedAcct')) + '</p>') + '</section>' +
-      '<section class="pro-danger"><button class="link danger" type="button" data-cdel>' + esc(t('cDelete')) + '</button><div data-cdelask hidden></div></section></article>';
+      '<section class="pro-danger"><button class="link danger" type="button" data-cdel>' + ic('trash') + esc(t('cDelete')) + '</button><div data-cdelask hidden></div></section></article>';
     $('[data-cedit]', pane).onclick = function () { view.edit = true; renderClients(); };
     $('[data-cq-new]', pane).onclick = function () { newQuote(c.id); };
     $('[data-cdoc]', pane).onclick = function () { openCapture({ client: c.id }); };
@@ -719,8 +808,8 @@
     $('[data-cdel]', pane).addEventListener('click', function () {
       var ask = $('[data-cdelask]', pane); ask.hidden = false;
       ask.innerHTML = '<p>' + esc(t('cDelAsk').replace('{name}', c.name || c.phone || c.id)) + '</p><div class="pro-send">' +
-        (os.length ? '<button class="btn" type="button" data-cdk="keep">' + esc(t('cDelKeep').replace('{n}', os.length)) + '</button><button class="btn btn-danger" type="button" data-cdk="all">' + esc(t('cDelAll').replace('{n}', os.length)) + '</button>'
-          : '<button class="btn btn-danger" type="button" data-cdk="keep">' + esc(t('delete')) + '</button>') + '<button class="btn" type="button" data-cdk="no">' + esc(t('cancel')) + '</button></div>';
+        (os.length ? '<button class="btn" type="button" data-cdk="keep">' + ic('trash') + esc(t('cDelKeep').replace('{n}', os.length)) + '</button><button class="btn btn-danger" type="button" data-cdk="all">' + ic('trash') + esc(t('cDelAll').replace('{n}', os.length)) + '</button>'
+          : '<button class="btn btn-danger" type="button" data-cdk="keep">' + ic('trash') + esc(t('delete')) + '</button>') + '<button class="btn" type="button" data-cdk="no">' + ic('x') + esc(t('cancel')) + '</button></div>';
       $$('[data-cdk]', ask).forEach(function (b) {
         b.addEventListener('click', function () {
           var k = b.getAttribute('data-cdk'); if (k === 'no') { ask.hidden = true; return; }
@@ -748,7 +837,7 @@
     var pane = paneEl('edit');
     if (!pane.firstChild) {
       pane.innerHTML = '<div class="pro-edhead" data-edhead></div><div data-paper></div><nav class="pro-steps" role="tablist">' +
-        STEPS.map(function (k, i) { return '<button type="button" role="tab" data-step="' + k + '" aria-selected="false"><span class="pro-stepn">' + (i + 1) + '</span>' + esc(t('tab_' + k)) + '<span class="pro-badge" data-badge="' + k + '" hidden></span></button>'; }).join('') + '</nav>' +
+        STEPS.map(function (k, i) { return '<button type="button" role="tab" data-step="' + k + '" aria-selected="false"><span class="pro-stepn">' + (i + 1) + '</span>' + ic(TABI[k]) + esc(t('tab_' + k)) + '<span class="pro-badge" data-badge="' + k + '" hidden></span></button>'; }).join('') + '</nav>' +
         STEPS.map(function (k) { return '<section class="pro-step" data-pane="' + k + '" role="tabpanel" hidden></section>'; }).join('');
       $$('[data-step]', pane).forEach(function (b) { b.addEventListener('click', function () { show(b.getAttribute('data-step'), true); }); });
     }
@@ -774,8 +863,8 @@
   function quickActs() {
     if (!draft.items.length) return '';
     var due = dueOf(draft), h = '';
-    if (OPEN.indexOf(draft.status) >= 0) h += '<button class="btn btn-ok" type="button" data-qok>✓ ' + esc(t('qAccept')) + '</button>';
-    if (due > 0 && !(cur === 'edit' && step === 'pay')) h += '<button class="btn btn-ok" type="button" data-qpaid>₪ ' + esc(t('payAddBtn')) + '</button>';   // the payments step has its own button
+    if (OPEN.indexOf(draft.status) >= 0) h += '<button class="btn btn-ok" type="button" data-qok>' + ic('check-circle') + esc(t('qAccept')) + '</button>';
+    if (due > 0 && !(cur === 'edit' && step === 'pay')) h += '<button class="btn btn-ok" type="button" data-qpaid>' + ic('banknote') + esc(t('payAddBtn')) + '</button>';   // the payments step has its own button
     return h ? '<div class="pro-quick">' + h + '</div>' : '';
   }
   function saveQuick(msg) { if (!draft.saved) { if (!saveDraft()) return; } else touch(); drawHead(); renderTop(); if (cur === 'edit' && (step === 'pay' || step === 'client')) render('edit'); toast(msg); }
@@ -789,7 +878,7 @@
     if (!ds.length && !(ai && ai.review)) { box.innerHTML = ''; return; }
     var reading = ds.filter(function (d) { return d.ai_state === 'pending' || d.ai_state === 'running'; }), failed = ds.filter(function (d) { return d.ai_state === 'error'; });
     var unres = draft.items.filter(function (x) { return x.nf || x.chk; }).length;
-    var h = '<div class="pro-paper"><div class="pro-paper-docs"><span class="pro-src">' + esc(t('srcPaper')) + '</span>' + ds.map(function (d) { return '<button type="button" class="btn" data-doc="' + esc(d.id) + '">' + esc(t('docSee')) + (ds.length > 1 ? ' · ' + esc(d.name || '') : '') + '</button>'; }).join('') + '</div>';
+    var h = '<div class="pro-paper"><div class="pro-paper-docs"><span class="pro-src">' + esc(t('srcPaper')) + '</span>' + ds.map(function (d) { return '<button type="button" class="btn" data-doc="' + esc(d.id) + '">' + ic('eye') + esc(t('docSee')) + (ds.length > 1 ? ' · ' + esc(d.name || '') : '') + '</button>'; }).join('') + '</div>';
     if (reading.length) h += '<p class="note">⏳ ' + esc(t('aiReadingLong')) + (cloud.staff && !agentOnline() ? ' <em class="err">' + esc(t('agentStale')) + '</em>' : '') + '</p>';
     failed.forEach(function (d) { h += '<p class="note err">' + esc(t('aiFail')) + (d.ai_note ? ' : ' + esc(d.ai_note) : '') + ' <button type="button" class="link" data-reread="' + esc(d.id) + '">' + esc(t('aiRetry')) + '</button></p>'; });
     if (ai && ai.review && !reading.length) {
@@ -797,7 +886,7 @@
       h += '<div class="pro-review"><p><b>' + esc(t('aiCheck')) + '</b></p>' +
         (ai.summary || (ai.doubts && ai.doubts.length) ? '<details><summary>' + esc(t('aiDetails')) + '</summary>' + (ai.summary ? '<p>' + esc(ai.summary) + '</p>' : '') + (ai.doubts && ai.doubts.length ? '<ul>' + ai.doubts.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : '') + '</details>' : '') +
         (unres ? '<p class="note err">' + esc(t('unresolved').replace('{n}', unres)) + (step !== 'items' ? ' <button type="button" class="link" data-go="items">' + esc(t('tab_items')) + '</button>' : '') + '</p>' : '') +
-        '<div class="pro-send"><button class="btn btn-dark" type="button" data-aiok>' + esc(t('aiOk')) + '</button>' + (ds[0] ? '<button class="btn" type="button" data-reread="' + esc(ds[0].id) + '">' + esc(t('aiReread')) + '</button>' : '') + '</div></div>';
+        '<div class="pro-send"><button class="btn btn-dark" type="button" data-aiok>' + ic('check') + esc(t('aiOk')) + '</button>' + (ds[0] ? '<button class="btn" type="button" data-reread="' + esc(ds[0].id) + '">' + ic('refresh') + esc(t('aiReread')) + '</button>' : '') + '</div></div>';
     }
     box.innerHTML = h + '</div>';
     bindCommon(box);
@@ -811,13 +900,13 @@
       pane.innerHTML =
         '<div class="pro-bar"><input type="search" data-q autocomplete="off" spellcheck="false" enterkeyhint="go" placeholder="' + esc(t('searchPh')) + '" aria-label="' + esc(t('searchLbl')) + '" aria-controls="' + sid + '">' +
         '<input type="number" data-qn min="1" max="99999" value="1" inputmode="numeric" aria-label="' + esc(t('qty')) + '">' +
-        '<button class="btn btn-dark" type="button" data-addq>' + esc(t('add')) + '</button>' +
-        '<button class="btn" type="button" data-free>' + esc(t('freeAddS')) + '</button>' +
+        '<button class="btn btn-dark" type="button" data-addq>' + ic('plus') + esc(t('add')) + '</button>' +
+        '<button class="btn" type="button" data-free>' + ic('list-plus') + esc(t('freeAddS')) + '</button>' +
         '<button class="btn pro-more" type="button" data-barmore aria-haspopup="menu" aria-label="' + esc(t('moreAct')) + '">⋯</button></div>' +
         '<ul class="pro-sugg" id="' + sid + '" data-sugg role="listbox"></ul>' +
         '<p class="pro-cartimp" data-cartimp hidden></p>' +
         '<div class="pro-bulkp" data-bulkp hidden><label class="fld"><span>' + esc(t('bulkLbl')) + '</span><textarea data-bulk rows="4" dir="ltr" placeholder="082 20325  12&#10;035 20025  x4"></textarea></label>' +
-        '<div class="pro-send"><button class="btn btn-dark" type="button" data-bulkgo>' + esc(t('bulkGo')) + '</button><button class="btn" type="button" data-bulkx>' + esc(t('cancel')) + '</button></div><p class="note" data-bulkmsg aria-live="polite"></p></div>' +
+        '<div class="pro-send"><button class="btn btn-dark" type="button" data-bulkgo>' + ic('plus') + esc(t('bulkGo')) + '</button><button class="btn" type="button" data-bulkx>' + ic('x') + esc(t('cancel')) + '</button></div><p class="note" data-bulkmsg aria-live="polite"></p></div>' +
         '<input type="file" accept="image/*" capture="environment" data-phnewin hidden>' +
         '<div data-lines></div><div data-sum></div>';
       var q = $('[data-q]', pane), qn = $('[data-qn]', pane), sugg = $('[data-sugg]', pane), hi = 0, res = [];
@@ -848,8 +937,8 @@
       phin.addEventListener('change', function () { var file = phin.files && phin.files[0]; phin.value = ''; if (file) newPhotoLine(file); });
       $('[data-barmore]', pane).addEventListener('click', function (e) {
         openMenu(e.currentTarget, [
-          { l: t('bulkSum'), fn: function () { bp.hidden = false; $('[data-bulk]', pane).focus(); } },
-          { l: t('photoProduct'), fn: function () { if (!cloud.staff) { toast(t('photoNeedAcc'), true); return; } phin.click(); } }]);
+          { l: t('bulkSum'), i: 'list-plus', fn: function () { bp.hidden = false; $('[data-bulk]', pane).focus(); } },
+          { l: t('photoProduct'), i: 'camera', fn: function () { if (!cloud.staff) { toast(t('photoNeedAcc'), true); return; } phin.click(); } }]);
       });
       $('[data-bulkgo]', pane).addEventListener('click', function () {
         var ok = 0, bad = [];
@@ -908,13 +997,13 @@
   }
   function costRows(f, T) {   // rows of the summary (staff only), the show/hide button sits with the other buttons
     if (!showCost()) return '';
-    var V = vatCalc(f, T), fr = function (l, v, c) { return '<div class="fr ' + c + '"><span>' + esc(l) + '</span><b>' + v + '</b></div>'; };
+    var V = vatCalc(f, T), fr = function (l, v, c, i) { return '<div class="fr ' + c + '"><span>' + (i ? ic(i[0], i[1]) : '') + esc(l) + '</span><b>' + v + '</b></div>'; };
     if (!V.any && !T.sub) return '';
-    return '<details class="pro-calcmore" data-calcmore' + (calcOpen ? ' open' : '') + '><summary><span>' + esc(t('calcMore')) + '</span>' + (V.any ? '<b class="' + (V.margin < 0 ? 'neg' : '') + '">' + money(V.margin) + '</b>' : '') + '</summary>' +
-      (V.any ? fr(t('costTotal'), money(V.cost), 'cost') : '') +
-      '<div class="fr vat-h"><span>' + esc(t('vatTitle')) + '</span></div>' +
-      fr(t('vatOut'), money(V.out) + (V.nv ? ' <small>(' + esc(t('vatNone')) + ')</small>' : ''), 'vat') + fr(t('vatIn'), money(V.inn), 'vat') + fr(t('vatKeep'), money(V.keep), 'vat vat-keep') +
-      (V.any ? fr(t('mgReal'), money(V.margin) + ' · ' + V.pct + '%', 'cost' + (V.margin < 0 ? ' neg' : '')) : '') +
+    return '<details class="pro-calcmore" data-calcmore' + (calcOpen ? ' open' : '') + '><summary><span>' + ic('percent') + esc(t('calcMore')) + '</span>' + (V.any ? '<b class="' + (V.margin < 0 ? 'neg' : '') + '">' + money(V.margin) + '</b>' : '') + '</summary>' +
+      (V.any ? fr(t('costTotal'), money(V.cost), 'cost', ['out', 'c-out']) : '') +
+      '<div class="fr vat-h"><span>' + ic('percent') + esc(t('vatTitle')) + '</span></div>' +
+      fr(t('vatOut'), money(V.out) + (V.nv ? ' <small>(' + esc(t('vatNone')) + ')</small>' : ''), 'vat', ['in', 'c-in']) + fr(t('vatIn'), money(V.inn), 'vat', ['rotate', 'c-back']) + fr(t('vatKeep'), money(V.keep), 'vat vat-keep', ['piggy', 'c-keep']) +
+      (V.any ? fr(t('mgReal'), money(V.margin) + ' · ' + V.pct + '%', 'cost' + (V.margin < 0 ? ' neg' : ''), ['trend', 'c-mg']) : '') +
       (V.miss || !V.any ? '<p class="fr note">' + esc(t('vatMiss').replace('{n}', V.any ? V.miss : f.items.filter(function (x) { return x.p != null && x.p !== ''; }).length)) + '</p>' : '') + '</details>';
   }
   var calcOpen = false;
@@ -960,7 +1049,7 @@
   function openMenu(btn, items) {
     var again = menuEl && menuEl._b === btn; closeMenu(); if (again || !items.length) return;
     var m = document.createElement('div'); m.className = 'pro-menu'; m.setAttribute('role', 'menu'); m._b = btn; m._t = Date.now();
-    m.innerHTML = items.map(function (a, k) { return '<button type="button" role="menuitem" data-mi="' + k + '"' + (a.cls ? ' class="' + a.cls + '"' : '') + '>' + esc(a.l) + '</button>'; }).join('');
+    m.innerHTML = items.map(function (a, k) { return '<button type="button" role="menuitem" data-mi="' + k + '"' + (a.cls ? ' class="' + a.cls + '"' : '') + '>' + (a.i ? ic(a.i) : '') + esc(a.l) + '</button>'; }).join('');
     document.body.appendChild(m); menuEl = m;
     var r = btn.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight, rtl = getComputedStyle(btn).direction === 'rtl';
     var left = Math.max(4, Math.min(rtl ? r.left : r.right - w, window.innerWidth - w - 4)), top = r.bottom + 2;
@@ -996,7 +1085,7 @@
     var pane = P('items'), box = $('[data-lines]', pane), sum = $('[data-sum]', pane);
     var f = full(draft);
     if (!f.items.length) {
-      box.innerHTML = '<div class="pro-empty"><p class="lead">' + esc(t('emptyItems')) + '</p><div class="pro-send"><a class="btn" href="' + K.base + '/' + (K.prefix || '') + 'catalog/">' + esc(t('openCatalog')) + '</a></div></div>';
+      box.innerHTML = '<div class="pro-empty"><p class="lead">' + esc(t('emptyItems')) + '</p><div class="pro-send"><a class="btn" href="' + K.base + '/' + (K.prefix || '') + 'catalog/">' + ic('package') + esc(t('openCatalog')) + '</a></div></div>';
       sum.innerHTML = ''; return;
     }
     var nv = !!f.noVat, staffCost = showCost(), ncol = 6 + (nv ? 0 : 1) + (staffCost ? 2 : 0) + 1;
@@ -1033,8 +1122,8 @@
       '<div class="pro-calc" data-calc1></div>' +
       '<label class="fr chk" title="' + esc(t('noVatHint')) + '"><span>' + esc(t('noVatLbl')) + '</span><input type="checkbox" data-novat' + (f.noVat ? ' checked' : '') + '></label>' +
       '<div class="pro-calc" data-calc2></div></div>' +
-      '<div class="pro-next pro-next-c">' + (cloud.staff ? '<button type="button" class="btn" data-costtog>' + esc(cfg.hideCost ? t('costShow') : t('costHide')) + '</button>' : '') +
-      '<button class="btn" type="button" data-clear>' + esc(t('clear')) + '</button>' + (inl && P('items') !== $('[data-pane="items"]') ? '' : '<button class="btn btn-dark" type="button" data-go="client">' + esc(t('nextClient')) + '</button>') + '</div>';
+      '<div class="pro-next pro-next-c">' + (cloud.staff ? '<button type="button" class="btn" data-costtog>' + ic(cfg.hideCost ? 'eye' : 'eye-off') + esc(cfg.hideCost ? t('costShow') : t('costHide')) + '</button>' : '') +
+      '<button class="btn" type="button" data-clear>' + ic('eraser') + esc(t('clear')) + '</button>' + (inl && P('items') !== $('[data-pane="items"]') ? '' : '<button class="btn btn-dark" type="button" data-go="client">' + esc(t('nextClient')) + ic('next', 'pi-dir') + '</button>') + '</div>';
     calcFoot(f);
     // a typed number only updates its row and the totals in place: rebuilding the table would swallow the next tap (the blur of the field fires before the click)
     var upd = function () { touch(); drawLines(); renderTop(); drawHead(); };
@@ -1061,9 +1150,9 @@
       if (phb) {
         var phc = $('[data-phcam]', li), phf = $('[data-phfile]', li);
         [phc, phf].forEach(function (inp) { inp.addEventListener('change', function () { var file = inp.files && inp.files[0]; inp.value = ''; if (file) attachPhoto(it, file, li); }); });
-        if (x.img) photoItems.push({ l: t('photoView'), fn: function () { window.open(it.img, '_blank', 'noopener'); } });
-        photoItems.push({ l: t(x.img ? 'photoNew' : 'photoCam'), fn: function () { phc.click(); } }, { l: t('photoGallery'), fn: function () { phf.click(); } });
-        if (x.img) photoItems.push({ l: t('photoRemove'), cls: 'danger', fn: function () { if (!confirm(t('photoConfirmRm'))) return; it.img = ''; touch(); drawLines(); drawHead(); toast(t('photoRemoved')); } });
+        if (x.img) photoItems.push({ l: t('photoView'), i: 'eye', fn: function () { window.open(it.img, '_blank', 'noopener'); } });
+        photoItems.push({ l: t(x.img ? 'photoNew' : 'photoCam'), i: 'camera', fn: function () { phc.click(); } }, { l: t('photoGallery'), i: 'image', fn: function () { phf.click(); } });
+        if (x.img) photoItems.push({ l: t('photoRemove'), cls: 'danger', i: 'trash', fn: function () { if (!confirm(t('photoConfirmRm'))) return; it.img = ''; touch(); drawLines(); drawHead(); toast(t('photoRemoved')); } });
         phb.addEventListener('click', function () { if (!cloud.staff) { toast(t('photoNeedAcc'), true); return; } openMenu(phb, photoItems); });
       }
       // paper quotes: link a line to the right catalogue product (keeps quantity and the price written on the quote)
@@ -1090,11 +1179,11 @@
       var nk = $('[data-nfok]', sub); if (nk) nk.addEventListener('click', function () { delete it.nf; touch(); drawLines(); drawPaper(); toast(t('savedOk')); });
       // ⋯ : everything that is not a number to type
       $('[data-more]', li).addEventListener('click', function (e) {
-        var x = full(draft).items[i], m = [{ l: t('relink'), fn: function () { toggleRl(true); } }];
+        var x = full(draft).items[i], m = [{ l: t('relink'), i: 'search', fn: function () { toggleRl(true); } }];
         if (x.custom && cloud.staff) m = m.concat(photoItems);
-        if (!x.custom && x.p0 != null && +x.p !== +x.p0) m.push({ l: t('catalogPrice') + ' ' + money(x.p0), fn: function () { delete it.p; upd(); } });
-        if (staffCost && !x.custom && x.c0 != null && x.cost != null && +x.cost !== +x.c0) m.push({ l: t('costSheet') + ' ' + money(x.c0), fn: function () { delete it.cst; upd(); } });
-        m.push({ l: t('remove'), cls: 'danger', fn: function () { if (!confirm(t('confirmRmLine'))) return; draft.items.splice(i, 1); upd(); toast(t('removed')); } });
+        if (!x.custom && x.p0 != null && +x.p !== +x.p0) m.push({ l: t('catalogPrice') + ' ' + money(x.p0), i: 'tag', fn: function () { delete it.p; upd(); } });
+        if (staffCost && !x.custom && x.c0 != null && x.cost != null && +x.cost !== +x.c0) m.push({ l: t('costSheet') + ' ' + money(x.c0), i: 'tag', fn: function () { delete it.cst; upd(); } });
+        m.push({ l: t('remove'), cls: 'danger', i: 'trash', fn: function () { if (!confirm(t('confirmRmLine'))) return; draft.items.splice(i, 1); upd(); toast(t('removed')); } });
         openMenu(e.currentTarget, m);
       });
     });
@@ -1138,10 +1227,10 @@
   function markSent() { if (['draft', 'quote', 'check'].indexOf(draft.status) >= 0) { draft.status = 'sent'; draft.sentAt = nowIso(); touch(); toast(t('markedSent')); drawHead(); } }
   function renderClient() {
     var pane = $('[data-pane="client"]'), c = draft.c, f = full(draft), linked = clientById(draft.client_id);
-    if (!f.items.length) { pane.innerHTML = '<div class="pro-empty"><p class="lead">' + esc(t('emptyItems')) + '</p><button class="btn" type="button" data-go="items">' + esc(t('tab_items')) + '</button></div>'; $('[data-go]', pane).onclick = function () { show('items'); }; return; }
+    if (!f.items.length) { pane.innerHTML = '<div class="pro-empty"><p class="lead">' + esc(t('emptyItems')) + '</p><button class="btn" type="button" data-go="items">' + ic('package') + esc(t('tab_items')) + '</button></div>'; $('[data-go]', pane).onclick = function () { show('items'); }; return; }
     var fld = function (k, type, extra) { return '<label class="fld"><span>' + esc(t('c_' + k)) + '</span><input name="' + k + '" type="' + type + '" value="' + esc(c[k] || '') + '"' + (extra || '') + '></label>'; };
     var pickBox = linked
-      ? '<div class="pro-linked"><span>' + esc(t('linkedTo')) + ' <b>' + esc(linked.name || linked.phone || linked.id) + '</b></span><button class="link" type="button" data-client="' + esc(linked.id) + '">' + esc(t('cOpenFile')) + '</button><button class="link" type="button" data-unlink>' + esc(t('cChange')) + '</button></div>'
+      ? '<div class="pro-linked"><span>' + esc(t('linkedTo')) + ' <b>' + esc(linked.name || linked.phone || linked.id) + '</b></span><button class="link" type="button" data-client="' + esc(linked.id) + '">' + ic('user') + esc(t('cOpenFile')) + '</button><button class="link" type="button" data-unlink>' + ic('users') + esc(t('cChange')) + '</button></div>'
       : '<div class="pro-cpick"><label class="fld"><span>' + esc(t('cPick')) + '</span><input type="search" data-cpq autocomplete="off" placeholder="' + esc(t('cPickPh')) + '"></label><ul class="pro-sugg" data-cps></ul><p class="pro-tipline">' + tip('cPickHelp') + '</p></div>';
     pane.innerHTML = pickBox + '<form class="pro-client" data-cform novalidate>' +
       (draft.from ? '<p class="note ok">' + esc(t('fromLink')) + ' ' + esc(draft.from) + '</p>' : '') +
@@ -1151,8 +1240,8 @@
       '<div class="pro-grid2"><label class="fld"><span>' + esc(t('docLang')) + '</span><select name="lang">' + ['he', 'fr', 'en'].map(function (l) { return '<option value="' + l + '"' + (draft.lang === l ? ' selected' : '') + '>' + esc(t('lang_' + l)) + '</option>'; }).join('') + '</select></label>' +
       '<label class="fld"><span>' + esc(t('status')) + '</span><select name="status">' + ST.map(function (s) { return '<option value="' + s + '"' + (draft.status === s ? ' selected' : '') + '>' + esc(t('st_' + s)) + '</option>'; }).join('') + '</select></label></div>' +
       '</form>' +
-      '<div class="pro-send"><button class="btn btn-dark" type="button" data-save>' + esc(draft.saved ? t('saveAgain') : t('saveHist')) + '</button>' +
-      '<button class="btn btn-wa" type="button" data-wa-client>' + esc(t('sendClient')) + '</button><button class="btn" type="button" data-copy>' + esc(t('copyText')) + '</button></div>' +
+      '<div class="pro-send"><button class="btn btn-dark" type="button" data-save>' + ic('save') + esc(draft.saved ? t('saveAgain') : t('saveHist')) + '</button>' +
+      '<button class="btn btn-wa" type="button" data-wa-client>' + ic('chat') + esc(t('sendClient')) + '</button><button class="btn" type="button" data-copy>' + ic('clipboard') + esc(t('copyText')) + '</button></div>' +
       '<p class="note" data-cmsg aria-live="polite"></p>' +
       '<div class="pro-doc" data-doc-wrap><div data-doc></div>' + Q.actionsHtml(true) + '</div>';
     bindCommon(pane);
@@ -1185,7 +1274,7 @@
     });
     form.addEventListener('change', function (e) { if (e.target.name === 'delivery') { draft.c.delivery = form.delivery.value; touch(); drawDoc(); } });
     form.addEventListener('submit', function (e) { e.preventDefault(); });
-    $('[data-save]', pane).addEventListener('click', function () { if (saveDraft()) { $('[data-save]', pane).textContent = t('saveAgain'); if (!linked && draft.client_id) renderClient(); } });
+    $('[data-save]', pane).addEventListener('click', function () { if (saveDraft()) { $('[data-save]', pane).innerHTML = ic('save') + esc(t('saveAgain')); if (!linked && draft.client_id) renderClient(); } });
     var msg = $('[data-cmsg]', pane);
     $('[data-wa-client]', pane).addEventListener('click', function () {
       if (!draft.c.phone) { msg.textContent = t('noPhone'); msg.className = 'note err'; form.phone.focus(); }
@@ -1239,9 +1328,9 @@
     var id = bar.getAttribute('data-pobar'), o = orderById(id); if (!o) { bar.innerHTML = ''; return; }
     bar.innerHTML = split(full(o)).map(function (g) {
       var info = supInfo(g.code), po = poOf(o, g.code);
-      return '<div class="pro-po-row po-' + esc(po.st) + '" data-pcode="' + esc(g.code) + '"><span class="pro-po-n">' + esc((info && info.name) || g.code) + '</span>' +
+      return '<div class="pro-po-row po-' + esc(po.st) + '" data-pcode="' + esc(g.code) + '"><span class="pro-po-n">' + ic('truck') + esc((info && info.name) || g.code) + '</span>' +
         '<select data-pset aria-label="' + esc(t('status')) + '">' + PST.map(function (x) { return '<option value="' + x + '"' + (po.st === x ? ' selected' : '') + '>' + esc(t('pst_' + x)) + '</option>'; }).join('') + '</select>' +
-        '<button class="btn btn-wa" type="button" data-psend title="' + esc(t('sendSup')) + '">' + esc(t('sendSupShort')) + '</button></div>';
+        '<button class="btn btn-wa" type="button" data-psend title="' + esc(t('sendSup')) + '">' + ic('chat') + esc(t('sendSupShort')) + '</button></div>';
     }).join('');
     $$('.pro-po-row', bar).forEach(function (row) {
       var code = row.getAttribute('data-pcode');
@@ -1277,18 +1366,18 @@
       if (!list.length) return '';
       var li = list.map(function (r) {
         var o = r.o, buy = '';
-        if (showCost()) { var sum = 0, miss = 0; r.items.forEach(function (x) { if (x.cost == null || x.cost === '') miss++; else sum += +x.cost * x.q; }); buy = (sum ? ' · ' + esc(t('fnBuy').replace('{x}', money(round2(sum)))) : '') + (miss ? ' · <em class="err">' + esc(t('fnBuyMiss').replace('{n}', miss)) + '</em>' : ''); }
+        if (showCost()) { var sum = 0, miss = 0; r.items.forEach(function (x) { if (x.cost == null || x.cost === '') miss++; else sum += +x.cost * x.q; }); buy = (sum ? ' · ' + ic('out', 'c-out') + esc(t('fnBuy').replace('{x}', money(round2(sum)))) : '') + (miss ? ' · <em class="err">' + esc(t('fnBuyMiss').replace('{n}', miss)) + '</em>' : ''); }
         return '<li class="pro-todo-i" data-fo="' + esc(o.id) + '|' + esc(r.code) + '"><div class="pro-todo-t"><button type="button" class="link pro-todo-open" data-open="' + esc(o.id) + '">' + esc(oName(o) || t('noName')) + '</button>' +
           '<small><bdi>' + esc(o.id) + '</bdi> · ' + esc(t('fnItems').replace('{n}', r.items.length)) + buy + '</small></div><div class="pro-todo-a">' +
           '<select data-pset aria-label="' + esc(t('status')) + '">' + PST.map(function (x) { return '<option value="' + x + '"' + (r.po.st === x ? ' selected' : '') + '>' + esc(t('pst_' + x)) + '</option>'; }).join('') + '</select>' +
-          '<button class="btn btn-wa" type="button" data-psend title="' + esc(t('sendSup')) + '">' + esc(t('sendSupShort')) + '</button><button class="btn" type="button" data-open="' + esc(o.id) + '">' + esc(t('open')) + '</button></div></li>';
+          '<button class="btn btn-wa" type="button" data-psend title="' + esc(t('sendSup')) + '">' + ic('chat') + esc(t('sendSupShort')) + '</button><button class="btn" type="button" data-open="' + esc(o.id) + '">' + ic('edit') + esc(t('open')) + '</button></div></li>';
       }).join('');
-      return '<details class="pro-fsec fs-' + k + '"' + (open ? ' open' : '') + '><summary>' + esc(t('fnSec_' + k)) + ' <small>' + list.length + '</small></summary><ul class="pro-todo-list">' + li + '</ul></details>';
+      return '<details class="pro-fsec fs-' + k + '"' + (open ? ' open' : '') + '><summary>' + ic({ send: 'send', wait: 'hourglass', recv: 'package' }[k]) + esc(t('fnSec_' + k)) + ' <small>' + list.length + '</small></summary><ul class="pro-todo-list">' + li + '</ul></details>';
     };
     pane.innerHTML = off + codes.map(function (c) {
       var mine = rows.filter(function (r) { return r.code === c; }); if (!mine.length) return '';
       var info = supInfo(c), by = function (f) { return mine.filter(f); };
-      return '<article class="pro-fcard"><h3>' + esc((info && info.name) || t('supUnknown').replace('{code}', c)) + ' <small>' + esc(c) + '</small></h3>' +
+      return '<article class="pro-fcard"><h3>' + ic('truck') + esc((info && info.name) || t('supUnknown').replace('{code}', c)) + ' <small>' + esc(c) + '</small></h3>' +
         sec('send', by(function (r) { return r.po.st === 'todo'; }), true) +
         sec('wait', by(function (r) { return r.po.st !== 'todo' && r.po.st !== 'received'; }), true) +
         sec('recv', by(function (r) { return r.po.st === 'received'; }), false) + '</article>';
@@ -1305,12 +1394,12 @@
     if (!groups.length) { pane.innerHTML = '<div class="pro-empty"><p class="lead">' + esc(free ? t('supOnlyFree') : t('emptyItems')) + '</p></div>'; return; }
     pane.innerHTML = '<p class="pro-tipline">' + tip('supIntro', { n: groups.length }) + '</p>' + (free ? '<p class="note">' + esc(t('supFree').replace('{n}', free)) + '</p>' : '') + groups.map(function (g) {
       var info = supInfo(g.code), po = draft.po[g.code] || { st: 'todo', direct: false };
-      return '<article class="pro-po" data-code="' + esc(g.code) + '"><header><h3>' + (info && info.name ? esc(info.name) : esc(t('supUnknown').replace('{code}', g.code))) + ' <small>' + esc(g.code) + ' · ' + g.items.length + ' ' + esc(t('lines')) + '</small></h3>' +
+      return '<article class="pro-po" data-code="' + esc(g.code) + '"><header><h3>' + ic('truck') + (info && info.name ? esc(info.name) : esc(t('supUnknown').replace('{code}', g.code))) + ' <small>' + esc(g.code) + ' · ' + g.items.length + ' ' + esc(t('lines')) + '</small></h3>' +
         '<label class="pro-inline"><span>' + esc(t('status')) + '</span><select data-pst>' + PST.map(function (s) { return '<option value="' + s + '"' + (po.st === s ? ' selected' : '') + '>' + esc(t('pst_' + s)) + '</option>'; }).join('') + '</select></label></header>' +
         (showCost() ? (g.items.some(function (x) { return x.cost == null || x.cost === ''; }) ? '<p class="note err">' + esc(t('poMissWarn').replace('{n}', g.items.filter(function (x) { return x.cost == null || x.cost === ''; }).length)) + '</p>' : '') : '<p class="pro-tipline">' + esc(t('fnCostOff')) + '</p>') +
         (info && info.name ? '' : '<p class="note err">' + esc(t('supSetup')) + ' <button class="link" type="button" data-go="cfg">' + esc(t('tab_cfg')) + '</button></p>') +
         '<label class="opt"><input type="checkbox" data-direct' + (po.direct ? ' checked' : '') + '> ' + esc(t('directDelivery')) + '</label>' +
-        '<div class="pro-send"><button class="btn btn-wa" type="button" data-wa-sup>' + esc(t('sendSup')) + '</button><button class="btn" type="button" data-copy-sup>' + esc(t('copyText')) + '</button></div>' +
+        '<div class="pro-send"><button class="btn btn-wa" type="button" data-wa-sup>' + ic('chat') + esc(t('sendSup')) + '</button><button class="btn" type="button" data-copy-sup>' + ic('clipboard') + esc(t('copyText')) + '</button></div>' +
         '<div class="pro-doc" data-doc-wrap><div data-doc></div>' + Q.actionsHtml(true) + '</div></article>';
     }).join('');
     $$('.pro-po', pane).forEach(function (card) {
@@ -1341,15 +1430,15 @@
   function renderPay() {
     var pane = P('pay'); if (!pane) return;
     var T = Q.totals(full(draft)), tot = T.total, pd = paidOf(draft), due = Math.max(0, round2(tot - pd)), pays = draft.payments || [], st = payState(draft);
-    if (!draft.items.length && !pays.length) { pane.innerHTML = '<div class="pro-empty"><p class="lead">' + esc(t('payNeedItems')) + '</p><button class="btn" type="button" data-go="items">' + esc(t('tab_items')) + '</button></div>'; bindCommon(pane); return; }
-    pane.innerHTML = '<div class="pro-paybox' + (st === 'full' ? ' ok' : '') + '"><dl class="pro-cnums pro-paynums"><div><dt>' + esc(t('total')) + '</dt><dd>' + money(tot) + '</dd></div><div><dt>' + esc(t('payPaid')) + '</dt><dd>' + money(pd) + '</dd></div><div' + (due > 0 ? ' class="err"' : '') + '><dt>' + esc(t('payDue')) + '</dt><dd>' + money(due) + '</dd></div></dl>' +
-      (st === 'full' ? '<p class="pro-payok">✓ ' + esc(t('payFull')) + '</p>' : '<button class="btn btn-ok pro-paybtn" type="button" data-padd>₪ ' + esc(t('payAddBtn')) + '</button>') + '</div>' +
+    if (!draft.items.length && !pays.length) { pane.innerHTML = '<div class="pro-empty"><p class="lead">' + esc(t('payNeedItems')) + '</p><button class="btn" type="button" data-go="items">' + ic('package') + esc(t('tab_items')) + '</button></div>'; bindCommon(pane); return; }
+    pane.innerHTML = '<div class="pro-paybox' + (st === 'full' ? ' ok' : '') + '"><dl class="pro-cnums pro-paynums"><div><dt>' + ic('receipt') + esc(t('total')) + '</dt><dd>' + money(tot) + '</dd></div><div class="ok"><dt>' + ic('check-circle') + esc(t('payPaid')) + '</dt><dd>' + money(pd) + '</dd></div><div' + (due > 0 ? ' class="err"' : '') + '><dt>' + ic('hourglass') + esc(t('payDue')) + '</dt><dd>' + money(due) + '</dd></div></dl>' +
+      (st === 'full' ? '<p class="pro-payok">' + ic('check-circle') + esc(t('payFull')) + '</p>' : '<button class="btn btn-ok pro-paybtn" type="button" data-padd>' + ic('banknote') + esc(t('payAddBtn')) + '</button>') + '</div>' +
       (pays.length ? '<ul class="pro-pays">' + pays.map(function (p) {
-        return '<li data-pid="' + esc(p.id) + '"><span><b>' + money(p.amount) + '</b> · ' + esc(t('pm_' + p.method)) + ' · ' + esc(fmtD(p.date + 'T12:00:00')) +
-          (p.doc ? ' <button class="link pro-paydoc" type="button" data-pdoc>📎 ' + esc(t('payProofView')) + '</button>' : '') + (p.note ? '<small>' + esc(p.note) + '</small>' : '') + '</span>' +
-          '<span class="pro-hact"><button class="link" type="button" data-pedit>' + esc(t('edit')) + '</button><button class="link danger" type="button" data-pdel>' + esc(t('delete')) + '</button></span></li>';
+        return '<li data-pid="' + esc(p.id) + '"><span>' + ic(PMI[p.method] || 'dot', 'pi-pm') + '<b>' + money(p.amount) + '</b> · ' + esc(t('pm_' + p.method)) + ' · ' + esc(fmtD(p.date + 'T12:00:00')) +
+          (p.doc ? ' <button class="link pro-paydoc" type="button" data-pdoc>' + ic('clip') + esc(t('payProofView')) + '</button>' : '') + (p.note ? '<small>' + esc(p.note) + '</small>' : '') + '</span>' +
+          '<span class="pro-hact"><button class="link" type="button" data-pedit>' + ic('pencil') + esc(t('edit')) + '</button><button class="link danger" type="button" data-pdel>' + ic('trash') + esc(t('delete')) + '</button></span></li>';
       }).join('') + '</ul>' : '') +
-      (st === 'full' ? '<p><button class="link" type="button" data-padd>+ ' + esc(t('payAddMore')) + '</button></p>' : '');
+      (st === 'full' ? '<p><button class="link" type="button" data-padd>' + ic('plus') + esc(t('payAddMore')) + '</button></p>' : '');
     bindCommon(pane);
     $$('[data-padd]', pane).forEach(function (b) { b.addEventListener('click', function () { openPayForm(null); }); });
     $$('[data-pid]', pane).forEach(function (li) {
@@ -1396,20 +1485,20 @@
     var m = modal('<header class="pro-modal-head"><h3>' + esc(ed ? t('payEditTitle') : t('payAddTitle')) + ' · <bdi>' + esc(draft.id) + '</bdi></h3><button type="button" class="qremove" data-mclose aria-label="' + esc(t('close')) + '">✕</button></header>' +
       '<form class="pro-payform" data-pform novalidate>' +
       '<label class="fld"><span>' + esc(t('payAmount')) + ' (₪)</span><input type="number" name="amount" min="0" step="0.01" inputmode="decimal" dir="ltr" value="' + esc(ed ? ed.amount : (due || '')) + '" required></label>' +
-      '<fieldset class="pro-pm"><legend>' + esc(t('payMethod')) + '</legend>' + PMO.map(function (k) { return '<label><input type="radio" name="method" value="' + k + '"' + (k === pm ? ' checked' : '') + '><span>' + esc(t('pm_' + k)) + '</span></label>'; }).join('') + '</fieldset>' +
+      '<fieldset class="pro-pm"><legend>' + esc(t('payMethod')) + '</legend>' + PMO.map(function (k) { return '<label><input type="radio" name="method" value="' + k + '"' + (k === pm ? ' checked' : '') + '><span>' + ic(PMI[k]) + esc(t('pm_' + k)) + '</span></label>'; }).join('') + '</fieldset>' +
       '<div class="pro-proof"><span class="pro-proof-l">' + esc(t('payProof')) + '</span><div class="pro-proof-b" data-proof></div></div>' +
       '<div class="pro-grid2"><label class="fld"><span>' + esc(t('date')) + '</span><input type="date" name="date" value="' + esc(ed ? ed.date : today()) + '"></label>' +
       '<label class="fld"><span>' + esc(t('payNote')) + '</span><input type="text" name="note" value="' + esc(ed ? ed.note : '') + '"></label></div>' +
       '<p class="note" data-pmsg aria-live="polite"></p>' +
-      '<div class="pro-send"><button class="btn btn-ok" type="submit" data-psave>' + esc(ed ? t('cSave') : t('payAddBtn')) + '</button><button class="btn" type="button" data-mclose>' + esc(t('cancel')) + '</button></div></form>',
+      '<div class="pro-send"><button class="btn btn-ok" type="submit" data-psave>' + ic(ed ? 'save' : 'banknote') + esc(ed ? t('cSave') : t('payAddBtn')) + '</button><button class="btn" type="button" data-mclose>' + ic('x') + esc(t('cancel')) + '</button></div></form>',
       function () { if (thumb) URL.revokeObjectURL(thumb); });
     var form = $('[data-pform]', m.el), msg = $('[data-pmsg]', m.el), save = $('[data-psave]', m.el);
     var drawProof = function () {
       var box = $('[data-proof]', m.el);
       if (!cloud.staff) { box.innerHTML = '<p class="note">' + esc(t('docNeedAcct')) + '</p>'; return; }
-      if (file) box.innerHTML = (thumb ? '<img src="' + thumb + '" alt="" width="44" height="44">' : '<span class="pro-proof-pdf">PDF</span>') + '<span class="pro-proof-n">' + esc(file.name) + '</span><button type="button" class="link danger" data-prm>' + esc(t('payProofRemove')) + '</button>';
-      else if (keepDoc) box.innerHTML = '<button type="button" class="link" data-pview>📎 ' + esc(t('payProofView')) + '</button><button type="button" class="link danger" data-prm>' + esc(t('payProofRemove')) + '</button>';
-      else box.innerHTML = '<label class="btn pro-file pro-proof-add">📎 ' + esc(t('payProofAdd')) + '<input type="file" accept="image/*,application/pdf" hidden data-pfile></label>';
+      if (file) box.innerHTML = (thumb ? '<img src="' + thumb + '" alt="" width="44" height="44">' : '<span class="pro-proof-pdf">PDF</span>') + '<span class="pro-proof-n">' + esc(file.name) + '</span><button type="button" class="link danger" data-prm>' + ic('trash') + esc(t('payProofRemove')) + '</button>';
+      else if (keepDoc) box.innerHTML = '<button type="button" class="link" data-pview>' + ic('clip') + esc(t('payProofView')) + '</button><button type="button" class="link danger" data-prm>' + ic('trash') + esc(t('payProofRemove')) + '</button>';
+      else box.innerHTML = '<label class="btn pro-file pro-proof-add">' + ic('clip') + esc(t('payProofAdd')) + '<input type="file" accept="image/*,application/pdf" hidden data-pfile></label>';
       var inp = $('[data-pfile]', box); if (inp) inp.addEventListener('change', function () {
         var f = inp.files && inp.files[0]; if (!f) return;
         if (!/^image\//.test(f.type) && f.type !== 'application/pdf' && !/\.pdf$/i.test(f.name)) { msg.textContent = t('capBadImg'); msg.className = 'note err'; return; }
@@ -1448,10 +1537,10 @@
   /* ---------- quotes list ---------- */
   function renderHist() {
     var pane = paneEl('hist');
-    if (!orders.length) { pane.innerHTML = '<div class="pro-empty"><p class="lead">' + esc(t('noHist')) + '</p><div class="pro-send"><button class="btn" type="button" data-cap4>' + esc(t('capBtn')) + '</button><button class="btn btn-dark" type="button" data-new4>' + esc(t('newQuote')) + '</button></div></div>'; $('[data-cap4]', pane).onclick = function () { openCapture({}); }; $('[data-new4]', pane).onclick = function () { newQuote(''); }; return; }
+    if (!orders.length) { pane.innerHTML = '<div class="pro-empty"><p class="lead">' + esc(t('noHist')) + '</p><div class="pro-send"><button class="btn" type="button" data-cap4>' + ic('camera') + esc(t('capBtn')) + '</button><button class="btn btn-dark" type="button" data-new4>' + ic('file-plus') + esc(t('newQuote')) + '</button></div></div>'; $('[data-cap4]', pane).onclick = function () { openCapture({}); }; $('[data-new4]', pane).onclick = function () { newQuote(''); }; return; }
     if (!$('[data-hq]', pane)) {
       pane.innerHTML = '<div class="pro-hbar"><input type="search" data-hq autocomplete="off" placeholder="' + esc(t('histSearch')) + '" aria-label="' + esc(t('histSearch')) + '"></div>' +
-        '<div class="pro-chips" data-chips role="group"></div><div data-hlist></div><p><button class="link" type="button" data-csv>' + esc(t('exportCsv')) + '</button></p>';
+        '<div class="pro-chips" data-chips role="group"></div><div data-hlist></div><p><button class="link" type="button" data-csv>' + ic('download') + esc(t('exportCsv')) + '</button></p>';
       $('[data-hq]', pane).addEventListener('input', drawHist);
       $('[data-csv]', pane).addEventListener('click', exportCsv);
       $('[data-chips]', pane).addEventListener('click', function (e) { var b = e.target.closest('[data-chip]'); if (!b) return; view.bucket = b.getAttribute('data-chip'); drawHist(); });
@@ -1469,10 +1558,10 @@
       var n = o.items.reduce(function (a, x) { return a + x.q; }, 0), pos = Object.keys(o.po || {}), cl = clientById(o.client_id);
       var src = o.source === 'site' ? '<span class="pro-src">' + esc(t('srcSite')) + '</span>' + (o.status === 'check' && !seen[o.id] ? '<span class="pro-src new">' + esc(t('isNew')) + '</span>' : '') : o.source === 'paper' ? '<span class="pro-src">' + esc(t('srcPaper')) + '</span>' : '';
       return '<article class="pro-h" data-id="' + esc(o.id) + '"><header><strong><bdi>' + esc(o.id) + '</bdi> ' + src + '</strong><span>' + esc(fmtDT(o.updated || o.date)) + '</span></header>' +
-        '<p>' + (cl ? '<button type="button" class="link" data-client="' + esc(cl.id) + '">' + esc(cl.name || cl.phone || t('noName')) + '</button>' : esc(o.c.name || t('noName'))) + (o.c.phone ? ' · <bdi>' + esc(o.c.phone) + '</bdi>' : '') + ' · <b>' + money(o.total || 0) + '</b> ' + stBadge(o.status) + ' ' + payBadge(o) + (paidOf(o) > 0 && dueOf(o) > 0 ? ' <small>' + esc(t('payPaid')) + ' ' + money(paidOf(o)) + ' · ' + esc(t('payDue')) + ' <b class="err">' + money(dueOf(o)) + '</b></small>' : '') + '</p>' +
-        (pos.length ? '<p class="note">' + pos.map(function (k) { var s = supInfo(k); return esc((s && s.name) || k) + ' : ' + esc(t('pst_' + o.po[k].st)); }).join(' · ') + '</p>' : '') +
+        '<p>' + (cl ? '<button type="button" class="link" data-client="' + esc(cl.id) + '">' + esc(cl.name || cl.phone || t('noName')) + '</button>' : esc(o.c.name || t('noName'))) + (o.c.phone ? ' · <bdi>' + esc(o.c.phone) + '</bdi>' : '') + ' · <b>' + money(o.total || 0) + '</b> ' + stBadge(o.status) + ' ' + payBadge(o) + '</p>' +
+        (pos.length ? '<p class="note">' + ic('truck') + pos.map(function (k) { var s = supInfo(k); return esc((s && s.name) || k) + ' : ' + esc(t('pst_' + o.po[k].st)); }).join(' · ') + '</p>' : '') +
         '<div class="pro-hact"><select data-hset aria-label="' + esc(t('status')) + '">' + ST.map(function (s) { return '<option value="' + s + '"' + (o.status === s ? ' selected' : '') + '>' + esc(t('st_' + s)) + '</option>'; }).join('') + '</select>' +
-        '<button class="btn" type="button" data-hopen>' + esc(t('open')) + '</button><button class="btn" type="button" data-hdup>' + esc(t('duplicate')) + '</button><button class="link danger" type="button" data-hdel>' + esc(t('delete')) + '</button></div></article>';
+        '<button class="btn" type="button" data-hopen>' + ic('edit') + esc(t('open')) + '</button><button class="btn" type="button" data-hdup>' + ic('copy') + esc(t('duplicate')) + '</button><button class="link danger" type="button" data-hdel>' + ic('trash') + esc(t('delete')) + '</button></div></article>';
     }).join('');
     bindCommon(box);
     $$('.pro-h', box).forEach(function (card) {
@@ -1538,10 +1627,10 @@
     var o = orderById(d.order_id), m = modal('<header class="pro-modal-head"><h3>' + esc(d.name || t('docsTitle')) + '</h3><button type="button" class="qremove" data-mclose aria-label="' + esc(t('close')) + '">✕</button></header>' +
       '<div class="pro-docview" data-dv><p class="note">' + esc(t('docLoading')) + '</p></div>' +
       '<p class="note">' + esc(fmtDT(d.created_at)) + (d.note ? ' · ' + esc(d.note) : '') + (d.ai_note ? '<br>' + esc(d.ai_note) : '') + '</p>' +
-      '<div class="pro-send" data-dact hidden><a class="btn" data-dopen target="_blank" rel="noopener">' + esc(t('docOpen')) + '</a><a class="btn" data-ddl>' + esc(t('docDownload')) + '</a>' +
-      (o ? '<button class="btn" type="button" data-dquote>' + esc(t('open')) + ' <bdi>' + esc(o.id) + '</bdi></button>' : '') +
-      (d.ai_state !== 'pending' && d.ai_state !== 'running' && !(o && proofIds(o)[d.id]) ? '<button class="btn" type="button" data-dreread>' + esc(t('aiReread')) + '</button>' : '') +   // a payment proof is never read as a quote
-      '<button class="link danger" type="button" data-ddel>' + esc(t('delete')) + '</button></div>');
+      '<div class="pro-send" data-dact hidden><a class="btn" data-dopen target="_blank" rel="noopener">' + ic('open') + esc(t('docOpen')) + '</a><a class="btn" data-ddl>' + ic('download') + esc(t('docDownload')) + '</a>' +
+      (o ? '<button class="btn" type="button" data-dquote>' + ic('file-text') + esc(t('open')) + ' <bdi>' + esc(o.id) + '</bdi></button>' : '') +
+      (d.ai_state !== 'pending' && d.ai_state !== 'running' && !(o && proofIds(o)[d.id]) ? '<button class="btn" type="button" data-dreread>' + ic('refresh') + esc(t('aiReread')) + '</button>' : '') +   // a payment proof is never read as a quote
+      '<button class="link danger" type="button" data-ddel>' + ic('trash') + esc(t('delete')) + '</button></div>');
     var box = $('[data-dv]', m.el);
     getDoc(id).then(function (x) {
       box.innerHTML = /^image\//.test(x.mime) ? '<img src="' + x.url + '" alt="">' : '<iframe src="' + x.url + '" title="PDF"></iframe>';
@@ -1599,14 +1688,14 @@
   function openCapture(opts) {
     opts = opts || {};
     if (!cloud.staff) {
-      var mm = modal('<header class="pro-modal-head"><h3>' + esc(t('capTitle')) + '</h3><button type="button" class="qremove" data-mclose aria-label="' + esc(t('close')) + '">✕</button></header><p>' + esc(t('capNeedAcct')) + '</p><div class="pro-send"><button class="btn btn-dark" type="button" data-capacct>' + esc(t('login')) + '</button></div>');
+      var mm = modal('<header class="pro-modal-head"><h3>' + esc(t('capTitle')) + '</h3><button type="button" class="qremove" data-mclose aria-label="' + esc(t('close')) + '">✕</button></header><p>' + esc(t('capNeedAcct')) + '</p><div class="pro-send"><button class="btn btn-dark" type="button" data-capacct>' + ic('log-in') + esc(t('login')) + '</button></div>');
       $('[data-capacct]', mm.el).addEventListener('click', function () { mm.close(); show('cfg'); }); return;
     }
     var files = [], sorted = clients.slice().sort(function (a, b) { return String(a.name).localeCompare(String(b.name)); });
     var m = modal('<header class="pro-modal-head"><h3>' + esc(t('capTitle')) + '</h3><button type="button" class="qremove" data-mclose aria-label="' + esc(t('close')) + '">✕</button></header>' +
       '<p class="pro-tipline">' + tip('capHelp') + '</p>' +
-      '<div class="pro-capbtns"><label class="btn btn-dark pro-file pro-capfile">' + esc(t('capCam')) + '<input type="file" accept="image/*" capture="environment" hidden data-capcam></label>' +
-      '<label class="btn pro-file pro-capfile">' + esc(t('capPick')) + '<input type="file" accept="image/*,application/pdf" multiple hidden data-capin></label></div>' +
+      '<div class="pro-capbtns"><label class="btn btn-dark pro-file pro-capfile">' + ic('camera') + esc(t('capCam')) + '<input type="file" accept="image/*" capture="environment" hidden data-capcam></label>' +
+      '<label class="btn pro-file pro-capfile">' + ic('image') + esc(t('capPick')) + '<input type="file" accept="image/*,application/pdf" multiple hidden data-capin></label></div>' +
       '<ul class="pro-capfiles" data-capfiles></ul>' +
       '<fieldset class="pro-radios"><legend>' + esc(t('capWhat')) + '</legend>' +
       '<label class="opt"><input type="radio" name="capmode" value="read" checked> ' + esc(t('capRead')) + '</label>' +
@@ -1615,7 +1704,7 @@
       '<label class="fld"><span>' + esc(t('capClient')) + '</span><select data-capcl><option value="">' + esc(t('capClientAuto')) + '</option>' + sorted.map(function (c) { return '<option value="' + esc(c.id) + '"' + (opts.client === c.id ? ' selected' : '') + '>' + esc((c.name || t('noName')) + (c.phone ? ' · ' + c.phone : '')) + '</option>'; }).join('') + '</select></label>' +
       '<label class="fld"><span>' + esc(t('capNote')) + '</span><textarea rows="2" data-capnote placeholder="' + esc(t('capNotePh')) + '"></textarea></label>' +
       '<p class="note" data-capmsg aria-live="polite">' + esc(agentOnline() ? '' : t('agentStaleCap')) + '</p>' +
-      '<div class="pro-send"><button class="btn btn-dark" type="button" data-capgo disabled>' + esc(t('capSend')) + '</button><button class="btn" type="button" data-mclose>' + esc(t('cancel')) + '</button></div>');
+      '<div class="pro-send"><button class="btn btn-dark" type="button" data-capgo disabled>' + ic('send') + esc(t('capSend')) + '</button><button class="btn" type="button" data-mclose>' + ic('x') + esc(t('cancel')) + '</button></div>');
     var el = m.el, inp = $('[data-capin]', el), list = $('[data-capfiles]', el), go = $('[data-capgo]', el), msg = $('[data-capmsg]', el), sel = $('[data-capcl]', el);
     var fileRadio = el.querySelector('input[value="file"]');
     sel.addEventListener('change', function () { fileRadio.disabled = !sel.value; if (!sel.value && fileRadio.checked) el.querySelector('input[value="read"]').checked = true; });
@@ -1661,30 +1750,30 @@
   /* ---------- settings ---------- */
   function renderCfg() {
     var pane = paneEl('cfg'), s = DB && DB.session();
-    var acct = !DB ? '' : '<section class="pro-acct"><h3>' + esc(t('acct')) + '</h3>' + (s ?
+    var acct = !DB ? '' : '<section class="pro-acct"><h3>' + ic('user') + esc(t('acct')) + '</h3>' + (s ?
       '<p>' + esc(t('loggedAs')) + ' <b><bdi>' + esc(s.email || '') + '</bdi></b>' + (cloud.me && cloud.me.name ? ' (' + esc(cloud.me.name) + ')' : '') + '</p>' +
       '<p class="note" data-cloudst aria-live="polite">' + esc(cloud.err || (cloud.staff ? t('syncOk') + (cloud.at ? ' · ' + new Date(cloud.at).toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit' }) : '') : (cloud.checked ? t('notStaff') : t('syncing')))) + '</p>' +
-      '<div class="pro-send">' + (cloud.staff ? '<button class="btn" type="button" data-syncnow>' + esc(t('syncNow')) + '</button>' : '') + '<button class="btn" type="button" data-logout>' + esc(t('logout')) + '</button></div>'
+      '<div class="pro-send">' + (cloud.staff ? '<button class="btn" type="button" data-syncnow>' + ic('refresh') + esc(t('syncNow')) + '</button>' : '') + '<button class="btn" type="button" data-logout>' + ic('log-out') + esc(t('logout')) + '</button></div>'
       : '<p class="pro-tipline">' + tip('acctHelp') + '</p><form class="pro-login" data-login novalidate><div class="pro-grid2">' +
       '<label class="fld"><span>' + esc(t('email')) + '</span><input type="email" name="email" autocomplete="username" dir="ltr" required></label>' +
       '<label class="fld"><span>' + esc(t('password')) + '</span><input type="password" name="password" autocomplete="current-password" dir="ltr" required></label></div>' +
-      '<button class="btn btn-dark" type="submit">' + esc(t('login')) + '</button><p class="note" data-loginmsg aria-live="polite"></p></form>') + '</section>';
-    var agent = cloud.staff ? '<section class="pro-acct"><h3>' + esc(t('agentTitle')) + '</h3><p>' + esc(agentOnline() ? t('agentOnLong') : t('agentOffLong')) +
+      '<button class="btn btn-dark" type="submit">' + ic('log-in') + esc(t('login')) + '</button><p class="note" data-loginmsg aria-live="polite"></p></form>') + '</section>';
+    var agent = cloud.staff ? '<section class="pro-acct"><h3>' + ic('sparkles') + esc(t('agentTitle')) + '</h3><p>' + esc(agentOnline() ? t('agentOnLong') : t('agentOffLong')) +
       (cloud.agent && cloud.agent.last_seen ? ' (' + esc(t('agentSeen').replace('{d}', fmtDT(cloud.agent.last_seen))) + ')' : '') + '</p><p class="pro-tipline">' + tip('agentHelp') + '</p></section>' : '';
     pane.innerHTML = acct + agent + '<p class="pro-tipline">' + tip(cloud.staff ? 'privateNoteCloud' : 'privateNote') + '</p>' +
-      '<h3>' + esc(t('followTitle')) + '</h3><div class="pro-grid2"><label class="fld"><span>' + esc(t('followDays')) + '</span><input type="number" min="0" max="90" data-fdays value="' + esc(cfg.followDays) + '" inputmode="numeric"></label>' +
+      '<h3>' + ic('bell') + esc(t('followTitle')) + '</h3><div class="pro-grid2"><label class="fld"><span>' + esc(t('followDays')) + '</span><input type="number" min="0" max="90" data-fdays value="' + esc(cfg.followDays) + '" inputmode="numeric"></label>' +
       '<label class="fld"><span>' + esc(t('sleepDays')) + '</span><input type="number" min="1" max="365" data-sdays value="' + esc(cfg.sleepDays) + '" inputmode="numeric"></label></div>' +
       '<label class="fld"><span>' + esc(t('followMsg')) + '</span><textarea rows="3" data-fmsg placeholder="' + esc((PT.followDef && PT.followDef[K.lang]) || t('followMsgDef')) + '">' + esc(cfg.followMsg) + '</textarea></label><p class="pro-tipline">' + tip('followHelp') + '</p>' +
-      '<h3>' + esc(t('suppliers')) + ' ' + tip(cloud.staff ? 'supHelpCloud' : 'supHelp') + '</h3><div data-sups></div>' +
-      '<button class="btn" type="button" data-supadd>' + esc(t('supAdd')) + '</button>' +
+      '<h3>' + ic('truck') + esc(t('suppliers')) + ' ' + tip(cloud.staff ? 'supHelpCloud' : 'supHelp') + '</h3><div data-sups></div>' +
+      '<button class="btn" type="button" data-supadd>' + ic('plus') + esc(t('supAdd')) + '</button>' +
       '<div class="pro-grid2 pro-cfg2"><label class="fld"><span>' + esc(t('supDefault')) + '</span><select data-def></select></label>' +
       '<label class="fld"><span>' + esc(t('poLang')) + '</span><select data-polang>' + ['he', 'fr', 'en'].map(function (l) { return '<option value="' + l + '"' + (cfg.poLang === l ? ' selected' : '') + '>' + esc(t('lang_' + l)) + '</option>'; }).join('') + '</select></label>' +
       '<label class="fld"><span>' + esc(t('validDays')) + '</span><input type="number" min="0" max="365" data-days value="' + esc(cfg.days) + '" inputmode="numeric"></label>' +
       '<label class="fld"><span>' + esc(t('staffName')) + '</span><input type="text" data-staff value="' + esc(cfg.staff) + '"></label></div>' +
       '<label class="fld"><span>' + esc(t('quoteNote')) + '</span><textarea rows="2" data-qnote>' + esc(cfg.note) + '</textarea></label>' +
-      '<h3>' + esc(t('dataTitle')) + ' ' + tip('dataHelp') + '</h3>' +
-      '<div class="pro-send"><button class="btn" type="button" data-exp>' + esc(t('exportAll')) + '</button><label class="btn pro-file">' + esc(t('importAll')) + '<input type="file" accept="application/json,.json" data-imp hidden></label>' +
-      '<button class="btn" type="button" data-cfglink>' + esc(t('cfgLink')) + '</button></div><p class="note" data-cfgmsg aria-live="polite"></p>';
+      '<h3>' + ic('save') + esc(t('dataTitle')) + ' ' + tip('dataHelp') + '</h3>' +
+      '<div class="pro-send"><button class="btn" type="button" data-exp>' + ic('download') + esc(t('exportAll')) + '</button><label class="btn pro-file">' + ic('upload') + esc(t('importAll')) + '<input type="file" accept="application/json,.json" data-imp hidden></label>' +
+      '<button class="btn" type="button" data-cfglink>' + ic('link') + esc(t('cfgLink')) + '</button></div><p class="note" data-cfgmsg aria-live="polite"></p>';
     drawSups();
     var on = function (sel, ev, fn) { $(sel, pane).addEventListener(ev, fn); };
     var lf = $('[data-login]', pane);
@@ -1753,7 +1842,7 @@
       var f = function (k, type, extra) { return '<label class="fld"><span>' + esc(t('sup_' + k)) + '</span><input type="' + type + '" data-f="' + k + '" value="' + esc(s[k] || '') + '"' + (extra || '') + '></label>'; };
       return '<fieldset class="pro-supcard" data-sup="' + i + '"><legend>' + esc(s.code) + (s.name ? ' · ' + esc(s.name) : '') + '</legend><div class="pro-grid2">' +
         f('code', 'text', ' maxlength="6" dir="ltr" autocapitalize="characters"') + f('name', 'text') + f('wa', 'tel', ' dir="ltr" inputmode="tel" placeholder="05x-xxx-xxxx"') + f('contact', 'text') + '</div>' + f('notes', 'text') +
-        '<button class="link danger" type="button" data-supdel>' + esc(t('delete')) + '</button></fieldset>';
+        '<button class="link danger" type="button" data-supdel>' + ic('trash') + esc(t('delete')) + '</button></fieldset>';
     }).join('');
     $$('[data-sup]', box).forEach(function (fs) {
       var i = +fs.getAttribute('data-sup');

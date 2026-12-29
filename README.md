@@ -220,9 +220,14 @@ une fenêtre : montant (le solde), mode (virement par défaut, puis le dernier u
 PDF), enregistrée comme document du devis (`boutique_doc_add`, jamais lue par Claude) et rattachée au paiement (`doc`) ;
 la ligne du paiement l'ouvre (📎). Supprimer un paiement supprime sa preuve (après confirmation). Le détail coûts / TVA /
 marge du devis est replié (la marge reste visible sur la ligne repliée).
+**Icônes de /pro/ (depuis le 29/12/2026)** : chaque action a son pictogramme au trait (modifier, supprimer, dupliquer, archiver,
+WhatsApp, appeler, preuve, encaissé = flèche entrante verte, coût d'achat = flèche sortante rouge, TVA à mettre de côté = tirelire,
+marge…). Un seul jeu, dans `pro.js` (`ICO`, dessins d'après Lucide, licence ISC), posé une fois dans la page ; `ic('nom')` le place.
+Le résumé du tableau de bord est en trois groupes titrés (devis, argent, marge et TVA), une icône et une couleur par chiffre ;
+sur téléphone, une ligne par chiffre. Un devis n'écrit son reste à payer qu'une fois (dans sa pastille « acompte … · reste … »).
 Vérification avant de pousser une modification du devis : `node scripts/crm/test-quote.mjs` (lien client avec lignes
 libres et photo, devis sans TVA, aucun coût dans le devis ni le WhatsApp) et, après `build.ps1`,
-`node scripts/crm/test-pro-pay.mjs` (paiement + preuve dans la fiche client et l'éditeur, tablette et téléphones, 3 langues ;
+`node scripts/crm/test-pro-pay.mjs` (paiement + preuve dans la fiche client et l'éditeur, icônes et résumé, tablette et téléphones, 3 langues ;
 navigateur réel, base simulée : aucune vraie donnée ; variable `PLAYWRIGHT` = dossier d'un paquet playwright s'il n'est pas
 installé ici), en plus de `scripts/check-layout.ps1 -Quick`.
 **Historique partagé (Supabase)** : projet `jarvis-assistant`, schéma `boutique` (tables `staff`, `suppliers`, `orders`, `clients`, `docs`, `agents`),
