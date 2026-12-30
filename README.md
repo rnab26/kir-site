@@ -317,6 +317,22 @@ docs/SEO-strategie.md   mots-clés, plan de contenu, actions de référencement
 - **Vue « dans une pièce » des fiches produit** : `scripts/room-shots.ps1` pose chaque produit du studio mur sur une vraie pièce
   (`-Room r23` par défaut) et enregistre `src/assets/img/room/<id>.jpg` ; la fiche affiche alors cette seconde image.
 
+## Prix barré (promo)
+
+Un produit peut afficher un **prix de liste barré** devant son prix de vente, sur le site comme sur les devis.
+
+- Champ `lp` dans `data/products.json` : prix de liste, **TVA comprise** (même base que `p`). Le site affiche
+  `lp` barré puis `p` dès que `lp > p` ; sans `lp`, rien ne change.
+- Le sync de la feuille (toutes les 10 minutes) **conserve** le `lp` déjà présent dans `products.json`, et
+  l'écrase seulement si l'onglet publié contient une colonne `lp` (elle n'existe pas encore : la feuille `לאתר`
+  est limitée à 13 colonnes, la valeur est donc tenue dans `products.json`).
+- Devis : `/pro/` prend le prix de liste comme prix barré (`p0`), le prix de vente reste le prix catalogue, et
+  une remise sur la ligne s'affiche sous le prix de liste barré. Le devis client du site (`/order/`) garde aussi
+  le prix barré (`p0`).
+- Aucun produit n'a de `lp` aujourd'hui : un prix barré public doit être un prix réellement pratiqué avant
+  (sinon c'est une réduction fictive). Sur un devis, une remise sur le prix catalogue s'affiche toujours.
+- Journal et règles de travail du dépôt : `docs/journal-de-bord.md`.
+
 ## Photos HD (sur le PC)
 
 - `scripts/process-images.ps1` : repère les cadres rouges des photos sources, recadre le produit redressé en pleine résolution, corrige la lumière et génère : la photo réelle (`tex/`), le rendu « plaque entière + loupe » (`pack/`) et la vignette (`thumb/`).

@@ -70,9 +70,11 @@ $out = New-Object System.Collections.ArrayList; $srcmap = New-Object System.Coll
 $newSnap = [ordered]@{}; $added = 0; $updated = 0
 # optional column 'sup' = neutral supplier code (S1, S2...); the sheet is the source of truth when the column exists
 $hasSup = [bool]($rows[0].PSObject.Properties['sup'])
+# optional column 'lp' = list price (ILS, VAT included), struck through on the site when above the selling price
+$hasLp = [bool]($rows[0].PSObject.Properties['lp'])
 foreach ($r in $rows) {
   $id = $r.img.Trim()
-  $sig = [ordered]@{ sku = [string]$r.sku; cat = [string]$r.cat; desc = [string]$r.desc; size = [string]$r.size; finish = [string]$r.finish; price = [string]$r.price; notes = [string]$r.notes; stock = [string]$r.stock; hide = [string]$r.hide }
+  $sig = [ordered]@{ sku = [string]$r.sku; cat = [string]$r.cat; desc = [string]$r.desc; size = [string]$r.size; finish = [string]$r.finish; price = [string]$r.price; notes = [string]$r.notes; stock = [string]$r.stock; hide = [string]$r.hide; lp = [string]$r.lp }
   $newSnap[$id] = $sig
   $old = $byImg[$id]
   if ($old) {
@@ -90,6 +92,8 @@ foreach ($r in $rows) {
     if (FieldChanged 'hide') { $v = ($sig.hide -eq 'TRUE'); if ($v -ne $o.hide) { $o.hide = $v; $changed = $true } }
     if (FieldChanged 'cat') { $v = CatOf $sig.cat $sig.desc; if ($v -ne $o.c) { $o.c = $v; $changed = $true } }
     if (FieldChanged 'desc') { if ($sig.desc.Trim() -ne $o.he) { $o.he = $sig.desc.Trim(); $o.fr = Translate $o.he; $o.frAuto = $true; $changed = $true } }
+    if ($hasLp) { $lpv = NormPrice $sig.lp; if ($null -ne $lpv) { if ([string]$lpv -ne [string](P $o 'lp')) { $o.lp = $lpv; $changed = $true } } elseif ($o.Contains('lp')) { $o.Remove('lp'); $changed = $true } }
+    elseif (P $old 'lp') { $o.lp = [double](P $old 'lp') }
     $sv = if ($hasSup) { ([string]$r.sup).Trim().ToUpper() } else { [string](P $old 'sup') }
     if ($sv) { $o.sup = $sv }
     if ([string]$sv -ne [string](P $old 'sup')) { $changed = $true }
@@ -99,6 +103,7 @@ foreach ($r in $rows) {
     $he = $sig.desc.Trim()
     $no = [ordered]@{ sku = (NormSku $sig.sku); c = (CatOf $sig.cat $he); he = $he; fr = (Translate $he); s = (NormSize $sig.size); f = (NormFinish $sig.finish); p = (NormPrice $sig.price); oos = (StockOos $sig); img = $id; frAuto = $true; hide = ($sig.hide -eq 'TRUE') }
     if ($hasSup -and ([string]$r.sup).Trim()) { $no.sup = ([string]$r.sup).Trim().ToUpper() }
+    if ($hasLp) { $lpv = NormPrice $sig.lp; if ($null -ne $lpv) { $no.lp = $lpv } }
     [void]$out.Add($no)
     $added++
   }
@@ -114,6 +119,7 @@ $lines = foreach ($o in $out) {
   if ($o.Contains('hide') -and $o.hide) { $l += ',"hide":true' }
   if ($o.Contains('en') -and $o.en) { $l += ',"en":' + (J $o.en) }
   if ($o.Contains('sup') -and $o.sup) { $l += ',"sup":' + (J $o.sup) }
+  if ($o.Contains('lp') -and $null -ne $o.lp) { $l += ',"lp":' + (([double]$o.lp).ToString('0.##', $Inv)) }
   $l + '}'
 }
 $newText = "[`n" + ($lines -join ",`n") + "`n]`n"

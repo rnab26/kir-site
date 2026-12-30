@@ -313,7 +313,7 @@
       if (x.custom) return { id: x.id, custom: true, r: x.r || '', s: x.s || '', q: x.q, p: x.p, img: isPhoto(x.img) ? x.img : '', sup: x.sup || '', u: x.u || '', nm: x.nm || { he: '' }, nf: x.nf || '', cost: x.cst != null ? x.cst : null };
       var p = DATA[x.id], cp = p && p.p != null ? catP(p.p, o) : null;
       if (!p) { miss++; return { id: x.id, r: x.r || x.id, s: x.s || '', q: x.q, p: x.p, p0: x.p0, img: x.img || '', sup: x.sup || cfg.def, nm: x.nm || { he: x.id }, missing: true }; }
-      return { id: p.id, f: p.f, r: p.r, s: p.s, q: x.q, p: x.p === undefined ? cp : x.p, p0: cp, img: p.img, sup: supOf(p), nm: { he: p.he, fr: p.fr, en: p.en }, chk: x.chk || '', cost: x.cst != null ? x.cst : costOf(p), c0: costOf(p) };
+      return { id: p.id, f: p.f, r: p.r, s: p.s, q: x.q, p: x.p === undefined ? cp : x.p, p0: (p.lp != null ? catP(p.lp, o) : cp), img: p.img, sup: supOf(p), nm: { he: p.he, fr: p.fr, en: p.en }, chk: x.chk || '', cost: x.cst != null ? x.cst : costOf(p), c0: costOf(p) };
     });
     var f = clone(o); f.items = items; f.missing = miss;
     f.days = cfg.days; f.staff = cfg.staff; f.note = cfg.note;

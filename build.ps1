@@ -141,6 +141,7 @@ foreach ($p in $Raw) {
   [void]$Items.Add([pscustomobject]@{
     idx = $i; slug = $slug; ref = $ref; hasSku = [bool]$skuRaw; c = [string]$p.c; he = $he; fr = [string]$p.fr; en = $(if ($p.PSObject.Properties['en'] -and $p.en) { [string]$p.en } else { EnName $he })
     s = $s; f = [string]$p.f; p = $p.p; oos = [bool]$p.oos; img = [string]$p.img; sup = [string](P $p 'sup')
+    lp = $(if ($p.PSObject.Properties['lp'] -and $null -ne $p.lp -and [double]$p.lp -gt 0) { [double]$p.lp } else { $null })
     iw = $(if ($d) { $d.w } else { 400 }); ih = $(if ($d) { $d.h } else { 500 })
     looks = $looks; colors = $colors; mat = $mat; w = $w; l = $l; ppm2 = $ppm2; fl = [bool]$fl
   })
@@ -213,6 +214,7 @@ foreach ($k in $famMap.Keys) {
   $fm = [pscustomobject]@{
     key = $k; slug = $slug; ref = $ref; hasSku = $rep.hasSku; c = $rep.c; he = $he; fr = $fr; en = $en; s = $(if ($n -eq 1) { $rep.s } else { '' })
     p = $pmin; oos = (@($vs | Where-Object { -not $_.oos }).Count -eq 0); img = $rep.img; idx = $vs[0].idx; looks = $looks; colors = $colors
+    lp = $(if ($n -eq 1 -and $null -ne $vs[0].lp) { [double]$vs[0].lp } else { $null })
     n = $n; vars = $vs; rep = $rep
   }
   [void]$Fams.Add($fm); $FamBySlug[$slug] = $fm
@@ -272,8 +274,13 @@ function SizeText($L, [string]$s) {
 }
 function PriceTag($L) { T $L $(if ($PriceHT) { 'priceExVat' } else { 'priceVat' }) }   # 'before VAT' / 'VAT included' next to a price
 function PriceText($L, $it) { if ($null -ne $it.p) { "$(Num (Shown $it.p)) $SHEKEL" } else { T $L 'onRequest' } }
+function OldPriceHtml($L, $it) {
+  # liste price struck through when it is above the price we sell at (products.json > lp, Sheet column 'lp')
+  $lp = if ($it.PSObject.Properties['lp']) { $it.lp } else { $null }
+  if ($null -ne $lp -and $null -ne $it.p -and [double]$lp -gt [double]$it.p) { '<s class="price-old"><bdi>' + (Num (Shown $lp)) + '&nbsp;&#8362;</bdi></s>' } else { '' }
+}
 function PriceHtml($L, $it) {
-  if ($null -ne $it.p) { '<span class="price"><bdi>' + (Num (Shown $it.p)) + '&nbsp;&#8362;</bdi><small>' + (Enc (PriceTag $L)) + '</small></span>' }
+  if ($null -ne $it.p) { '<span class="price">' + (OldPriceHtml $L $it) + '<bdi>' + (Num (Shown $it.p)) + '&nbsp;&#8362;</bdi><small>' + (Enc (PriceTag $L)) + '</small></span>' }
   else { '<span class="price price-req">' + (Enc (T $L 'onRequest')) + '</span>' }
 }
 function FinishText($L, [string]$f) { if ($f -eq 'm') { T $L 'matte' } elseif ($f -eq 'g') { T $L 'gloss' } else { '' } }
@@ -1000,6 +1007,7 @@ Write-Out '404.html' $nf
 $pub = New-Object System.Collections.ArrayList
 foreach ($it in $Items) {
   $po = [ordered]@{ id = $it.slug; f = $FamOf[$it.slug].slug; r = $it.ref; c = $it.c; he = $it.he; fr = $it.fr; en = $it.en; s = $it.s; w = $it.w; l = $it.l; p = $it.p; img = $it.img; oos = $it.oos; fl = $it.fl }
+  if ($null -ne $it.lp) { $po.lp = $it.lp }  # list price: struck through on the site when it is above p
   if ($it.sup) { $po.sup = $it.sup }  # neutral supplier code (S1, S2...); names and phones live only in the /pro/ settings of each device
   [void]$pub.Add($po)
 }

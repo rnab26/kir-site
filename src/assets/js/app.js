@@ -396,7 +396,7 @@
         var o = {
           id: 'HI-' + String(d.getFullYear()).slice(2) + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' + Math.random().toString(36).slice(2, 6).toUpperCase(),
           date: d.toISOString(), lang: K.lang, total: S.total, quote: S.quote, ht: HT,   // ht: line prices before VAT, VAT added (quote.js)
-          items: S.list.map(function (x) { return { id: x.p.id, f: x.p.f, n: nameOf(x.p), nm: { he: x.p.he, fr: x.p.fr, en: x.p.en }, r: x.p.r, s: x.p.s, q: x.q, p: shown(x.p.p), img: x.p.img }; }),
+          items: S.list.map(function (x) { return { id: x.p.id, f: x.p.f, n: nameOf(x.p), nm: { he: x.p.he, fr: x.p.fr, en: x.p.en }, r: x.p.r, s: x.p.s, q: x.q, p: shown(x.p.p), p0: (x.p.lp != null ? shown(x.p.lp) : undefined), img: x.p.img }; }),
           c: { name: co.name.value.trim(), phone: co.phone.value.trim(), email: co.email.value.trim(), city: co.city.value.trim(), address: co.address.value.trim(), delivery: co.delivery.value, contact: co.contact.value, notes: co.notes.value.trim() }
         };
         var orders = load(OKEY, []); orders.unshift(o); save(OKEY, orders.slice(0, 30));
@@ -550,14 +550,23 @@
   function liveRow(r) {
     var p = parseFloat(String(r.price).replace(/[^\d.]/g, ''));
     var oos = r.stock === 'FALSE' ? true : r.stock === 'TRUE' ? false : /אזל/.test(r.notes || '');
-    return { p: p > 0 ? Math.round(p * 100) / 100 : null, oos: oos, hide: r.hide === 'TRUE', sku: (r.sku || '').trim() };
+    var lp = parseFloat(String(r.lp || '').replace(/[^\d.]/g, ''));
+    return { p: p > 0 ? Math.round(p * 100) / 100 : null, lp: lp > 0 ? Math.round(lp * 100) / 100 : null, oos: oos, hide: r.hide === 'TRUE', sku: (r.sku || '').trim() };
   }
   function applyLiveToData() {
     if (!LIVE || !DATA) return;
-    Object.keys(DATA).forEach(function (id) { var p = DATA[id], r = LIVE[p.img]; if (!r) return; var v = liveRow(r); p.p = v.p; p.oos = v.oos; p.hide = v.hide; if (r.sup && String(r.sup).trim()) p.sup = String(r.sup).trim(); });
+    Object.keys(DATA).forEach(function (id) { var p = DATA[id], r = LIVE[p.img]; if (!r) return; var v = liveRow(r); p.p = v.p; if (v.lp) p.lp = v.lp; p.oos = v.oos; p.hide = v.hide; if (r.sup && String(r.sup).trim()) p.sup = String(r.sup).trim(); });
   }
-  function priceHtml(p) {
-    return p != null ? '<span class="price"><bdi>' + nf.format(shown(p)) + '&nbsp;₪</bdi><small>' + esc(T.priceTag || '') + '</small></span>' : '<span class="price price-req">' + (T.onRequest || '') + '</span>';
+  function oldPriceHtml(p, lp) {
+    return lp != null && p != null && lp > p ? '<s class="price-old"><bdi>' + nf.format(shown(lp)) + '&nbsp;₪</bdi></s>' : '';
+  }
+  function lpOf(id) {
+    var d = DATA && DATA[id]; if (d && d.lp != null) return d.lp;
+    var r = LIVE && LIVE[id]; if (r && r.lp != null) return r.lp;
+    return null;
+  }
+  function priceHtml(p, lp) {
+    return p != null ? '<span class="price">' + oldPriceHtml(p, lp) + '<bdi>' + nf.format(shown(p)) + '&nbsp;₪</bdi><small>' + esc(T.priceTag || '') + '</small></span>' : '<span class="price price-req">' + (T.onRequest || '') + '</span>';
   }
   function applyLiveToPage() {
     if (!LIVE) return;
@@ -568,7 +577,7 @@
       if (!vis) { c.remove(); return; }
       c.setAttribute('data-p', min == null ? '' : min);
       var slot = c.querySelector('.card-foot .price'); if (slot) {
-        var html = ids.length > 1 && min != null ? '<span class="price"><small class="from">' + (T.from || '') + '</small><bdi>' + nf.format(shown(min)) + '&nbsp;₪</bdi>' + (HT ? '<small>' + esc(T.priceTag || '') + '</small>' : '') + '</span>' : priceHtml(min);
+        var html = ids.length > 1 && min != null ? '<span class="price"><small class="from">' + (T.from || '') + '</small><bdi>' + nf.format(shown(min)) + '&nbsp;₪</bdi>' + (HT ? '<small>' + esc(T.priceTag || '') + '</small>' : '') + '</span>' : priceHtml(min, ids.length === 1 ? lpOf(ids[0]) : null);
         slot.outerHTML = html;
       }
     });
@@ -579,12 +588,12 @@
     // product page variants
     $$('[data-vb][data-img]').forEach(function (b) {
       var r = LIVE[b.getAttribute('data-img')]; if (!r) return; var v = liveRow(r);
-      var pr = b.querySelector('.pd-price .price'); if (pr) pr.outerHTML = priceHtml(v.p);
+      var pr = b.querySelector('.pd-price .price'); if (pr) pr.outerHTML = priceHtml(v.p, lpOf(b.getAttribute('data-img')));
       var av = b.querySelector('.avail'); if (v.oos && !av) { av = document.createElement('span'); av.className = 'avail off'; b.insertBefore(av, b.firstChild); }
       if (av) { av.textContent = v.oos ? (T.outStock || T.preorder) : (T.inStockLbl || ''); av.className = 'avail' + (v.oos ? ' off' : ' on'); }
       if (v.hide) { b.innerHTML = '<p class="avail off">' + (T.unavailable || '') + '</p>'; }
     });
-    $$('.vopt[data-img]').forEach(function (o) { var r = LIVE[o.getAttribute('data-img')]; if (!r) return; var v = liveRow(r); var pr = o.querySelector('.price'); if (pr) pr.outerHTML = priceHtml(v.p); if (v.hide) o.hidden = true; });
+    $$('.vopt[data-img]').forEach(function (o) { var r = LIVE[o.getAttribute('data-img')]; if (!r) return; var v = liveRow(r); var pr = o.querySelector('.price'); if (pr) pr.outerHTML = priceHtml(v.p, lpOf(o.getAttribute('data-img'))); if (v.hide) o.hidden = true; });
     applyLiveToData(); renderCart(); if (window.KIRsyncBuybar) window.KIRsyncBuybar();
   }
   if (K.live && window.fetch) {

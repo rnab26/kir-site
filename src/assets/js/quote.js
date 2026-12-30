@@ -94,7 +94,8 @@
         return {
           img: x.img, name: nameOf(x, lang), sub: [x.r ? (t.qRef || '') + ' ' + ltr(x.r) : '', ltr(x.s)].filter(Boolean).join(' · '), q: x.q,
           unit: priced(x) ? money(x.p, lang) : (t.onRequest || '—'), total: priced(x) ? money(x.p * x.q, lang) : '—',
-          was: x.p0 != null && priced(x) && +x.p < +x.p0 ? money(x.p0, lang) : ''   // only a lower price is shown as a reduction
+          was: x.p0 != null && priced(x) && +x.p < +x.p0 ? money(x.p0, lang) : '',   // only a lower price is shown as a reduction
+          pct: x.p0 != null && priced(x) && +x.p < +x.p0 ? Math.round((1 - (+x.p / +x.p0)) * 100) : 0,   // the discount, written on the line
         };
       }),
       totals: tot, notes: notes, foot: [t.qCond]
@@ -135,7 +136,7 @@
     h += '<table class="qd-table"><thead><tr><th class="c-img"><span class="sr">' + esc(m.cols.name) + '</span></th><th class="c-name">' + esc(m.cols.name) + '</th><th class="c-q">' + esc(m.cols.q) + '</th>' + (m.priced ? '<th class="c-u">' + esc(m.cols.unit) + '</th><th class="c-t">' + esc(m.cols.total) + '</th>' : '') + '</tr></thead><tbody>';
     m.rows.forEach(function (r) {
       h += '<tr><td class="c-img">' + (r.img ? '<img src="' + thumb(r.img) + '" alt="" width="48" height="60" loading="lazy">' : '') + '</td><td class="c-name">' + (r.big ? '<b class="qd-big"><bdi>' + esc(r.big) + '</bdi></b>' : '') + '<span class="qd-pname">' + esc(r.name) + '</span><small><bdi>' + esc(r.sub) + '</bdi></small></td><td class="c-q" data-l="' + esc(m.cols.q) + '"><bdi>' + esc(r.q) + '</bdi></td>';
-      if (m.priced) h += '<td class="c-u" data-l="' + esc(m.cols.unit) + '"><bdi>' + esc(r.unit) + '</bdi>' + (r.was ? '<s><bdi>' + esc(r.was) + '</bdi></s>' : '') + '</td><td class="c-t"><bdi>' + esc(r.total) + '</bdi></td>';
+      if (m.priced) h += '<td class="c-u" data-l="' + esc(m.cols.unit) + '"><bdi>' + esc(r.unit) + '</bdi>' + (r.was ? '<s><bdi>' + esc(r.was) + '</bdi></s>' : '') + (r.pct ? '<em class="qd-off">-' + r.pct + '%</em>' : '') + '</td><td class="c-t"><bdi>' + esc(r.total) + '</bdi></td>';
       h += '</tr>';
     });
     h += '</tbody></table><dl class="qd-totals">' + m.totals.map(function (r) { return '<div' + (r[2] ? ' class="grand"' : '') + '><dt>' + esc(r[0]) + '</dt><dd><bdi>' + esc(r[1]) + '</bdi></dd></div>'; }).join('') + '</dl>';
@@ -244,7 +245,7 @@
         ctx.fillStyle = '#1b1916'; font('700', m.priced ? 28 : 40); txt(String(r.q), W - P - uW - tW - 8, top + (m.priced ? 30 : 44), 'end');
         if (m.priced) {
           font('400', 24); txt(r.unit, W - P - tW - 8, top + 30, 'end');
-          if (r.was) { ctx.fillStyle = '#6a6157'; font('400', 19); txt(r.was, W - P - tW - 8, top + 56, 'end'); ctx.fillStyle = '#1b1916'; }
+          if (r.was) { ctx.fillStyle = '#6a6157'; font('400', 19); txt(r.was + (r.pct ? '  -' + r.pct + '%' : ''), W - P - tW - 8, top + 56, 'end'); ctx.fillStyle = '#1b1916'; }
           font('700', 26); txt(r.total, W - P, top + 30, 'end');
         }
         y += row.h;
