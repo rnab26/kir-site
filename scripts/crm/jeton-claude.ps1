@@ -2,7 +2,8 @@
 # Why: the normal Claude Code login of the PC expires ("this login reached its time limit"), then nothing is read any more.
 # `claude setup-token` makes a token that lasts a year; this script saves it in ~/.secrets/claude-oauth-token (never in the repo)
 # and checks that Claude answers with it.
-# Run it in a normal PowerShell window on the PC (not inside the Claude app):
+# Easier, from the phone: poste de commande > Reglages > Claude > "Creer le jeton" (same token file, nothing to paste).
+# This script is the fallback on the PC. Run it in a normal PowerShell window (not inside the Claude app):
 #   powershell -ExecutionPolicy Bypass -File C:\Users\Raphael\claude-taches\kir-site\scripts\crm\jeton-claude.ps1
 $ErrorActionPreference = 'Stop'
 
