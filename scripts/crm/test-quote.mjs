@@ -57,6 +57,9 @@ ok(m.totals.some((r) => r[0] === texts.he.doc.qTotal) && m.totals.some((r) => St
 ok(m.rows[2].was === '' && m.rows[0].was === '', 'a raised price does not show the catalogue price struck through');
 const lower = Q.quoteModel(Object.assign({}, quote, { items: [{ id: 'a', q: 1, p: 40, p0: 49, r: 'a', nm: { he: 'a' } }] }), 'he');
 ok(lower.rows[0].was !== '', 'a lower price shows the catalogue price struck through');
+const ten = Q.quoteModel(Object.assign({}, quote, { items: [{ id: 'a', q: 1, p: 90, p0: 100, r: 'a', nm: { he: 'a' } }] }), 'he');
+ok(ten.rows[0].pct === 10 && lower.rows[0].pct === 18 && m.rows[0].pct === 0, 'the discount percent is computed on reduced lines only');
+ok(Q.html(ten).includes('class="qd-off">-10%</em>') && !Q.html(m).includes('qd-off">-0'), 'a reduced line shows -10% under the struck price');
 
 // quote without VAT: said on the quote, no VAT line, kept by the link
 const nv = Object.assign({}, quote, { noVat: true }), mn = Q.quoteModel(nv, 'he');
