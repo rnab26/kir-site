@@ -259,6 +259,10 @@ body.product-page .crumbs { position: static; color: var(--muted); }
 .card-foot { margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .price { display: inline-flex; align-items: baseline; gap: 6px; font: 600 1.15rem/1 var(--sans); }
 .price small { font-size: .72rem; font-weight: 400; color: var(--muted); }
+.qd-off { font-style: normal; font-size: .8em; font-weight: 600; color: #a07a50; margin-inline-start: 4px; }
+.price-old { color: var(--muted); font-weight: 500; font-size: .8em; text-decoration: line-through; text-decoration-thickness: 1.5px; }
+.pd-price .price-old { font-size: .5em; }
+.vopt .price-old { font-size: .85em; }
 .price-req { font-size: .9rem; font-weight: 600; color: var(--brass-ink); }
 .add { position: relative; z-index: 2; width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line-2); background: transparent; display: grid; place-items: center; cursor: pointer; transition: background .2s, color .2s, transform .2s; }
 .add:hover { background: var(--ink); color: var(--on-dark); }
