@@ -31,7 +31,7 @@ après le prix barré, dans le HTML (`<em class="qd-off">-10%</em>`, style dans 
 
 Demande de Raphaël (note vocale du 30/12/2026, 12:17) : pouvoir afficher un prix barré sur les devis et le même
 look promo sur le site public, pour vendre le White Stone Panel « 950 ₪ barré → 700 ₪ » et « 950 barré → 679 ₪ »
-sur le devis de David Zigdon.
+sur le devis d'un client.
 
 Ce qui change :
 
@@ -50,8 +50,8 @@ Ce qui change :
 
 Données touchées (feuille catalogue, onglet `קטלוג`) :
 
-- ligne 294 : White Stone Panel (IMG_7625, Drive `1JATSfKUt96XPPS-Snx6gALCEIscjilv2`), achat 450/531,
-  vente 700/826, fournisseur Decor Center ;
+- ligne 294 : White Stone Panel (IMG_7625, Drive `1JATSfKUt96XPPS-Snx6gALCEIscjilv2`), vente 700 HT / 826 TTC,
+  fournisseur S1 ;
 - nouvelle colonne `U` « מחיר מחירון כולל מע״מ (₪) » = prix de liste, 1121 pour cette ligne (950 ₪ HT).
 
 Limite connue : l'onglet `לאתר` est bloqué à 13 colonnes (A–M) par la grille de la feuille, donc la colonne `lp`
@@ -71,6 +71,10 @@ peut donc publier aucun prix de comparaison. La colonne `U` de la feuille garde 
 n'est pas publiée : l'onglet `לאתר` n'a pas de colonne `lp`).
 
 Vérifié après reconstruction : la fiche du produit affiche « 700 ₪ HT » sans barré, et
-`assets/data/products.json` ne contient aucun `lp`. Sur le devis HI-261230-5DKZ, la plaque reste une ligne libre :
+`assets/data/products.json` ne contient aucun `lp`. Sur le devis du client, la plaque reste une ligne libre :
 elle affiche 679 ₪ sans barré. Si elle est reprise un jour du catalogue (prix 700 ₪), l'app affichera
 « 700 ₪ barré → 679 ₪ », un vrai prix de vente, pas le 950.
+
+### 2026-12-30 — mise en ligne — Claude (PC)
+
+Patch appliqué sur `main` par PR : sans nom de fournisseur, prix d'achat ni nom de client (dépôt public).
