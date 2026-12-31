@@ -1085,19 +1085,27 @@ function edUI() {
   if (!onFloor) {
     const tw = ws.length ? ws : r.walls.map((_, k) => k), its = tw.map((k) => r.walls[k].item), it = its.every((x) => x && x === its[0]) ? its[0] : null;
     const mixed = !it && its.some(Boolean);
-    const face = it ? `<button type="button" class="ed-fin-face" data-peek="${it.id}" aria-label="${T.matPeek}" title="${T.matPeek}" style="background-image:url('${it.th}')"></button>` : `<i>${mixed ? '…' : '+'}</i>`;
-    const txt = it ? `<b>${it.n}</b><small>${it.r} · ${szLabel(it)}${it.p != null ? ` · <em>${fmt(it.p)} ₪</em>` : ''}</small>` : `<b>${mixed ? T.edFinMix : T.edFinNone}</b><small>${ws.length ? ws.map((k) => r.walls[k].name).join(', ') : T.edAll}</small>`;
+    // option B: "Mur 1 : Chêne fumé" over its reference and size, then a few round swatches (the finish laid, the last ones
+    // chosen, the quick picks), "All" opens the catalogue; "same on every wall" and "original wall" end the row
+    const wn = ws.length ? ws.map((k) => r.walls[k].name).join(', ') : T.edAll;
+    const sep = document.documentElement.lang === 'fr' ? ' : ' : ': ';   // the French space before the colon only in French
+    const txt = it ? `<b>${wn}${sep}${it.n}</b><small><bdi dir="ltr">${it.r}</bdi> · ${szLabel(it)}${it.p != null ? ` · <em>${fmt(it.p)} ₪</em>` : ''}</small>` : `<b>${wn}${sep}${mixed ? T.edFinMix : T.edFinNone}</b><small>${T.edFinTip}</small>`;
     const allSame = r.walls.every((w) => w.item === it);
-    $('#edFin').innerHTML = `<span class="ed-fin-it">${face}<span>${txt}</span></span><span class="ed-fin-acts">` +
-      `<button type="button" class="go" data-ed-more><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/></svg>${T.edCatBtn}</button>` +
-      (it && r.walls.length > 1 && !allSame ? `<button type="button" class="chip plain" data-ed-allw>${T.edAllW}</button>` : '') +
-      (its.some(Boolean) ? `<button type="button" class="chip plain" data-ed-none>${T.edNone}</button>` : '') + '</span>';
+    const seen = new Set(), sws = [];
+    for (const x of [it, ...ED.recent, ...E.quick.map((q) => BYID[q.id])]) { if (x && !seen.has(x.id) && sws.length < 6) { seen.add(x.id); sws.push(x); } }
+    const sw = (x) => { const q = E.quick.find((m) => m.id === x.id), on = !!it && x.id === it.id;
+      return `<button type="button" class="ed-sw" ${on ? `data-peek="${x.id}"` : `data-ed-sw="${x.id}"`} aria-pressed="${on}" title="${on ? T.matPeek : x.n}"><i${thumb(x)}></i><span>${q ? q.n : x.n}</span></button>`; };
+    $('#edFin').innerHTML = `<div class="ed-fin-t">${txt}</div><div class="ed-sws" role="group" aria-label="${T.edSwL}">` + sws.map(sw).join('') +
+      `<button type="button" class="ed-sw ed-sw-x" data-ed-more><i aria-hidden="true">+</i><span>${T.edSwAll}</span></button>` +
+      (it && r.walls.length > 1 && !allSame ? `<button type="button" class="ed-sw ed-sw-x" data-ed-allw><i aria-hidden="true">⇄</i><span>${T.edAllW}</span></button>` : '') +
+      (its.some(Boolean) ? `<button type="button" class="ed-sw ed-sw-x" data-ed-none><i aria-hidden="true">⌀</i><span>${T.edNone}</span></button>` : '') + '</div>';
   }
   const hint = $('#edHint');
   const one = ED.sel.size === 1 && !onFloor ? r.walls[[...ED.sel][0]] : null;
   const od = one ? dimsOf(one) : null;
   const dims = one ? ' · ' + fill(T.edDims, { w: fmt(od.w, od.exact || one.mw ? 2 : 1), h: fmt(od.h, 2) }) : onFloor ? ' · ' + fill(T.edFloorDims, { w: fmt(fl.w, 1), d: fmt(fl.d, 1) }) : '';
-  hint.textContent = ED.cut >= 0 ? (RT.mode === 'tap' ? T.edTapHint : T.edCutHint) : ED.fix >= 0 ? T.edFixHint + dims : onFloor ? fill(T.edFloorPick, { w: T.edFloor }) + dims : ED.sel.size ? fill(T.edPick, { w: [...ED.sel].sort().map((i) => r.walls[i].name).join(', ') }) + dims : T.edHint;
+  // option B: the bubble on the photo always says what to do there (the panel already names the wall, its finish and size)
+  hint.textContent = ED.cut >= 0 ? (RT.mode === 'tap' ? T.edTapHint : T.edCutHint) : ED.fix >= 0 ? T.edFixHint + dims : T.edHint;
   const busyMode = ED.fix >= 0 || ED.cut >= 0;
   // the one-wall tools stay in view (Raphael 13/12: "Composer n'apparait pas tout le temps"); with no wall or several walls
   // selected, the tool takes the main one of them (toolWall)
@@ -1967,15 +1975,18 @@ const measEls = () => ({ el: $('#edMeas'), h: $('#edMeasH'), w: $('#edMeasW'), w
 function edMeasUI(exact) {
   const { el: measEl, h: measH, w: measW, wl: measWL, wt: measWT, waste: measWaste, note: measNote } = measEls();
   if (!measEl) return;
+  // option B: the width of the chosen wall and the height stay in view under the swatches (the floor: its area); the cutting
+  // margin and the advice open from the menu (Measures and margin)
   const r = ED.room; measEl.hidden = !ED.meas || !r;
-  if (measEl.hidden) return;
+  if (!r) return;
   if (document.activeElement !== measH) measH.value = r.mh ? r.mh : '';
   measH.placeholder = fmt(r.walls[0].h, 2);
   const ws = wallSel(), one = ws.length === 1 && !ED.sel.has(FL) ? r.walls[ws[0]] : null, fls = measEls(), onF = ED.sel.has(FL) && hasFloor(r);
   measWL.hidden = !one;
+  $('#edMeasHL').hidden = onF;
   if (fls.fal) { fls.fal.hidden = !onF; if (onF) { if (document.activeElement !== fls.fa) fls.fa.value = r.floor.ma || ''; fls.fa.placeholder = fmt(r.floor.w * r.floor.d, 1); } }
   if (one) {
-    measWT.textContent = fill(T.edMeasW, { w: one.name });
+    measWT.textContent = T.edDimW;
     if (document.activeElement !== measW) measW.value = one.mw ? one.mw : '';
     measW.placeholder = fmt(one.w, 2);
   }
@@ -2037,7 +2048,7 @@ function edToCart() {
 function edCartUI() {   // the button turns into "see the cart" while the cart holds exactly this room
   const b = $('#edCart'); if (!b) return;
   const lines = roomCart(), now = JSON.stringify([...lines].map(([k, e]) => [k, e.q])), done = ED.inCart === now && lines.size > 0;
-  b.textContent = done ? T.edCartSee : T.edCart; b.dataset.go = done ? '1' : '';
+  b.textContent = done ? T.edQuoteSee : T.edQuote; b.dataset.go = done ? '1' : '';
   b.disabled = !lines.size;
 }
 document.addEventListener('click', (e) => {
@@ -2216,7 +2227,7 @@ function edClose(fromPop) {
   if (!fromPop && history.state && history.state.ed) { history.back(); return; }
   if (ED.fix >= 0) fixEnd();
   cutEnd();
-  roomsOpen(false); busy(null);
+  roomsOpen(false); edMenu(false); busy(null);
   ED.open = false; edEl.hidden = true; editPass.enabled = false; document.documentElement.classList.remove('ed-on');
   if (!sheet.hidden) closeSheet();
   if (location.hash === '#walls' && history.replaceState) history.replaceState(null, '', location.pathname + location.search + '#room');
@@ -2228,6 +2239,8 @@ document.addEventListener('click', (e) => {
   if (e.target.closest('[data-ed-comp]')) { edOpen(); if (ED.open && !CP.open) cpOpen(); return; }   // straight into the composer of the main wall
   if (e.target.closest('[data-ed-photo]')) { if (!ED.def) return; edOpen(); document.getElementById('edFile').click(); return; }   // straight to the photo picker (same tap)
   if (!ED.open) return;
+  const sw = e.target.closest('[data-ed-sw]');
+  if (sw) { const it = BYID[sw.dataset.edSw]; if (it) edApply(it); return; }
   const w = e.target.closest('[data-wall]');
   if (w) { edSelect(w.dataset.wall === 'all' ? 'all' : +w.dataset.wall); return; }
   const fb = e.target.closest('[data-fl]');
@@ -2240,6 +2253,16 @@ document.addEventListener('click', (e) => {
   const md = e.target.closest('[data-ed-mood]'); if (md) { ED.mood = +md.dataset.edMood; tap(0.3); edUI(); return; }
   if (e.target.closest('[data-ed-share]')) edShare();
 });
+// the menu (...) of option B: every tool that is not on the main screen; any choice in it, a tap outside or Escape closes it
+function edMenu(on) { const m = $('#edMenu'); if (!m || m.hidden === !on) return; m.hidden = !on; $('#edMenuBtn').setAttribute('aria-expanded', String(on)); if (on) { roomsOpen(false); tap(0.2); } }
+document.addEventListener('click', (e) => {
+  if (!ED.open) return;
+  if (e.target.closest('#edMenuBtn')) { edMenu($('#edMenu').hidden); return; }
+  const m = $('#edMenu'); if (m.hidden) return;
+  const inMenu = m.contains(e.target);
+  if (!inMenu || e.target.closest('button')) edMenu(false);
+}, true);
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && ED.open && !$('#edMenu').hidden) { edMenu(false); $('#edMenuBtn').focus(); } });
 // before / after: drag the line
 {
   const sp = $('#edSplit'); let on = false;
